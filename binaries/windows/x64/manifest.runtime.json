@@ -11377,32 +11377,32 @@
       "sha256": "ee4e96732e7cf222587b995fe4ad3de4d2e0faea014e713e4fc78727dd86e3fe"
     },
     {
-      "path": "python/Lib/site-packages/rdc_tool-1.1.2.dist-info/entry_points.txt",
+      "path": "python/Lib/site-packages/rdc_tool-1.2.0.dist-info/entry_points.txt",
       "size": 47,
       "sha256": "2720680c99ec405e86f241519dee9fc6c4d53791a51e40a5d9cccbebf3fd339b"
     },
     {
-      "path": "python/Lib/site-packages/rdc_tool-1.1.2.dist-info/INSTALLER",
+      "path": "python/Lib/site-packages/rdc_tool-1.2.0.dist-info/INSTALLER",
       "size": 17,
       "sha256": "51365a5cdacc8aeb2d13f6cdd78ea872a335ff02436e3de3eb286f68a2379b7d"
     },
     {
-      "path": "python/Lib/site-packages/rdc_tool-1.1.2.dist-info/METADATA",
-      "size": 313,
-      "sha256": "8226008e43a701408f6f4059d164217becb88ab9efd4c231d6e3950ee0cabe2c"
+      "path": "python/Lib/site-packages/rdc_tool-1.2.0.dist-info/METADATA",
+      "size": 286,
+      "sha256": "92fd10023803c151981ac37f6bb1978c5ea7db80e4465f2224578895aaa48daa"
     },
     {
-      "path": "python/Lib/site-packages/rdc_tool-1.1.2.dist-info/RECORD",
+      "path": "python/Lib/site-packages/rdc_tool-1.2.0.dist-info/RECORD",
       "size": 485,
-      "sha256": "5b0a7f54218f6578c6c6d2200d1e9a65b5e7aaa0d09353ee75b9b8d7f9a7d833"
+      "sha256": "c4f431ec952460e18e78dc7c0c3f270bc5b34bade56808787f857a7d30ba8ede"
     },
     {
-      "path": "python/Lib/site-packages/rdc_tool-1.1.2.dist-info/top_level.txt",
+      "path": "python/Lib/site-packages/rdc_tool-1.2.0.dist-info/top_level.txt",
       "size": 9,
       "sha256": "efff3c2c8328c68e5b94f4e3698c5467e4bfa9c2644221bbab900e6d374a797a"
     },
     {
-      "path": "python/Lib/site-packages/rdc_tool-1.1.2.dist-info/WHEEL",
+      "path": "python/Lib/site-packages/rdc_tool-1.2.0.dist-info/WHEEL",
       "size": 97,
       "sha256": "463175fe3af4c31caf91a5c8fa35f9163d3b2586f93311450718453bf2217f7c"
     },

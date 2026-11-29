@@ -115,6 +115,22 @@ def test_windows_interpreter_is_assembled_from_its_pinned_archive(tmp_path, monk
     assert ok, failures
 
 
+def test_runtime_regeneration_updates_distribution_version(tmp_path, monkeypatch):
+    archive = _pin_archive(tmp_path, monkeypatch, "windows-x64")
+    project = tmp_path / "pyproject.toml"
+    _write(project, (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    monkeypatch.setattr(package_runtime, "tools_root", lambda: tmp_path)
+    assert package_runtime.main(["--python-archive", str(archive)]) == 0
+    project.write_text(project.read_text(encoding="utf-8").replace(f'version = "{__version__}"', 'version = "9.9.9"', 1), encoding="utf-8")
+    assert package_runtime.main([]) == 0
+    out = tmp_path / "binaries/windows/x64"
+    site = out / "python/Lib/site-packages"
+    assert not (site / f"rdc_tool-{__version__}.dist-info").exists()
+    assert "Version: 9.9.9\n" in (site / "rdc_tool-9.9.9.dist-info/METADATA").read_text(encoding="utf-8")
+    manifest = json.loads((out / "manifest.runtime.json").read_text(encoding="utf-8"))
+    assert any(item["path"].endswith("rdc_tool-9.9.9.dist-info/METADATA") for item in manifest["files"])
+
+
 def test_linux_interpreter_keeps_regular_files_and_points_site_at_the_installation(tmp_path, monkeypatch, pin_host):
     pin_host("linux-x64")
     archive = _pin_archive(tmp_path, monkeypatch, "linux-x64")

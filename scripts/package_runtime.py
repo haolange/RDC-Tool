@@ -323,6 +323,9 @@ def _assemble_runtime(root: Path, staged_root: Path, args: argparse.Namespace, w
     bundled_tools = (_install_host_tools(root, out_root, layout, args.host_tools, args.dxc_archive, work)
                      if args.host_tools else previous.get("bundled_tools"))
 
+    if bundled_python:
+        write_distribution_metadata(root, out_root / layout.python["site_packages"])
+
     files = [{"path": path.relative_to(out_root).as_posix(), "size": path.stat().st_size, "sha256": sha256_file(path)}
              for path in _owned_files(out_root, layout)]
     if not files:

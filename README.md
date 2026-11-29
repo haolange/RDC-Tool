@@ -16,7 +16,7 @@ rdc-tool --json doctor
 
 ## 入口
 
-最新发布版本为 **1.1.2**（Windows x64），包含有界的 Android 冷启动准备与设备状态校验、自包含工具链和源码提交号溯源，详见 [发布说明](docs/release-notes.md)。RDC-Agent 用户在 设置 → Tools 中选择解压出的 `rdc-tool` 目录即可，独立安装和修改 PATH 都是可选的；配对方式见 [Agent 集成](docs/agent-integration.md)。
+当前源码版本为 **1.2.0**（Windows x64 发行候选），包含更新的回放、Android 远端与 CLI 契约、自包含工具链和源码提交号溯源，详见 [发布说明](docs/release-notes.md)。RDC-Agent 用户在 设置 → Tools 中选择解压出的 `rdc-tool` 目录即可，独立安装和修改 PATH 都是可选的；配对方式见 [Agent 集成](docs/agent-integration.md)。
 
 ```bat
 rdc-tool --version
