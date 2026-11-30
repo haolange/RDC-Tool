@@ -1,0 +1,30 @@
+schema_version: 1
+module_path: tests
+title: rdc-tool Python 测试套件
+scope:
+    - tests/
+source_files: []
+depends_on: []
+related_to:
+    - path: core_services
+      reason: tests/test_cli_batch.py、test_context_occupancy.py、test_perf_service_failures.py 等直接导入 rdc_tool.core.* services 断言行为，是 test → core_services 的契约校验面。
+    - path: logging_progress_utility
+      reason: logging_progress_utility 中的 models.py（Session/Capture/Pipeline）被 tests/fakes/android_device.py 直接引用作为 mock 契约，测试 ↔ 核心模型是显式契约面。
+kk_module_id: 301af655-3f01-4b98-8ba3-885a41bc85f7
+kk_ordinal: 11
+kk_cards:
+    architecture_design:
+        id: b2a8a417-29e3-4879-8640-b3062e6a8382
+        title: rdc-tool Python 测试套件
+    coding_conventions:
+        id: 0e8a6605-e897-43b1-a986-8f2a8d6d31e5
+        title: rdc-tool Python 测试套件
+    overview:
+        id: f139d5ab-5534-4071-bdc7-3a1fbea8b1ae
+        title: rdc-tool Python 测试套件
+    tech_stack:
+        id: 59fbe0de-eb0c-4cea-aee6-22487bf85164
+        title: rdc-tool Python 测试套件
+    unique_setup_and_commands:
+        id: 073c569f-5f8d-4ac0-95ba-6b99e89e6fe4
+        title: rdc-tool Python 测试套件

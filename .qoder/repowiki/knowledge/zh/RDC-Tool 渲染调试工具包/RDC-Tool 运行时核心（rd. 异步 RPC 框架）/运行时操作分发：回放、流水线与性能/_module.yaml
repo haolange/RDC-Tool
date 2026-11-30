@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: runtime/operations_replay_pipeline
+title: 运行时操作分发：回放、流水线与性能
+scope:
+    - rdc_tool/runtime/operations/replay.py
+    - rdc_tool/runtime/operations/pipeline.py
+    - rdc_tool/runtime/operations/perf.py
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: bdf55419-1b24-4018-b0a1-43b40b48e016
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: 8090b758-3bec-4220-8c12-2e38633dfbaa
+        title: 运行时操作分发：回放、流水线与性能
+    coding_conventions:
+        id: 5738813e-88b9-4a06-93ed-a5c4b3866f36
+        title: 运行时操作分发：回放、流水线与性能
+    overview:
+        id: 9ecdb79e-7969-40ef-9019-a94e93aee343
+        title: 运行时操作分发：回放、流水线与性能
+    tech_stack:
+        id: 6bd8e249-f938-44f3-ba42-b1efda8a20a5
+        title: 运行时操作分发：回放、流水线与性能

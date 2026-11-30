@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: core_services
+title: RenderDoc Core Services
+scope:
+    - rdc_tool/core/
+source_files: []
+depends_on: []
+related_to:
+    - path: runtime/operations_capture_flow
+      reason: operations/capture.py、buffer.py、event.py 通过 renderdoc_api/replay_access（使用 SessionManager/RenderService）与 core_services 回放 API 协作访问录制文件。
+    - path: runtime/operations_replay_pipeline
+      reason: operations/pipeline.py 调用 rdc_tool.core.pipeline_service.PIPELINE_SECTIONS，是 pipeline 运行时调度器 → RenderDoc 核心流水线服务的调用点。
+kk_module_id: 30410d9a-956e-4c00-8228-0f2247dc5a2c
+kk_cards:
+    architecture_design:
+        id: 291d9e40-1677-4cc5-b37f-aa34a9157b1a
+        title: RenderDoc Core Services
+    coding_conventions:
+        id: 1cf53f28-8082-44cb-b1f2-854c117b5c25
+        title: RenderDoc Core Services
+    overview:
+        id: f4f48d73-b7f0-4aa8-bc64-1a81b4591537
+        title: RenderDoc Core Services
+    tech_stack:
+        id: 3367362b-bc3a-4adb-85a4-953e718d111f
+        title: RenderDoc Core Services

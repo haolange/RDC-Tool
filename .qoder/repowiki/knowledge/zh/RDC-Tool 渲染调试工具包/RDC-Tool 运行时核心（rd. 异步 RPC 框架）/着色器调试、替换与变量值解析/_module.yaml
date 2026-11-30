@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: runtime/shader_debug_patching
+title: 着色器调试、替换与变量值解析
+scope:
+    - rdc_tool/runtime/shader_debug.py
+    - rdc_tool/runtime/shader_patches.py
+    - rdc_tool/runtime/shader_values.py
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: a953e0a7-5ee4-48be-9869-1123c3470694
+kk_ordinal: 8
+kk_cards:
+    architecture_design:
+        id: 40f5c2f0-56c4-48f1-9b01-c3dfa19c5f28
+        title: 着色器调试、替换与变量值解析
+    coding_conventions:
+        id: 0576cc48-3173-4d67-89e4-166e96f82c60
+        title: 着色器调试、替换与变量值解析
+    overview:
+        id: a8547d62-cbf7-45a6-97a5-8a5adc0c13ca
+        title: 着色器调试、替换与变量值解析
+    tech_stack:
+        id: ada49a2d-d2ac-4726-9aff-6bf37f60901f
+        title: 着色器调试、替换与变量值解析

@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: runtime/operations_resource_types
+title: 图形资源运行时操作（Texture/Mesh/Resource Dispatch）
+scope:
+    - rdc_tool/runtime/operations/resource.py
+    - rdc_tool/runtime/operations/mesh.py
+    - rdc_tool/runtime/operations/texture.py
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: bf4671d7-59c1-4275-99c5-a4019078292e
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 008213c5-9be2-41ef-b371-4edbd9f7d899
+        title: 图形资源运行时操作（Texture/Mesh/Resource Dispatch）
+    coding_conventions:
+        id: 81bb7557-4aca-4e19-ae8c-5299ee83989d
+        title: 图形资源运行时操作（Texture/Mesh/Resource Dispatch）
+    overview:
+        id: a85d3580-0c32-4176-9ee8-54901fa1f98c
+        title: 图形资源运行时操作（Texture/Mesh/Resource Dispatch）
+    tech_stack:
+        id: 3833abbe-d5ce-4f98-9b3c-449d006a048e
+        title: 图形资源运行时操作（Texture/Mesh/Resource Dispatch）

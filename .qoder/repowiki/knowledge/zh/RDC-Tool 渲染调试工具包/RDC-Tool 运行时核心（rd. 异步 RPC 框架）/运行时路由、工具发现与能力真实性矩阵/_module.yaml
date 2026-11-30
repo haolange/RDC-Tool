@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: runtime/routing_discovery_tracking
+title: 运行时路由、工具发现与能力真实性矩阵
+scope:
+    - rdc_tool/runtime/routing.py
+    - rdc_tool/runtime/discovery.py
+    - rdc_tool/runtime/truth_matrix.py
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 52231764-b118-4232-92e0-782ea1c4826a
+kk_ordinal: 10
+kk_cards:
+    architecture_design:
+        id: 2159c74f-79b1-42a7-869a-f890437a4ab5
+        title: 运行时路由、工具发现与能力真实性矩阵
+    coding_conventions:
+        id: 6ce70d99-11bf-45a2-ba67-96babbea5f43
+        title: 运行时路由、工具发现与能力真实性矩阵
+    overview:
+        id: c500fb3f-8f34-4c3b-8111-22e01f440d7f
+        title: 运行时路由、工具发现与能力真实性矩阵
+    tech_stack:
+        id: 17475289-49c1-4a13-a1bf-a0acc16f1127
+        title: 运行时路由、工具发现与能力真实性矩阵

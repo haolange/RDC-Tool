@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: runtime/visual_target_integration
+title: 可视化目标选择与预览同步
+scope:
+    - rdc_tool/runtime/visual_target.py
+    - rdc_tool/runtime/preview_sync.py
+    - rdc_tool/runtime/action_index.py
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: caf22a34-9af2-4dcc-bc03-a03e922e0a0f
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: 388b21c3-cbe3-4eb7-9200-d58df10b4bb8
+        title: 可视化目标选择与预览同步
+    coding_conventions:
+        id: e35afb6f-995a-40a0-9fc7-28e4e53eeb54
+        title: 可视化目标选择与预览同步
+    overview:
+        id: d678db26-9565-4b34-99b8-593a3a6794e1
+        title: 可视化目标选择与预览同步
+    tech_stack:
+        id: 0127328c-8c18-4d4b-ac7d-b550d34bd958
+        title: 可视化目标选择与预览同步

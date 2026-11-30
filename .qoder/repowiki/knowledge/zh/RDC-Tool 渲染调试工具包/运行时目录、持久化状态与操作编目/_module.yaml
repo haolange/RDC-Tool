@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: configuration_lifecycle
+title: 运行时目录、持久化状态与操作编目
+scope:
+    - rdc_tool/runtime_catalog.py
+    - rdc_tool/runtime_state.py
+    - rdc_tool/runtime_worker_state.py
+source_files: []
+depends_on: []
+related_to:
+    - path: scripts_and_spec
+      reason: configuration_lifecycle.runtime_catalog.py 生成 tool_catalog.json，scripts_and_spec/tool_catalog_gen.py 校验该 spec，是构建 → 运行时编目的元数据契约。
+kk_module_id: 1a4de26a-dfdf-46d6-94d2-eede6b9abac9
+kk_ordinal: 8
+kk_cards:
+    architecture_design:
+        id: 2cea0de2-859f-4a89-86f3-3e61c5148056
+        title: 运行时目录、持久化状态与操作编目
+    coding_conventions:
+        id: ba6a08da-b4b1-450e-868d-72210fc830b9
+        title: 运行时目录、持久化状态与操作编目
+    overview:
+        id: 4e4e7f80-6e58-4040-8ea1-34ff58fdaf68
+        title: 运行时目录、持久化状态与操作编目
+    tech_stack:
+        id: 6e215aa5-2d91-41bc-9da5-662e5d5a942f
+        title: 运行时目录、持久化状态与操作编目

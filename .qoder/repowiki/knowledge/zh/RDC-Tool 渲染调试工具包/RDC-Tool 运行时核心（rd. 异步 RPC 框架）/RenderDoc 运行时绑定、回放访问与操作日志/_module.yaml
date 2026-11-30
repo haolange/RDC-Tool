@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: runtime/renderdoc_api_binding
+title: RenderDoc 运行时绑定、回放访问与操作日志
+scope:
+    - rdc_tool/runtime/renderdoc_api.py
+    - rdc_tool/runtime/replay_access.py
+    - rdc_tool/runtime/oplog.py
+source_files: []
+depends_on: []
+related_to:
+    - path: runtime/operations_replay_pipeline
+      reason: operations/replay.py 通过 renderdoc_api.py 与 replay_access.py（包装 SessionManager/RenderService）交互，调用 RenderDoc C API 驱动回放。
+kk_module_id: 63e03f36-d650-4dc7-8a4a-38c8a57162e8
+kk_ordinal: 9
+kk_cards:
+    architecture_design:
+        id: fc5e5cdd-62bc-4bde-9636-4e9141914668
+        title: RenderDoc 运行时绑定、回放访问与操作日志
+    coding_conventions:
+        id: a121d343-15c1-4fb7-8ab3-7bb75ba57794
+        title: RenderDoc 运行时绑定、回放访问与操作日志
+    overview:
+        id: 1452d5a8-e8a7-4dd4-a125-e725dd693700
+        title: RenderDoc 运行时绑定、回放访问与操作日志
+    tech_stack:
+        id: dd847192-9090-4b71-ad73-d60cbac003eb
+        title: RenderDoc 运行时绑定、回放访问与操作日志

@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: logging_progress_utility
+title: 进度追踪、IO 工具与核心数据模型
+scope:
+    - rdc_tool/progress.py
+    - rdc_tool/io_utils.py
+    - rdc_tool/models.py
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: ddb5e237-de59-4d68-9031-4a5c824d7e8c
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: b0775824-97e8-422f-85fa-9d5ac9b81cf4
+        title: 进度追踪、IO 工具与核心数据模型
+    coding_conventions:
+        id: 1bd574c8-0d5f-4b2c-9b6a-4a02b8e8f3a6
+        title: 进度追踪、IO 工具与核心数据模型
+    overview:
+        id: dd86e4a5-b9ac-48e5-99ae-f6012996e3a0
+        title: 进度追踪、IO 工具与核心数据模型
+    tech_stack:
+        id: 66434d23-b007-49e1-8750-c36cd41d18b2
+        title: 进度追踪、IO 工具与核心数据模型

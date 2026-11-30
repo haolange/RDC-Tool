@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: scripts_and_spec
+title: 构建打包与工具目录元数据脚本
+scope:
+    - scripts/
+    - spec/
+    - pyproject.toml
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f2886839-dc37-4b2e-ab68-f850b9148dca
+kk_ordinal: 10
+kk_cards:
+    architecture_design:
+        id: 22167481-f78c-4b1e-801b-6d22dd1d336a
+        title: 构建打包与工具目录元数据脚本
+    coding_conventions:
+        id: 567e629c-1dfa-4190-a3aa-7441134c0935
+        title: 构建打包与工具目录元数据脚本
+    overview:
+        id: b2903ba6-3520-4a79-a115-eefc137b7890
+        title: 构建打包与工具目录元数据脚本
+    tech_stack:
+        id: 851aefde-760e-448f-b39d-1411a1bfa311
+        title: 构建打包与工具目录元数据脚本
+    unique_setup_and_commands:
+        id: d967d50b-e5ff-453b-bb78-ffec7ce429f9
+        title: 构建打包与工具目录元数据脚本

@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: runtime/operations_remote_io
+title: 远程 IO 与导出操作 (rd.remote / rd.export / rd.vfs)
+scope:
+    - rdc_tool/runtime/operations/remote.py
+    - rdc_tool/runtime/operations/export.py
+    - rdc_tool/runtime/operations/vfs.py
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 7569a987-96a5-4e52-8d6e-c452dc11123e
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 02f17b6a-6bb7-40a3-b6f6-209af33cb94f
+        title: 远程 IO 与导出操作 (rd.remote / rd.export / rd.vfs)
+    coding_conventions:
+        id: 41808508-be00-4284-b730-19c7b7548ca6
+        title: 远程 IO 与导出操作 (rd.remote / rd.export / rd.vfs)
+    overview:
+        id: 1f0fa1a3-4fdd-4d44-867d-eacc10fecf67
+        title: 远程 IO 与导出操作 (rd.remote / rd.export / rd.vfs)
+    tech_stack:
+        id: e6db9181-f27d-4420-b39e-e7a6e19fcbb7
+        title: 远程 IO 与导出操作 (rd.remote / rd.export / rd.vfs)

@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: runtime/remote_connection
+title: 远程渲染目标与会话管理
+scope:
+    - rdc_tool/runtime/remote_target.py
+    - rdc_tool/runtime/remote_session.py
+    - rdc_tool/runtime/worker_main.py
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 4a5a1c9b-34f1-4ce8-af8f-16e5f8d2d4c2
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: 8c1adda9-0f34-4e67-b8d8-44dc048de8dd
+        title: 远程渲染目标与会话管理
+    coding_conventions:
+        id: 02113b41-0045-4ce8-bde4-5e5f0c4a28c0
+        title: 远程渲染目标与会话管理
+    overview:
+        id: a98912f4-7cbc-435e-a6cc-6a5f285615a5
+        title: 远程渲染目标与会话管理
+    tech_stack:
+        id: dc69f0e1-1d99-4636-84e7-52a464df1c7d
+        title: 远程渲染目标与会话管理
+    unique_setup_and_commands:
+        id: 4dd0eba4-a65c-4aab-8b04-652ebe2a5185
+        title: 远程渲染目标与会话管理

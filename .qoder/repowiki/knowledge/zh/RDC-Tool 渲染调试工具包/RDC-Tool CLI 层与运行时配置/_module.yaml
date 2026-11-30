@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: app_layer
+title: RDC-Tool CLI 层与运行时配置
+scope:
+    - rdc_tool/cli.py
+    - rdc_tool/cli_batch.py
+    - rdc_tool/config.py
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: fed6102e-9c77-4ac2-97e6-5fb3e5470a0c
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: bc414997-cab9-4cf4-8e8c-079e852fc0ec
+        title: RDC-Tool CLI 层与运行时配置
+    coding_conventions:
+        id: 3d7e028c-9288-43c2-9286-b326d14980eb
+        title: RDC-Tool CLI 层与运行时配置
+    overview:
+        id: 16997dbd-13f3-4e75-b969-a6f0b7a88150
+        title: RDC-Tool CLI 层与运行时配置
+    tech_stack:
+        id: b76f0e5e-bcc7-4ab8-a793-9a417f9043dd
+        title: RDC-Tool CLI 层与运行时配置
+    unique_setup_and_commands:
+        id: 2535a566-fba2-461c-9f7c-fb7de06adf46
+        title: RDC-Tool CLI 层与运行时配置

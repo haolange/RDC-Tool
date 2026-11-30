@@ -1,0 +1,55 @@
+schema_version: 1
+module_path: root
+title: RDC-Tool 渲染调试工具包
+scope:
+    - README.md
+    - pyproject.toml
+    - install.cmd
+    - .gitignore
+    - .gitattributes
+    - AGENTS.md
+    - THIRD_PARTY_NOTICES.md
+    - bin/
+    - .github/
+    - binaries/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 5bd345b0-72fe-4b89-bfff-2050794ab5df
+kk_cards:
+    architecture_design:
+        id: 208f1934-be04-4923-a36a-c65da993ad22
+        title: RDC-Tool 渲染调试工具包
+    coding_conventions:
+        id: a8eebbd3-56b5-406f-ac8f-13b3c5a1b40c
+        title: RDC-Tool 渲染调试工具包
+    overview:
+        id: 69b0c77b-3d73-4efa-ab40-94f1194a1239
+        title: RDC-Tool 渲染调试工具包
+    tech_stack:
+        id: 32522711-c9ed-4af5-8a6f-59c1fcdc0ee7
+        title: RDC-Tool 渲染调试工具包
+    unique_setup_and_commands:
+        id: cc809d70-ff4e-4865-b0e9-2a4bcc411366
+        title: RDC-Tool 渲染调试工具包
+    build_system:
+        id: 2aa01cbc-d919-4fc4-a94a-7693851404f9
+        title: RDC-Tool 构建与发布系统
+    configuration_system:
+        id: 157480ae-8068-4c78-9bd2-15a255a89ef3
+        title: RDC-Tool 运行时配置与环境变量体系
+    dependency_management:
+        id: 440fa9c1-38b7-4aca-8aea-5ba8d706535b
+        title: Python 依赖管理（pyproject.toml + 手工锁定文件）
+    error_handling:
+        id: bc651181-8edd-434d-a20c-bd8fcef5b19a
+        title: rdc-tool 错误体系：CoreError 分类 + map_exception 统一归一化
+    logging_system:
+        id: 2aad6f3b-0410-497f-9f84-ed87a03689fb
+        title: RDC-Tool Python logging 体系：Python stdlib + RotatingFileHandler + 进程/工作器日志分离
+kk_repo_cards:
+    - build_system
+    - configuration_system
+    - dependency_management
+    - error_handling
+    - logging_system

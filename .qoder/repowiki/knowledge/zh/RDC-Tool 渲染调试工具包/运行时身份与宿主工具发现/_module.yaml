@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: identity_process_hosting
+title: 运行时身份与宿主工具发现
+scope:
+    - rdc_tool/runtime_identity.py
+    - rdc_tool/runtime_process_identity.py
+    - rdc_tool/host_tools.py
+source_files: []
+depends_on: []
+related_to:
+    - path: daemon
+      reason: daemon.worker 调用 native_manifest_status() 和 loaded_runtime_identity() 将远端 worker 的可重现身份随上下文一起上报给 CLI/守护进程。
+kk_module_id: 87f129bd-80db-4fd2-82e7-5e37cbc1135f
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: 4042c44f-6633-486d-ac1f-9d487091edae
+        title: 运行时身份与宿主工具发现
+    coding_conventions:
+        id: 6dcd22ac-b589-45ac-a52c-51e405f15ca9
+        title: 运行时身份与宿主工具发现
+    overview:
+        id: 4b5370b7-c665-423d-9cf0-cf8af15cd3ec
+        title: 运行时身份与宿主工具发现
+    tech_stack:
+        id: 4ccf6ab2-eaef-411e-8545-b49328e0f29a
+        title: 运行时身份与宿主工具发现

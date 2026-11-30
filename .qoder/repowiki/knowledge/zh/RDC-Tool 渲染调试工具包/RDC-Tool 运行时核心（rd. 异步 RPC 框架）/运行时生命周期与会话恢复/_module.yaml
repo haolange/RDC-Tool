@@ -1,0 +1,33 @@
+schema_version: 1
+module_path: runtime/session_lifecycle_recovery
+title: 运行时生命周期与会话恢复
+scope:
+    - rdc_tool/runtime/session_recovery.py
+    - rdc_tool/runtime/runtime_lifecycle.py
+    - rdc_tool/runtime/live_state.py
+source_files: []
+depends_on: []
+related_to:
+    - path: configuration_lifecycle
+      reason: runtime/session_lifecycle_recovery 从 catalog_payload() 加载操作定义并写入 JSONL 上下文记录，构成生命周期 ↔ 编目/状态的业务流。
+    - path: runtime/remote_connection
+      reason: remote_target.py 与 session_recovery 都通过 stdin/stdout 行协议同父守护进程协作，前者建立远端会话、后者恢复本地/远程捕获回放。
+    - path: runtime/visual_target_integration
+      reason: visual_target_integration 使用 action_index 索引事件树并依赖 live_state.render_session/preview_window 同步预览，与 event/capture 回放链路协作。
+    - path: logging_progress_utility
+      reason: logging_progress_utility 提供进度事件上报，daemon.worker 与 remote_target/worker_main 作为子进程消费这些进度上下文变量并持久化到 JSONL，是跨进程序列号链。
+kk_module_id: 0812ea32-b733-449a-88a1-a31454321df5
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: c81c2b2e-cdfb-4ccf-88ce-fba10bbfa2a8
+        title: 运行时生命周期与会话恢复
+    coding_conventions:
+        id: 4b8fb497-8a47-4fa9-8ab8-5a4175820897
+        title: 运行时生命周期与会话恢复
+    overview:
+        id: 7a6ed000-fb29-4f06-a78b-8fffbdb0a9f5
+        title: 运行时生命周期与会话恢复
+    tech_stack:
+        id: 69a65235-3851-4a98-8f2a-cf2061e34f65
+        title: 运行时生命周期与会话恢复

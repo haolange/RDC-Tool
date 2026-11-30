@@ -1,0 +1,35 @@
+schema_version: 1
+module_path: bootstrap_and_runtime_support
+title: 渲染运行时与 Android 远程引导
+scope:
+    - rdc_tool/runtime_bootstrap.py
+    - rdc_tool/python_runtime.py
+    - rdc_tool/remote_bootstrap.py
+source_files: []
+depends_on: []
+related_to:
+    - path: configuration_lifecycle
+      reason: bootstrap_and_runtime_support 提供远程引导、本地 Python 绑定准备，与 runtime_requirements_policies 共同承担运行时依赖解析——前者负责 ADB/RenderDoc 包发现，后者做路径/超时策略。
+    - path: tests
+      reason: tests/fakes/android_device.py 注入 rdc_tool.core.session_manager.SessionManager 以模拟远程设备，测试端与被测后端通过同接口协作。
+    - path: identity_process_hosting
+      reason: bootstrap 调用 host_tools.resolve_host_tool() 与 android_apk_identity.read_apk_identity()，将宿主的 ADB/工具路径与 APK 构建证据关联到远程引导产物中。
+    - path: runtime_requirements_policies
+      reason: bootstrap_and_runtime_support 通过 runtime_paths.android_binaries_root()/binaries_root() 定位 RenderDoc Python 绑定与安装布局，是运行时路径的权威消费者。
+    - path: logging_progress_utility
+      reason: bootstrap_and_runtime_support 使用 progress.progress_with_budget() / timeout_policy.cooperative_no_progress_s() 统一上报 Android ADB 部署进度并遵循超时策略。
+kk_module_id: 18d44c01-520e-4de6-a3f8-6c323a61fed2
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: 6af4f75e-ab60-40f4-94b2-5f4a3e143a8b
+        title: 渲染运行时与 Android 远程引导
+    coding_conventions:
+        id: e0d60d8b-d56b-45c8-8aee-5ba299bed3f3
+        title: 渲染运行时与 Android 远程引导
+    overview:
+        id: 804497a5-477f-4e94-8b60-6ea857819ccd
+        title: 渲染运行时与 Android 远程引导
+    tech_stack:
+        id: 9805aa92-5fb6-47c7-9fdf-1fd67d106e3c
+        title: 渲染运行时与 Android 远程引导

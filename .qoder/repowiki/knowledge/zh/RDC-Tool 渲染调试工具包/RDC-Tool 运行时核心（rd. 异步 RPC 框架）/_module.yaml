@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: runtime
+title: RDC-Tool 运行时核心（rd.* 异步 RPC 框架）
+scope:
+    - rdc_tool/runtime/
+source_files: []
+depends_on: []
+related_to:
+    - path: configuration_lifecycle
+      reason: 运行时框架在初始化时读取 catalog_payload() 和 JSONL 上下文记录以定位操作定义与会话持久化状态，构成 CLI → 配置 → 运行时的业务链。
+kk_module_id: 133de1bf-21dd-4afe-a2ad-919f87488161
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: afe35fc8-037d-4b1d-976d-c90a67769856
+        title: RDC-Tool 运行时核心（rd.* 异步 RPC 框架）
+    coding_conventions:
+        id: 9d7c2e68-60e0-4213-9acd-3b87f685d2d3
+        title: RDC-Tool 运行时核心（rd.* 异步 RPC 框架）
+    overview:
+        id: 0f6f2a72-d882-438d-a690-6b8686e86254
+        title: RDC-Tool 运行时核心（rd.* 异步 RPC 框架）
+    tech_stack:
+        id: aa5e9154-4c83-4114-ac12-45d97faa4180
+        title: RDC-Tool 运行时核心（rd.* 异步 RPC 框架）

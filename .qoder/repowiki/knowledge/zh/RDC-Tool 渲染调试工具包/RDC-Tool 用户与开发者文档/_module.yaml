@@ -1,0 +1,20 @@
+schema_version: 1
+module_path: documentation
+title: RDC-Tool 用户与开发者文档
+scope:
+    - docs/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e569437c-44c7-490a-9e3a-f34e3f18ecf6
+kk_ordinal: 12
+kk_cards:
+    architecture_design:
+        id: f89d4442-1d15-4345-9ac2-9d059a54b6a3
+        title: RDC-Tool 用户与开发者文档
+    overview:
+        id: 017b36f5-702e-43a2-83f2-76e839d66753
+        title: RDC-Tool 用户与开发者文档
+    unique_setup_and_commands:
+        id: 0cef4361-b21d-4ff8-99a1-df9c47a7032f
+        title: RDC-Tool 用户与开发者文档

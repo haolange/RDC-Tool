@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: daemon
+title: RenderDoc 捕获上下文守护进程
+scope:
+    - rdc_tool/daemon/
+source_files: []
+depends_on: []
+related_to:
+    - path: logging_progress_utility
+      reason: logging_progress_utility.models.Session/Capture/Pipeline Pydantic 模型被 daemon.state、cli、core/services 共享，是进程间会话状态交换的统一数据结构。
+    - path: app_layer
+      reason: CLI 通过 rdc_tool.daemon.client.ensure_daemon / attach_client 向守护进程发请求（如 ensure_context、execute_operation），形成 rdc-tool ↔ 守护进程的业务工作流。
+kk_module_id: c4935449-8978-4a9a-9aa6-1bacc24695fc
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 5fc5ce70-1411-4f44-9d03-970a50a16211
+        title: RenderDoc 捕获上下文守护进程
+    coding_conventions:
+        id: 4e5fa820-0940-4c5d-899b-7e7196b2c817
+        title: RenderDoc 捕获上下文守护进程
+    overview:
+        id: 1ce1017f-7174-4b48-a3c7-6aefd67f1562
+        title: RenderDoc 捕获上下文守护进程
+    tech_stack:
+        id: 268989ff-ffd7-4a1b-ad10-2b26632aa355
+        title: RenderDoc 捕获上下文守护进程

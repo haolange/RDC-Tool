@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: runtime/operations_capture_flow
+title: 录制与事件操作子模块 (rd.capture / rd.buffer / rd.event)
+scope:
+    - rdc_tool/runtime/operations/capture.py
+    - rdc_tool/runtime/operations/buffer.py
+    - rdc_tool/runtime/operations/event.py
+source_files: []
+depends_on: []
+related_to:
+    - path: runtime/operations_resource_types
+      reason: operations_capture_flow、resource_types 与 operations_remote_io 三组 dispatch(action,args) 模块都遵循同一异步操作分派 + core_services 调用的模式，但分别服务于录制、资源访问和远端 IO 三个不同业务。
+kk_module_id: 5072b252-303e-497a-9f7d-914b0b37a5c8
+kk_cards:
+    architecture_design:
+        id: 64e881dd-b21d-4ec8-bf6b-f81653079d21
+        title: 录制与事件操作子模块 (rd.capture / rd.buffer / rd.event)
+    coding_conventions:
+        id: c5d9dd03-9b08-4bfc-b8e2-aa4a59bdadea
+        title: 录制与事件操作子模块 (rd.capture / rd.buffer / rd.event)
+    overview:
+        id: cb9f0778-c6eb-4cf1-b696-b0a2bd8baa7c
+        title: 录制与事件操作子模块 (rd.capture / rd.buffer / rd.event)
+    tech_stack:
+        id: 0334d758-0d72-4e4e-88e6-66ecc69bed3e
+        title: 录制与事件操作子模块 (rd.capture / rd.buffer / rd.event)

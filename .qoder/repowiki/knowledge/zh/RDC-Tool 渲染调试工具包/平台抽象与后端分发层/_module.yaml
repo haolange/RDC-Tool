@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: platform_abstractions
+title: 平台抽象与后端分发层
+scope:
+    - rdc_tool/platform/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 36350636-cb7d-4163-abac-c56fd49c18b6
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: b3979ecd-59a2-44b3-83ea-6b73fd7ff986
+        title: 平台抽象与后端分发层
+    coding_conventions:
+        id: 02446666-b2db-4cdd-aa38-47a99d13ff6a
+        title: 平台抽象与后端分发层
+    overview:
+        id: 9651622f-bb77-46c3-ba1c-d1da75cf1bb8
+        title: 平台抽象与后端分发层
+    tech_stack:
+        id: df6b98fd-bc23-4935-a327-cd9d4f87cdac
+        title: 平台抽象与后端分发层

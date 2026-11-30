@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: runtime/operations_shader_and_debug
+title: Shader、调试与诊断操作层
+scope:
+    - rdc_tool/runtime/operations/shader.py
+    - rdc_tool/runtime/operations/debug.py
+    - rdc_tool/runtime/operations/diag.py
+source_files: []
+depends_on: []
+related_to:
+    - path: runtime/shader_debug_patching
+      reason: operations/shader.py 依赖 runtime/shader_debug_patching 中的 shader_patches.edit_plan、shader_debug.debug_state 完成 DXIL/SM5 补丁编辑与调试状态快照。
+    - path: runtime/operations_replay_pipeline
+      reason: operations_shader_and_debug 与 operations_replay_pipeline 均提供 rd.* 子命名空间 async dispatch（shader/debug vs replay/pipeline/perf），结构相似但面向着色器/诊断与回放/性能两类不同能力。
+kk_module_id: 0e1ba29f-e446-4e44-851a-05f715aa0a26
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 6ac8a335-d40b-4042-9ae3-33494eb44740
+        title: Shader、调试与诊断操作层
+    coding_conventions:
+        id: 9a8082a5-f9fe-4b82-92a8-db0bec1fda10
+        title: Shader、调试与诊断操作层
+    overview:
+        id: 17dba72f-9f40-4c7b-b902-cd6335c10ffa
+        title: Shader、调试与诊断操作层
+    tech_stack:
+        id: 9f4ff2de-bc3e-43f8-92a8-9154c291e461
+        title: Shader、调试与诊断操作层

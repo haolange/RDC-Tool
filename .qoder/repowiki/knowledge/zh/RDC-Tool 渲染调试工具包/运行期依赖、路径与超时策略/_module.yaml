@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: runtime_requirements_policies
+title: 运行期依赖、路径与超时策略
+scope:
+    - rdc_tool/runtime_requirements.py
+    - rdc_tool/timeout_policy.py
+    - rdc_tool/runtime_paths.py
+source_files: []
+depends_on: []
+related_to:
+    - path: app_layer
+      reason: CLI 借助 runtime_requirements 做缺失依赖检查 (missing_dependencies) 与路径选择 (HOST_LAYOUTS)，是 rdc-tool 启动时的前置流程。
+kk_module_id: ba0d66a2-b926-4e70-b6e7-ac3129b42d42
+kk_ordinal: 9
+kk_cards:
+    architecture_design:
+        id: 66a10c50-80bf-484c-82ef-5254d91137dc
+        title: 运行期依赖、路径与超时策略
+    coding_conventions:
+        id: afefc2c0-f6a3-40b9-91c0-da1751928b8a
+        title: 运行期依赖、路径与超时策略
+    overview:
+        id: a35dcab9-07e6-42d0-881a-32515e16c71a
+        title: 运行期依赖、路径与超时策略
+    tech_stack:
+        id: cd7edd73-ce1e-45cc-aaf0-47376b809bdd
+        title: 运行期依赖、路径与超时策略
