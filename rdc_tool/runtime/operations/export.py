@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List
 
+from rdc_tool import operation_arguments
 from rdc_tool.core.errors import CoreError
 from rdc_tool.runtime import (
     coerce,
@@ -146,7 +147,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             )
             rendered = await texture_ops.dispatch(
                 "render_overlay",
-                {
+                operation_arguments.omit_none({
                     "session_id": session_id,
                     "texture_id": str(target_texture_id),
                     "event_id": resolved_event_id,
@@ -154,7 +155,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                     "output_path": resolved_output_path,
                     "file_format": export_format,
                     "include_alpha": include_alpha,
-                },
+                }),
             )
             if not rendered.ok:
                 details = dict(rendered.details)

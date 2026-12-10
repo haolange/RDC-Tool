@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence
 
+from rdc_tool import operation_arguments
 from rdc_tool.core.errors import CoreError
 from rdc_tool.runtime import coerce, context_records, live_state
 
@@ -84,7 +85,7 @@ async def _vfs_call(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
 
     payload = await dispatch.dispatch_operation(
         tool_name,
-        dict(args or {}),
+        operation_arguments.omit_none(args),
         transport="vfs",
         remote=tool_name.startswith("rd.remote."),
         context_id=live_state._runtime_context_id(),

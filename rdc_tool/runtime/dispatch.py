@@ -9,10 +9,15 @@ from typing import Any, Dict, Optional
 from rdc_tool import progress, runtime_process_identity
 from rdc_tool.context_snapshot import normalize_context_id
 from rdc_tool.core.artifact_publisher import ArtifactPublisher
-from rdc_tool.core.contracts import canonical_error, canonical_success, collect_artifact_candidates
+from rdc_tool.core.contracts import (
+    canonical_error,
+    canonical_success,
+    collect_artifact_candidates,
+)
 from rdc_tool.core.errors import InternalToolError, map_exception
 from rdc_tool.progress import ProgressReporter, ProgressSink
 from rdc_tool.runtime import (
+    artifact_index,
     context_records,
     envelope,
     live_state,
@@ -23,6 +28,7 @@ from rdc_tool.runtime import (
     runtime_lifecycle,
     session_recovery,
 )
+from rdc_tool.runtime_catalog import OPERATION_INDEX
 
 # Operations that open, close or synchronise the preview themselves.
 _PREVIEW_MANAGED_OPERATIONS = frozenset({
@@ -75,6 +81,14 @@ async def dispatch_operation(
                 replay_access._event_effect_attempted()
             await session_recovery.ensure_context_ready(chosen_context_id)
             payload = await _execute(operation, call_args, ctx)
+            if payload.get("ok") and "artifact_write" in OPERATION_INDEX.get(operation, {}).get("effects", ()):
+                data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+                session_id = str(data.get("session_id") or call_args.get("session_id") or "")
+                if session_id and session_id not in context_records._context_state(chosen_context_id).get("sessions", {}):
+                    session_id = ""
+                if live_state._artifact_store is not None:
+                    artifact_index.record_outputs(data, store_root=live_state._artifact_store.root,
+                                                  context_id=chosen_context_id, session_id=session_id)
             context_records._postprocess_context_snapshot(operation, call_args, payload, ctx)
         except Exception as exc:  # noqa: BLE001
             core_exc = map_exception(exc)

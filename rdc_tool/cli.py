@@ -17,7 +17,7 @@ from rdc_tool.platform import process
 from rdc_tool.platform import host as platform_host
 from rdc_tool.core.assert_service import AssertService
 from rdc_tool import __version__ as TOOL_VERSION
-from rdc_tool import timeout_policy
+from rdc_tool import operation_arguments, timeout_policy
 from rdc_tool.core.contracts import SCHEMA_VERSION, canonical_error, canonical_success
 from rdc_tool.daemon.client import (
     DaemonExecInterrupted,
@@ -1261,11 +1261,11 @@ async def _cmd_diff_pipeline(args: argparse.Namespace) -> int:
 
 
 async def _cmd_diff_image(args: argparse.Namespace) -> int:
-    diff_args = {
+    diff_args = operation_arguments.omit_none({
         "image_a_path": str(Path(args.image_a).resolve()),
         "image_b_path": str(Path(args.image_b).resolve()),
         "output_path": str(Path(args.out).resolve()) if args.out else None,
-    }
+    })
     payload = _daemon_exec("rd.util.diff_images", diff_args, context=str(args.daemon_context))
     _print_json(payload)
     if not bool(payload.get("ok")):
@@ -1312,11 +1312,11 @@ async def _cmd_assert_pipeline(args: argparse.Namespace) -> int:
 
 
 async def _cmd_assert_image(args: argparse.Namespace) -> int:
-    diff_args = {
+    diff_args = operation_arguments.omit_none({
         "image_a_path": str(Path(args.image_a).resolve()),
         "image_b_path": str(Path(args.image_b).resolve()),
         "output_path": str(Path(args.out).resolve()) if args.out else None,
-    }
+    })
     payload = _daemon_exec("rd.util.diff_images", diff_args, context=str(args.daemon_context))
     if not bool(payload.get("ok")):
         _print_json(

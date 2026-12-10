@@ -2,7 +2,16 @@
 
 本页只记录当前一轮工作的任务、依赖、状态与阻塞；已发布版本的事实见 [CHANGELOG](../CHANGELOG.md) 与 [发布说明](release-notes.md)，稳定规则见 [AGENTS.md](../AGENTS.md) 与 [ARCHITECTURE.md](../ARCHITECTURE.md)。状态取值：`待执行 / 执行中 / 待验证 / 通过 / 阻塞`。
 
-## 本轮目标：拒绝请求的无副作用证明
+## 本轮目标：修复 artifacts 浏览
+
+| 任务 | 依赖 | 状态 | 交付与验收 |
+|---|---|---|---|
+| 真实复现与目录基线 | 无 | 通过 | 本地小型 Vulkan capture 的 live session 执行 `rdc-tool call rd.vfs.ls --args-file <args>`，参数为 `{"path":"/artifacts"}`；返回 `validation_error: rd.util.list_artifacts.session_id must have type string` |
+| 转调与产物归属 | 真实复现 | 通过 | 四处缺省参数转调、全局及 session 列表、宿主 PNG 和内容寻址产物发现；目录冻结 |
+| 定向测试与真实回放 | 转调与产物归属 | 通过 | 实际转调回归、两个 CLI 图片入口、真实 session 逐项验收通过；事件保持 11 |
+| 全量门禁与清理 | 定向测试与真实回放 | 阻塞 | 全量测试 1431 passed、19 skipped、2 subtests passed；目录内容和指纹不变。Ruff 全仓仍有 2172 条既有诊断，修改未新增；Markdown 全量检查因 `.qoder` 既有 179 处缺 BOM 和 12 处断链失败，正式文档单独检查通过。自有 session、daemon 与临时目录已清理 |
+
+## 上轮：拒绝请求的无副作用证明
 
 | 任务 | 依赖 | 状态 | 交付与验收 |
 |---|---|---|---|

@@ -603,9 +603,11 @@ def test_preview_region_rects_clip_and_intersect() -> None:
     assert effective == {"x": 128, "y": 64, "width": 896, "height": 700}
 
 
+@pytest.mark.parametrize("with_output", [False, True])
 def test_export_screenshot_defaults_to_swapchain_present_target(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    with_output: bool,
 ) -> None:
     saved_path = tmp_path / "swapchain_preview.png"
     saved_path.write_bytes(b"png")
@@ -687,6 +689,7 @@ def test_export_screenshot_defaults_to_swapchain_present_target(
         assert action == "render_overlay"
         assert args["texture_id"] == "ResourceId::swapchain"
         assert args["event_id"] == 90
+        assert ("output_path" in args) is with_output
         return envelope.success(artifact_path=str(saved_path), saved_path=str(saved_path), image_path=str(saved_path), meta={"width": 1920, "height": 1080})
 
     monkeypatch.setattr(renderdoc_api, "_offload", _inline_offload)
@@ -711,7 +714,7 @@ def test_export_screenshot_defaults_to_swapchain_present_target(
                     "session_id": "sess-preview",
                     "event_id": 55,
                     "file_format": "png",
-                    "output_path": str(saved_path),
+                    "output_path": str(saved_path) if with_output else "",
                 },
             )
         )

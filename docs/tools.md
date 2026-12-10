@@ -27,6 +27,8 @@ rdc-tool vfs tree --path /draws --depth 2 --max-nodes 2000 --format json
 
 `/draws` 的宽树节点只是摘要。节点报告 `detail_deferred=true` 时，用 `event show`、定向 `vfs cat` 或 `rd.event.get_action_details` 获取该事件。不要宽展开 `/resources`、`/textures` 或 `/buffers`，改用列表与定向的 canonical 工具。
 
+`/artifacts` 与 `rd.util.list_artifacts` 省略 `session_id` 时列出全局产物；显式指定时只列该 context 中有归属记录的 session 产物，不存在的 session 返回 `session_not_found`。`prefix` 在 canonical 操作上过滤存储内相对路径或存储外的规范绝对路径。历史文件没有归属证据时不猜测 session。为保持现有目录指纹，catalog 中该操作的无条件 session 前置声明暂与全局调用行为不一致。
+
 JSON 是稳定协议。TSV 只是列表/导航输出的表格投影；嵌套的 context、管线、shader 与 preview 数据始终是 JSON。
 
 `rd.session.open_preview` 经 daemon 背后的 CLI 运行时打开 preview 窗口；`preview.display` 由 context/session 状态返回，用于检查几何，同步行为见[会话模型](session-model.md)。原生 preview 窗口只在 Windows 上提供；其他主机返回结构化错误 `preview_unsupported_platform`（`rd.core.get_capabilities` 报告 `preview_window.available=false`），无窗口观察 `rd.session.observe` 在所有主机可用。

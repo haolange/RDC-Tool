@@ -89,7 +89,7 @@ session-context 操作与其他操作一样只受执行预算约束：导航、�
 
 观察结果包含原生 revision、实际的 baseline/intervention/restored 着色器 replacement 状态，以及 PNG 子资源/范围参数。传输阶段只来自远端 CopyCaptureToRemote 回调，经现有 daemon 进度通道报告。观察在同步测量命令返回后才应用事件，不承诺整个多命令实验零扰动。
 
-观察 PNG 是过程结果，不自动成为 Agent 调查 trace。宿主只在实际操作之后、性能测量事务之外记录它们；读取已保存的 trace 不得调用 observe 或修改回放。宿主负责输出文件清理与项目/session 保留。内嵌观察直接导出到宿主拥有的 PNG 路径，不向原生 artifact store 重复发布；独立纹理导出经同一纹理写入器保留 artifact 发布契约。
+观察 PNG 是过程结果，不自动成为 Agent 调查 trace。宿主只在实际操作之后、性能测量事务之外记录它们；读取已保存的 trace 不得调用 observe 或修改回放。宿主负责输出文件清理与项目/session 保留。内嵌观察直接导出到宿主拥有的 PNG 路径，不向原生 artifact store 重复发布；成功结果的路径和 session 归属记录用于产物发现，不改变文件所有权。独立纹理导出经同一纹理写入器保留 artifact 发布契约。
 
 ### 设备呈现
 

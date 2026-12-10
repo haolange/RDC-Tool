@@ -7,7 +7,15 @@ from typing import Any, Dict
 
 import numpy as np
 
-from rdc_tool.runtime import coerce, envelope, live_state, replay_access
+from rdc_tool.core.errors import CoreError
+from rdc_tool.runtime import (
+    artifact_index,
+    coerce,
+    context_records,
+    envelope,
+    live_state,
+    replay_access,
+)
 
 
 @replay_access._guard_rejection
@@ -97,7 +105,16 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
 
     if action == "list_artifacts":
         prefix = str(args.get("prefix", ""))
-        artifacts = live_state._artifact_store.list_artifacts(prefix=prefix)
+        session_id = str(args.get("session_id") or "")
+        context_id = live_state._runtime_context_id()
+        if "session_id" in args and session_id not in context_records._context_state(context_id).get("sessions", {}):
+            raise CoreError(code="session_not_found", category="not_found", message=f"Unknown session_id: {session_id}",
+                            details={"session_id": session_id, "context_id": context_id})
+        snapshot = context_records._context_snapshot(context_id) if not session_id else {}
+        historical_paths = [entry["path"] for entry in snapshot.get("last_artifacts", [])
+                            if isinstance(entry, dict) and entry.get("path")]
+        artifacts = artifact_index.list_artifacts(live_state._artifact_store, prefix=prefix, context_id=context_id,
+                                                  session_id=session_id, historical_paths=historical_paths)
         projection = envelope._projection_request(args, "rd.util.list_artifacts")
         if projection:
             return envelope.success(

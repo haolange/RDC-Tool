@@ -79,6 +79,10 @@ def _has_prerequisite(requirement: str, args: Dict[str, Any]) -> bool:
 def _unmet_prerequisite(tool_name: str, args: Dict[str, Any]) -> envelope.Failure | None:
     for item in OPERATION_INDEX[tool_name].get("prerequisites", []):
         requirement = str(item.get("requires") or "").strip()
+        # This global listing supports omission of session_id despite the frozen
+        # catalog's unconditional prerequisite. Explicit IDs are checked by util.
+        if tool_name == "rd.util.list_artifacts" and requirement == "session_id":
+            continue
         if not requirement or not _when_applies(args, str(item.get("when") or "").strip()) or _has_prerequisite(requirement, args):
             continue
         via_tools = [str(name).strip() for name in item.get("via_tools", []) if str(name).strip()]
