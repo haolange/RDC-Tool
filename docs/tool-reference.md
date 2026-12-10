@@ -4,7 +4,7 @@
 
 - 工具数：129
 - 分组数：18
-- Catalog fingerprint：`aa6f4510b5f58f47807899149e00b079e59eaf16708336a68cb6f0e8ed988871`
+- Catalog fingerprint：`36fa80fba4307e3b8bcbb6c654db789caf223931517f1ba4913638d66b0abdf6`
 - 标准调用：`rdc-tool call <rd.*> --format json`
 - Discovery：`rdc-tool tools list`、`rdc-tool tools search <query>`、`rdc-tool tools describe <rd.*>`
 

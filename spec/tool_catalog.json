@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "source_path": "rdc_tool/operation_definitions.py",
-  "fingerprint": "aa6f4510b5f58f47807899149e00b079e59eaf16708336a68cb6f0e8ed988871",
+  "fingerprint": "36fa80fba4307e3b8bcbb6c654db789caf223931517f1ba4913638d66b0abdf6",
   "tool_count": 129,
   "groups": {
     "3.7，缓冲区与网格数据访问 (Buffer & Mesh Data Access)": 6,
@@ -2880,7 +2880,12 @@
             "items": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "examples": [
+              [
+                "shaders[stage=ps].resource_id"
+              ]
+            ]
           },
           "where": {
             "description": "Conditions that must all hold; a path missing at an event fails the condition.",
