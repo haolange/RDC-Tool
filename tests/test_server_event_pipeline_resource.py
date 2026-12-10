@@ -147,7 +147,7 @@ class _FakeSnapshot:
     def model_dump(self, mode: str = "json") -> dict[str, object]:
         return {
             "api": "Vulkan",
-            "shaders": [{"stage": "PS", "shader_id": f"shader@{self._event_id}"}],
+            "shaders": [{"stage": "ps", "resource_id": f"shader@{self._event_id}"}],
             "render_targets": [{"resource_id": f"rt@{self._event_id}"}],
             "bindings": [{"resource_id": f"bind@{self._event_id}"}],
             "topology": "trianglelist",
@@ -912,55 +912,124 @@ def test_pipeline_dispatch_uses_one_resolved_event_context(monkeypatch: pytest.M
     assert pipeline_service.binding_stages == [ShaderStage.PS]
 
 
-def test_find_state_change_point_reports_match_and_budget_or_range_exhaustion(monkeypatch: pytest.MonkeyPatch) -> None:
+class _ScanSnapshot:
+    def __init__(self, event_id: int, shaders: list[dict[str, str]]) -> None:
+        self._event_id = int(event_id)
+        self._shaders = shaders
+
+    def model_dump(self, mode: str = "json") -> dict[str, object]:
+        return {
+            "event_id": self._event_id,
+            "api": "Vulkan",
+            "shaders": self._shaders,
+            "render_targets": [{"resource_id": f"rt@{self._event_id}"}],
+            "topology": "trianglelist",
+        }
+
+
+class _ScanPipelineService:
+    """Shader arrays hold only bound stages, so the same stage sits at different indexes across events."""
+
+    def __init__(self, layouts: dict[int, list[dict[str, str]]]) -> None:
+        self._layouts = layouts
+        self.snapshot_calls: list[tuple[int, tuple[str, ...]]] = []
+
+    async def snapshot_pipeline(self, session_id: str, event_id: int, session_manager: object, *, sections: list[str] | None = None) -> _ScanSnapshot:
+        self.snapshot_calls.append((int(event_id), tuple(sections or [])))
+        return _ScanSnapshot(event_id, self._layouts.get(int(event_id), []))
+
+
+def _install_scan_env(monkeypatch: pytest.MonkeyPatch) -> tuple[_FakeController, _ScanPipelineService]:
     controller = _FakeController(
         roots=[
             _FakeAction(101, flags=_FakeActionFlags.Drawcall),
+            _FakeAction(150, flags=_FakeActionFlags.Clear),
             _FakeAction(202, flags=_FakeActionFlags.Drawcall),
             _FakeAction(303, flags=_FakeActionFlags.Drawcall),
+            _FakeAction(404, flags=_FakeActionFlags.Drawcall),
         ]
     )
-    pipeline_service = _FakePipelineService()
+    vertex = {"stage": "vs", "resource_id": "vs_common"}
+    pipeline_service = _ScanPipelineService({
+        101: [vertex, {"stage": "ps", "resource_id": "ps_other"}],
+        202: [vertex, {"stage": "gs", "resource_id": "gs_extra"}, {"stage": "ps", "resource_id": "ps_target"}],
+        303: [vertex, {"stage": "ps", "resource_id": "ps_target"}],
+        404: [vertex, {"stage": "ps", "resource_id": "ps_last"}],
+    })
     _install_common_env(monkeypatch, controller)
     live_state._pipeline_service = pipeline_service
     live_state._session_manager = SimpleNamespace()
     _seed_capture()
     _seed_session(101)
+    return controller, pipeline_service
 
-    base_args = {
-        "session_id": "sess_demo",
-        "event_range": {"start_event_id": 100, "end_event_id": 400},
-        "state_path": "shaders.0.shader_id",
-        "target_value": "shader@202",
-    }
-    budgeted = asyncio.run(macro_ops.dispatch("find_state_change_point", {**base_args, "max_events": 1}))
-    found = asyncio.run(macro_ops.dispatch("find_state_change_point", {**base_args, "max_events": 3}))
-    exhausted = asyncio.run(
-            macro_ops.dispatch(
-                "find_state_change_point",
-                {**base_args, "target_value": "shader@999", "max_events": 3},
-            )
-        )
 
-    assert budgeted == envelope.success(
-        found_event_id=None,
-        examined_events=1,
-        complete=False,
-        range_exhausted=False,
-        budget_exhausted=True,
-    )
-    assert found.data['found_event_id'] == 202
-    assert found.data['examined_events'] == 2
-    assert found.data['complete'] is True
-    assert found.data['range_exhausted'] is False
-    assert found.data['budget_exhausted'] is False
-    assert exhausted.data['found_event_id'] is None
-    assert exhausted.data['examined_events'] == 3
-    assert exhausted.data['complete'] is True
-    assert exhausted.data['range_exhausted'] is True
-    assert exhausted.data['budget_exhausted'] is False
-    assert all(sections == ("shaders",) for _, sections in pipeline_service.snapshot_calls)
-    assert live_state._runtime.replays["sess_demo"].active_event_id == 303
+_SCAN_ARGS = {
+    "session_id": "sess_demo",
+    "event_range": {"start_event_id": 100, "end_event_id": 500},
+    "select": ["shaders[stage=ps].resource_id", "render_targets[0].resource_id"],
+    "where": [{"path": "shaders[stage=ps].resource_id", "equals": "ps_target"}],
+}
+
+
+def test_scan_pipeline_state_matches_a_stage_wherever_it_sits_and_counts_missing_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, pipeline_service = _install_scan_env(monkeypatch)
+
+    draws = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**_SCAN_ARGS, "flags_include": ["Drawcall"]}))
+    assert draws.ok is True
+    assert draws.data["matches"] == [
+        {"event_id": 202, "values": {"shaders[stage=ps].resource_id": "ps_target", "render_targets[0].resource_id": "rt@202"}, "missing": []},
+        {"event_id": 303, "values": {"shaders[stage=ps].resource_id": "ps_target", "render_targets[0].resource_id": "rt@303"}, "missing": []},
+    ]
+    assert draws.data["examined_events"] == 4
+    assert draws.data["unresolved_paths"] == {}
+    assert (draws.data["complete"], draws.data["truncated"], draws.data["budget_exhausted"], draws.data["next_start_event_id"]) == (True, False, False, None)
+    assert {sections for _, sections in pipeline_service.snapshot_calls} == {("output_targets", "shaders")}
+    assert live_state._runtime.replays["sess_demo"].active_event_id == 404
+
+    every_event = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**_SCAN_ARGS, "where": []}))
+    assert [match["event_id"] for match in every_event.data["matches"]] == [101, 150, 202, 303, 404]
+    assert every_event.data["matches"][1]["missing"] == ["shaders[stage=ps].resource_id"]
+    assert every_event.data["unresolved_paths"] == {"shaders[stage=ps].resource_id": 1}
+
+
+def test_scan_pipeline_state_reports_limit_and_budget_stops_with_a_continuation_point(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_scan_env(monkeypatch)
+    draws = {**_SCAN_ARGS, "flags_include": ["Drawcall"]}
+
+    limited = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**draws, "limit": 1}))
+    assert [match["event_id"] for match in limited.data["matches"]] == [202]
+    assert (limited.data["complete"], limited.data["truncated"], limited.data["next_start_event_id"]) == (False, True, 303)
+
+    resumed = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {
+        **draws, "event_range": {"start_event_id": 303, "end_event_id": 500}}))
+    assert [match["event_id"] for match in resumed.data["matches"]] == [303]
+    assert resumed.data["complete"] is True
+
+    budgeted = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**draws, "max_events": 2}))
+    assert [match["event_id"] for match in budgeted.data["matches"]] == [202]
+    assert budgeted.data["examined_events"] == 2
+    assert (budgeted.data["budget_exhausted"], budgeted.data["truncated"], budgeted.data["next_start_event_id"]) == (True, False, 303)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"select": ["not_a_pipeline_field.value"]},
+        {"select": ["shaders[stage=ps"]},
+        {"where": [{"path": "shaders[0]", "value": "x"}]},
+        {"flags_include": ["NotAnActionFlag"]},
+    ],
+)
+def test_scan_pipeline_state_rejects_bad_input_before_touching_the_replay(monkeypatch: pytest.MonkeyPatch, overrides: dict[str, object]) -> None:
+    controller, pipeline_service = _install_scan_env(monkeypatch)
+
+    rejected = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**_SCAN_ARGS, **overrides}))
+    assert rejected.ok is False
+    assert rejected.code == "validation_error"
+    assert rejected.details["effects_attempted"] is False
+    assert pipeline_service.snapshot_calls == []
+    assert controller.set_frame_calls == []
 
 
 @pytest.mark.parametrize(
@@ -1201,6 +1270,27 @@ def test_resource_usage_exposes_write_classification_and_raw_event_ids(monkeypat
     assert rows[0]["attachments"]["color"] == []
     assert rows[1]["attachments"]["color"] is None
     assert all(r["binding_only_observable"] is False for r in rows)
+    assert (usage.data["total"], usage.data["truncated"], usage.data["usage_tracking"]) == (3, False, {"status": "available"})
+
+    cut = asyncio.run(resource_ops.dispatch("get_usage", {"session_id": "sess_demo", "resource_id": "ResourceId::7", "max_events": 2}))
+    assert (len(cut.data["usage"]), cut.data["total"], cut.data["truncated"]) == (2, 3, True)
+
+
+def test_resource_usage_marks_untracked_resource_kinds_not_applicable(monkeypatch: pytest.MonkeyPatch) -> None:
+    controller = _FakeController(
+        roots=[_FakeAction(101, flags=_FakeActionFlags.Drawcall)],
+        usage_entries=[_FakeUsageEntry(101, "PS_Resource")],
+    )
+    controller.GetResources = lambda: [SimpleNamespace(resourceId="ResourceId::99", name="lit_ps")]  # type: ignore[method-assign]
+    _install_common_env(monkeypatch, controller)
+    _seed_capture()
+    _seed_session(101)
+
+    usage = asyncio.run(resource_ops.dispatch("get_usage", {"session_id": "sess_demo", "resource_id": "ResourceId::99"}))
+    assert usage.ok is True
+    assert (usage.data["usage"], usage.data["total"], usage.data["truncated"]) == ([], 0, False)
+    assert usage.data["usage_tracking"]["status"] == "not_applicable"
+    assert "rd.macro.scan_pipeline_state" in usage.data["usage_tracking"]["reason"]
 
 
 

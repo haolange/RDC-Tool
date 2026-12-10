@@ -1478,18 +1478,33 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'effects': ['replay_position', 'artifact_write'],
   'evidence_kind': 'measurement',
   'path_inputs': [{'name': 'output_path', 'access': 'write'}]},
- {'name': 'rd.macro.find_state_change_point',
+ {'name': 'rd.macro.scan_pipeline_state',
   'group': '3.15，专家级宏工作流 (Expert Macro Workflows)',
-  'description': '在 event 区间内搜索“某个状态何时从 A 变为 B”（通过 pipeline diff 快速二分/线性扫描）。',
-  'parameter_raw': 'session_id (string): session_id (str)<br>event_range (object): See '
-                   'input_schema for constraints.<br>state_path (string): Dot-separated path into '
-                   'rd.pipeline.get_state pipeline_state, including numeric array '
-                   'indices.<br>target_value (any): target_value (any): 期望值<br>max_events '
-                   '(integer, optional): See input_schema for constraints.',
-  'returns_raw': 'data: {found_event_id: integer|null, examined_events: integer, complete: '
-                 'boolean, range_exhausted: boolean, budget_exhausted: boolean}. Visits real event '
-                 'IDs only; cancellation interrupts between events.',
-  'param_names': ['session_id', 'event_range', 'state_path', 'target_value', 'max_events'],
+  'description': '在 event 区间内逐事件读取 pipeline 状态路径，返回满足 where 条件的事件及所选路径的值；可按 '
+                 'ActionFlags 过滤事件，按 limit 截断并给出续扫起点。',
+  'parameter_raw': 'session_id (string): session_id (str)<br>event_range (object): {start_event_id, '
+                   'end_event_id}，闭区间<br>select (array): 每个匹配事件要取出的状态路径，语法 '
+                   'field(.field|[index]|[key=value])*，根字段为 rd.pipeline.get_state 的 pipeline_state '
+                   '字段，例如 shaders[stage=ps].resource_id、render_targets[0].resource_id<br>where '
+                   '(array, optional): [{path, equals}]，全部相等才算匹配；缺省时区间内每个事件都匹配<br>'
+                   'flags_include (array, optional): RenderDoc ActionFlags 成员名，事件须全部包含，例如 '
+                   'Drawcall<br>flags_exclude (array, optional): RenderDoc ActionFlags 成员名，事件须全部不含'
+                   '<br>limit (integer, optional): 最多返回的匹配数，默认 200<br>max_events (integer, '
+                   'optional): 最多检查的事件数，默认 2000',
+  'returns_raw': 'data: {matches: [{event_id, values: {path: value}, missing: [path]}], examined_events: '
+                 'integer, unresolved_paths: {path: 该路径在已检查事件上不存在的次数}, complete: boolean, '
+                 'truncated: boolean, budget_exhausted: boolean, next_start_event_id: integer|null}. '
+                 '路径在某事件上不存在时该事件不匹配、不报错；[key=value] 取第一个该键等于该值的元素。'
+                 'truncated 或 budget_exhausted 时以 next_start_event_id 作为新的 start_event_id 续扫。'
+                 '只访问真实事件；取消在事件之间生效。',
+  'param_names': ['session_id',
+                  'event_range',
+                  'select',
+                  'where',
+                  'flags_include',
+                  'flags_exclude',
+                  'limit',
+                  'max_events'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
                      'reason': 'This tool operates on a live replay session.'}],
@@ -1504,14 +1519,34 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                                                                                   'minimum': 0}},
                                                   'required': ['start_event_id', 'end_event_id'],
                                                   'additionalProperties': False},
-                                  'state_path': {'description': 'Dot-separated path into '
-                                                                'rd.pipeline.get_state '
-                                                                'pipeline_state, including numeric '
-                                                                'array indices.',
-                                                 'type': 'string'},
-                                  'target_value': {'description': 'target_value (any): 期望值'},
+                                  'select': {'description': 'State paths read at each matching event: '
+                                                            'field(.field|[index]|[key=value])* rooted at a '
+                                                            'rd.pipeline.get_state pipeline_state field.',
+                                             'type': 'array',
+                                             'minItems': 1,
+                                             'items': {'type': 'string', 'minLength': 1}},
+                                  'where': {'description': 'Conditions that must all hold; a path missing at '
+                                                           'an event fails the condition.',
+                                            'type': 'array',
+                                            'items': {'type': 'object',
+                                                      'properties': {'path': {'type': 'string',
+                                                                              'minLength': 1},
+                                                                     'equals': {'description': 'JSON value '
+                                                                                               'compared for '
+                                                                                               'equality'}},
+                                                      'required': ['path', 'equals'],
+                                                      'additionalProperties': False}},
+                                  'flags_include': {'description': 'RenderDoc ActionFlags member names an '
+                                                                   'event must all carry',
+                                                    'type': 'array',
+                                                    'items': {'type': 'string', 'minLength': 1}},
+                                  'flags_exclude': {'description': 'RenderDoc ActionFlags member names an '
+                                                                   'event must carry none of',
+                                                    'type': 'array',
+                                                    'items': {'type': 'string', 'minLength': 1}},
+                                  'limit': {'type': 'integer', 'minimum': 1, 'default': 200},
                                   'max_events': {'type': 'integer', 'minimum': 1, 'default': 2000}},
-                   'required': ['session_id', 'event_range', 'state_path', 'target_value'],
+                   'required': ['session_id', 'event_range', 'select'],
                    'additionalProperties': False},
   'scope': 'replay',
   'effects': ['replay_position'],
@@ -2502,7 +2537,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'description': '获取资源的使用情况，即哪些 event 读/写/绑定该资源。',
   'parameter_raw': 'session_id (string): session_id (str)<br>resource_id (string): resource_id '
                    '(str)<br>max_events (integer, optional): max_events (int, 可选, 默认 20000)',
-  'returns_raw': 'Usage includes native usage_name, nullable is_read/is_write, binding_only_observable=false, event identity and color/depth attachments. These are recorded usages, not per-pixel access proof.<br>ok (bool)<br>data (dict): {usage}<br>artifacts (list)<br>error '
+  'returns_raw': 'Usage includes native usage_name, nullable is_read/is_write, binding_only_observable=false, event identity and color/depth attachments. These are recorded usages, not per-pixel access proof. total counts every recorded usage and truncated marks a list cut at max_events. RenderDoc records usage only for textures and buffers: any other resource (shader, pipeline object) returns usage_tracking {status: not_applicable, reason} with an empty list, which says nothing about use; otherwise usage_tracking.status is available.<br>ok (bool)<br>data (dict): {usage, total, truncated, usage_tracking}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id', 'resource_id', 'max_events'],
   'prerequisites': [{'requires': 'session_id',
@@ -2515,11 +2550,13 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                                   'resource_id': {'description': 'resource_id (str)',
                                                   'type': 'string'},
                                   'max_events': {'description': 'max_events (int, 可选, 默认 20000)',
-                                                 'type': 'integer'}},
+                                                 'type': 'integer',
+                                                 'minimum': 1,
+                                                 'default': 20000}},
                    'required': ['session_id', 'resource_id'],
                    'additionalProperties': False},
   'scope': 'replay',
-  'effects': ['replay_position'],
+  'effects': [],
   'evidence_kind': None,
   'path_inputs': []},
  {'name': 'rd.resource.list_all',

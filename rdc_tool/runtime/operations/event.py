@@ -50,21 +50,10 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             event_id_max = int(query["event_id_max"]) if query.get("event_id_max") is not None else None
             name_regex = query.get("name_regex")
             pattern = re.compile(str(name_regex)) if name_regex else None
+            flag_filters = action_index._resolve_flag_filters(query)
         except (TypeError, ValueError, OverflowError, re.error) as exc:
             return envelope.failure(f"Invalid action search query: {exc}", code="validation_error",
                                     category="validation", details=validation_details)
-        action_flags = renderdoc_api._get_rd().ActionFlags
-        for filter_name in ("flags_include", "flags_exclude"):
-            requested = query.get(filter_name, [])
-            if not isinstance(requested, list) or any(not isinstance(name, str) or not name for name in requested):
-                return envelope.failure(f"{filter_name} must be an array of ActionFlags names", code="validation_error", category="validation", details=validation_details)
-            members = []
-            for name in requested:
-                member = getattr(action_flags, name, None)
-                if member is None:
-                    return envelope.failure(f"Unknown ActionFlags name in {filter_name}: {name}", code="validation_error", category="validation", details=validation_details)
-                members.append(member)
-            flag_filters[filter_name] = members
     controller = await replay_access._get_controller(session_id)
 
     roots, flat, by_event = await replay_access._load_action_index(session_id, controller=controller)
@@ -185,10 +174,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         for action_obj in flat:
             eid = int(getattr(action_obj, "eventId", 0))
             name = action_index._action_name(action_obj)
-            flags = getattr(action_obj, "flags", 0)
-            if any(not bool(flags & member) for member in flag_filters["flags_include"]):
-                continue
-            if any(bool(flags & member) for member in flag_filters["flags_exclude"]):
+            if not action_index._passes_flag_filters(action_obj, flag_filters):
                 continue
             if event_id_min is not None and eid < int(event_id_min):
                 continue
