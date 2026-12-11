@@ -47,6 +47,11 @@ async def _disassembly_target_metadata(controller: Any) -> Dict[str, Any]:
 
 @replay_access._guard_rejection
 async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
+    # A compile that patches the bound shader resolves, patches and builds exactly as a replacement would,
+    # then frees the build instead of replacing.
+    build_only = action == "compile" and bool(args.get("diff_text") or args.get("ops"))
+    if build_only:
+        action = "edit_and_replace"
     if "stage" in args:
         requested_stage = str(args["stage"]).strip()
         if requested_stage not in renderdoc_api._stage_candidates():
@@ -972,7 +977,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         )
         if edit_input_count != 1:
             return envelope.failure(
-                "rd.shader.edit_and_replace requires exactly one edit input: ops, source_text/source_path, or diff_text",
+                "A shader patch requires exactly one edit input: ops, source_text/source_path, or diff_text",
                 code="validation_error",
                 category="validation",
             )
@@ -1027,9 +1032,10 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 "expected_source_hash": expected_source_hash,
                 "max_diff_ops": max_diff_ops,
                 "preserve_outputs": preserve_outputs,
+                "build_only": build_only,
             }
         )
-        emit_patch_artifacts = coerce._as_bool(args.get("emit_patch_artifacts"), False)
+        emit_patch_artifacts = build_only or coerce._as_bool(args.get("emit_patch_artifacts"), False)
         patch_output_dir = str(args.get("output_dir") or "").strip()
         patch_result = await live_state._patch_engine.apply_patch(
             session_id=session_id,
@@ -1050,8 +1056,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 error_details.update(dict(patch_result.error_details))
             recoverable_prebuild = (
                 patch_result.error_code in {"host_tool_unavailable", "shader_assembly_failed", "shader_validation_failed", "shader_source_mismatch"}
-                or (patch_result.error_code == "shader_patch_op_unsupported_for_encoding"
-                    and error_details.get("failure_stage") == "validate_edit_plan"
+                or (error_details.get("failure_stage") == "validate_edit_plan"
                     and error_details.get("failure_reason") == "source_encoding_not_safely_replaceable")
             )
             if (recoverable_prebuild and error_details.get("replacement_attempted") is False
@@ -1170,6 +1175,20 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 for key, value in patch_artifacts.items()
                 if value
             }
+        if build_only:
+            return envelope.success(
+                session_id=session_id,
+                status="noop" if no_source_change else "built",
+                resolved_event_id=int(event_id),
+                stage=stage.upper(),
+                original_shader_id=shader_id,
+                original_shader_hash=patch_result.original_shader_hash,
+                patched_source_hash=patch_result.applied_to_shader_hash,
+                messages=replacement["messages"],
+                compile=replacement["compile"],
+                edit_plan=edit_plan,
+                artifacts=replacement.get("artifacts", {}),
+            )
         if not no_source_change:
             shader_patches._store_replacement_payload(session_id, replacement)
             try:

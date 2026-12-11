@@ -509,8 +509,15 @@ def test_edit_and_replace_preserves_patch_engine_error_details(monkeypatch: pyte
     assert payload.details["compiler_output"] == "compile error"
 
 
+@pytest.mark.parametrize("edit_input", [
+    {"ops": [{"op": "force_full_precision", "variables": []}]},
+    {"diff_text": "--- before\n+++ after\n@@ -1 +1,2 @@\n+; comment\n OpCapability Shader\n"},
+    {"source_text": "; edited\nOpCapability Shader\n", "source_encoding": "spirvasm"},
+])
 @pytest.mark.parametrize("restore_ok", [True, False])
-def test_rejected_encoding_restores_entry_event_before_returning(monkeypatch: pytest.MonkeyPatch, restore_ok: bool) -> None:
+def test_rejected_encoding_restores_entry_event_before_returning(
+    monkeypatch: pytest.MonkeyPatch, restore_ok: bool, edit_input: dict,
+) -> None:
     _install_shader_replace_env(monkeypatch, _SupportedController())
     monkeypatch.setattr(live_state._runtime, "replays", {
         "sess_demo": live_state.ReplayHandle(session_id="sess_demo", capture_file_id="capture", active_event_id=11),
@@ -527,7 +534,7 @@ def test_rejected_encoding_restores_entry_event_before_returning(monkeypatch: py
         "runtime": {"active_event_id": 11}, "updated_at_ms": 1,
     }})
     live_state._patch_engine = _FakePatchEngine(
-        success=False, error_code="shader_patch_op_unsupported_for_encoding", error_category="validation",
+        success=False, error_code="shader_source_target_read_only", error_category="validation",
         error_details={"failure_stage": "validate_edit_plan", "failure_reason": "source_encoding_not_safely_replaceable",
                        "replacement_attempted": False, "context_preserved": True},
     )
@@ -553,8 +560,7 @@ def test_rejected_encoding_restores_entry_event_before_returning(monkeypatch: py
     token = live_state._CURRENT_EVENT_REJECTION_SCOPE.set(scope)
     try:
         payload = asyncio.run(shader_ops.dispatch("edit_and_replace", {
-            "session_id": "sess_demo", "event_id": 101, "stage": "ps",
-            "ops": [{"op": "force_full_precision", "variables": []}],
+            "session_id": "sess_demo", "event_id": 101, "stage": "ps", **edit_input,
         }))
         payload = replay_access._qualify_claimed_preservation(payload, scope, "sess_demo")
     finally:
@@ -564,7 +570,7 @@ def test_rejected_encoding_restores_entry_event_before_returning(monkeypatch: py
     assert payload.ok is False
     assert payload.details["replacement_attempted"] is False
     if restore_ok:
-        assert payload.code == "shader_patch_op_unsupported_for_encoding"
+        assert payload.code == "shader_source_target_read_only"
         assert payload.category == "validation"
         assert payload.details["replay_state_restored"] is True
         assert payload.details["restored_event_id"] == 11
@@ -1675,7 +1681,7 @@ def test_patch_engine_rejects_dxil_disassembly_before_build_or_replace(
     )
 
     assert result.success is False
-    assert result.error_code == "shader_replace_backend_unsupported"
+    assert result.error_code == "shader_source_target_read_only"
     assert result.error_details["failure_stage"] == "validate_edit_plan"
     assert result.error_details["replacement_attempted"] is False
     assert result.error_details["edit_plan"]["shader_format"]["container"] == "dxil"
@@ -2583,3 +2589,95 @@ def test_invalid_spirv_precision_id_never_becomes_a_global_edit(target: str) -> 
         patch_engine_mod.PatchEngine._collect_spirv_precision_targets(source, [target])
     with pytest.raises(ValueError, match="SPIR-V precision target"):
         patch_engine_mod.PatchEngine._apply_precision_patch(source, "spirvasm", [target])
+
+
+def test_compile_with_diff_text_previews_the_bound_shader_patch_without_replacing(monkeypatch: pytest.MonkeyPatch) -> None:
+    patch_engine = _FakePatchEngine(success=True)
+    _install_shader_replace_env(monkeypatch, _SupportedController())
+    live_state._patch_engine = patch_engine
+    live_state._session_manager = _FakeSessionManager()
+
+    async def _fake_store_text_artifact_payload(text: str, **kwargs) -> dict[str, object]:
+        return {"title": str(kwargs.get("title")), "saved_path": f"H:/fake/{kwargs.get('stem')}{kwargs.get('suffix')}"}
+
+    monkeypatch.setattr(artifact_payloads, "_store_text_artifact_payload", _fake_store_text_artifact_payload)
+
+    payload = asyncio.run(shader_ops.dispatch("compile", {
+        "session_id": "sess_demo", "event_id": 101, "stage": "ps",
+        "diff_text": "--- before\n+++ after\n@@ -1 +1,2 @@\n+; sham\n before\n",
+    }))
+
+    assert payload.ok is True
+    assert payload.data["status"] == "built"
+    assert payload.data["original_shader_id"] == "ResourceId::77"
+    assert payload.data["original_shader_hash"] == "hash_before"
+    assert payload.data["patched_source_hash"] == "hash_after"
+    assert set(payload.data["artifacts"]) >= {"source_before", "source_after", "patch_diff"}
+    assert getattr(patch_engine.calls[0]["patch_spec"], "build_only") is True
+    assert live_state._runtime.shader_replacements.get("sess_demo", []) == []
+
+
+def test_patch_engine_build_only_frees_the_build_and_records_no_replacement(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_rd = SimpleNamespace(
+        ResourceId=lambda: "ResourceId::0",
+        ShaderCompileFlags=_FakeShaderCompileFlags,
+        ShaderCompileFlag=_FakeShaderCompileFlag,
+    )
+    monkeypatch.setattr(patch_engine_mod, "_get_rd", lambda: fake_rd)
+    monkeypatch.setattr(patch_engine_mod, "_to_rd_stage", lambda stage: "ps")
+    monkeypatch.setattr(
+        patch_engine_mod.PatchEngine,
+        "_get_best_encoding",
+        staticmethod(lambda controller, session_id: ("SPIRVAsm", "SPIR-V ASM")),
+    )
+    controller = _PatchEngineController()
+    engine = patch_engine_mod.PatchEngine()
+    diff_text = "".join(difflib.unified_diff(
+        ['OpEntryPoint Fragment %main "main"\n'],
+        ['; sham\n', 'OpEntryPoint Fragment %main "main"\n'],
+        fromfile="before", tofile="after",
+    ))
+
+    result = asyncio.run(engine.apply_patch(
+        session_id="sess_demo", event_id=314, stage=ShaderStage.PS,
+        session_manager=_PatchEngineSessionManager(controller),
+        patch_spec=PatchSpec(patch_id="preview", target_event_id=314, target_stage=ShaderStage.PS,
+                             target_shader_id="ResourceId::77", diff_text=diff_text, build_only=True),
+    ))
+
+    assert result.success is True
+    assert result.source_after_text == '; sham\nOpEntryPoint Fragment %main "main"'
+    assert result.build_input["status"] == "available"
+    assert len(controller.build_calls) == 1
+    assert controller.free_calls == ["ResourceId::99"]
+    assert controller.replace_calls == []
+    assert engine.list_patches("sess_demo") == []
+
+
+def test_default_source_skips_a_read_only_spirv_view_for_raw_spirv_asm(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = 'OpCapability Shader\nOpEntryPoint Fragment %main "main"\n'
+
+    class _Controller:
+        def GetDisassemblyTargets(self, include_unsupported: bool) -> list[str]:
+            return ["SPIR-V (RenderDoc)", "SPIR-V ASM (spirv-dis)"]
+
+        def GetTargetShaderEncodings(self) -> list[str]:
+            return ["SPIRVAsm"]
+
+        def DisassembleShader(self, pipeline: object, refl: object, target: str) -> str:
+            return raw if "spirv-dis" in target else "; RenderDoc view\nvoid main() {}\n"
+
+    monkeypatch.setattr(patch_engine_mod, "_get_rd", lambda: SimpleNamespace(ResourceId=lambda: "ResourceId::0"))
+    monkeypatch.setattr(
+        patch_engine_mod.PatchEngine,
+        "_get_best_encoding",
+        staticmethod(lambda controller, session_id: ("SPIRVAsm", "SPIR-V (RenderDoc)")),
+    )
+    monkeypatch.setattr(patch_engine_mod.PatchEngine, "_find_requested_encoding",
+                        classmethod(lambda cls, encodings, requested: "SPIRVAsm"))
+
+    source, encoding, target, is_raw = patch_engine_mod.PatchEngine._resolve_source(
+        _Controller(), _PatchEnginePipe(), SimpleNamespace(), ShaderStage.PS, "sess_demo",
+    )
+
+    assert (source, target, is_raw) == (raw, "SPIR-V ASM (spirv-dis)", True)

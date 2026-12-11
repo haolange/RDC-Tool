@@ -160,6 +160,8 @@ Pixel History 保留原生报告的值，不承诺可执行的逐片元混合账
 
 `rd.shader.edit_and_replace` 的文本 diff 在编译或替换之前应用失败时，错误码为 `shader_patch_diff_failed`，可报告 `failure_stage: apply_patch` 与 `replacement_attempted: false`。回放可能已导航到请求的事件，因此该信息不是[无副作用证明](#rejection-proof)，也不是恢复证明、干预或回滚。
 
+未指定 `source_target` 与 `source_encoding` 时，SPIR-V 族默认取可编辑的原始 `SPIR-V ASM`，不取 RenderDoc 的只读 SPIR-V 视图。显式请求的只读视图（如 RenderDoc SPIR-V、DXBC、原生 DXIL 反汇编）无论以 `ops`、`diff_text` 还是 `source_text` 提交，都返回 `shader_source_target_read_only`，带 `failure_stage: validate_edit_plan`、`failure_reason: source_encoding_not_safely_replaceable` 与 `replacement_attempted: false`；Tool 先把回放恢复到入口事件，恢复成功才附 `replay_state_restored: true`、`restored_event_id` 与 `context_id`。消费者按这两个字段识别该拒绝，不按错误码。
+
 源码文本 artifact 以 UTF-8 字节同时写入保存路径与 artifact store，不按主机换行规则转换。文件审计对实际字节求哈希；源码语义哈希与构建输入字节哈希仍分别解释，不用文本归一化代替文件审计。
 
 SPIR-V 精度 patch 的目标是 ID 操作数：`variables` 接受 `%7` 或 ID 记号 `7`，两者解析为同一精确操作数，同时用于匹配报告与编辑应用。操作数两侧空白被忽略；畸形或空操作数被拒绝，绝不变成全局编辑。显式的空 `variables` 数组保留文档规定的全部 decoration 范围。该操作不会根据大小写、着色器阶段或变量编号前缀推断目标。

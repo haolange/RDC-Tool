@@ -149,8 +149,7 @@ def _qualify_claimed_preservation(outcome: envelope.Failure, scope: Dict[str, An
             and _event_rejection_preserved(scope, session_id, restored_event=True)):
         details.update(effects_attempted=False, context_preserved=True)
         return envelope.failure(outcome.message, code=outcome.code, category=outcome.category, details=details)
-    if (outcome.code == "shader_patch_op_unsupported_for_encoding"
-            and details.get("failure_stage") == "validate_edit_plan"
+    if (details.get("failure_stage") == "validate_edit_plan"
             and details.get("failure_reason") == "source_encoding_not_safely_replaceable"
             and details.get("replacement_attempted") is False
             and details.get("replay_state_restored") is True

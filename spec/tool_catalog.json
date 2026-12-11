@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "source_path": "rdc_tool/operation_definitions.py",
-  "fingerprint": "36fa80fba4307e3b8bcbb6c654db789caf223931517f1ba4913638d66b0abdf6",
+  "fingerprint": "c8dc9d7916ee8bb380b491620e2c91dfa097b0b64753fd32b680509e2070156e",
   "tool_count": 129,
   "groups": {
     "3.7，缓冲区与网格数据访问 (Buffer & Mesh Data Access)": 6,
@@ -5613,9 +5613,9 @@
     {
       "name": "rd.shader.compile",
       "group": "3.8，Shader 探查、反射与替换 (Shader Inspection & Replacement)",
-      "description": "通过当前 replay controller 的 BuildTargetShader 独立构建 shader，不替换资源；raw SPIR-V ASM 使用 spirv-as，DXIL ASM 使用 DXC 装配并校验签名。返回原生构建 ID 与明确区分的构建输入/读回制品。",
-      "parameter_raw": "source_text (string, optional): source_text (str, 可选): inline HLSL/GLSL/SPIR-V ASM source text<br>source_path (string, optional): source_path (str, 可选): shader source file path; file directory is added to include_dirs<br>stage (string): stage (str)<br>entry (string): entry (str)<br>target (string): target (str): e.g. 'vs_6_6'/'ps_6_6' or 'spirv1.6'<br>source_encoding (string, optional): source_encoding (str, 可选): hlsl/glsl/spirvasm/dxilasm; native DXIL/DXBC text is not accepted as source<br>defines (object, optional): defines (dict, 可选)<br>include_dirs (array, optional): include_dirs (list[str], 可选)<br>additional_args (array, optional): additional_args (list[str], 可选)<br>output_path (string, optional): output_path (str, 可选)<br>session_id (string): See input_schema for constraints.<br>event_id (integer, optional): Replay event; omitted uses the owning session current event.",
-      "returns_raw": "ok (bool)<br>data (dict): {session_id, shader_id, entry, target, stage, source_kind, resolved_source_path, include_dirs, source_encoding, build_encoding, build_input, supported_source_encodings, runtime_replacement_supported, runtime_replacement_reason, messages, compiler_messages, edit_plan, saved_path?, artifact_path?, byte_size?, artifact_kind?}<br>artifacts (list)<br>error (dict|null): compile validation/build failures include source_kind, resolved_source_path, include_dirs, entry, target, and failure_stage. Unsupported source encoding returns shader_compile_encoding_unsupported. Prebuild rejection/assembly failure returns effects_attempted=false, context_preserved=true; native build failures do not. Assembled SPIR-V and validated DXIL artifacts are build inputs, not device code. Native DXIL/DXBC disassembly remains read-only.<br>meta (dict)<br>projections (dict, 可选)<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.",
+      "description": "通过当前 replay controller 的 BuildTargetShader 独立构建 shader，不替换资源；raw SPIR-V ASM 使用 spirv-as，DXIL ASM 使用 DXC 装配并校验签名。返回原生构建 ID 与明确区分的构建输入/读回制品。带 `diff_text` 或 `ops` 时改为补丁预览：对 `event_id` + `stage` 当前绑定的 shader 按 `rd.shader.edit_and_replace` 的同一解析与补丁路径生成补丁后源码并构建，然后释放构建结果、不调用 ReplaceResource；返回 source_before/source_after/patch_diff 与构建输入制品及两份源码 hash，用于在干预前审计补丁（如只加注释的 sham 对照）。",
+      "parameter_raw": "source_text (string, optional): source_text (str, 可选): inline HLSL/GLSL/SPIR-V ASM source text<br>source_path (string, optional): source_path (str, 可选): shader source file path; file directory is added to include_dirs<br>stage (string): stage (str)<br>entry (string): entry (str)<br>target (string): target (str): e.g. 'vs_6_6'/'ps_6_6' or 'spirv1.6'<br>source_encoding (string, optional): source_encoding (str, 可选): hlsl/glsl/spirvasm/dxilasm; native DXIL/DXBC text is not accepted as source<br>defines (object, optional): defines (dict, 可选)<br>include_dirs (array, optional): include_dirs (list[str], 可选)<br>additional_args (array, optional): additional_args (list[str], 可选)<br>output_path (string, optional): output_path (str, 可选)<br>diff_text / ops / source_target / expected_source_hash: patch preview of the bound shader, same meaning as rd.shader.edit_and_replace<br>session_id (string): See input_schema for constraints.<br>event_id (integer, optional): Replay event; omitted uses the owning session current event.",
+      "returns_raw": "ok (bool)<br>data (dict): patch preview returns {session_id, status=built|noop, resolved_event_id, stage, original_shader_id, original_shader_hash, patched_source_hash, messages, compile{encoding, disassembly_target, entry_point, compile_flags, build_input}, edit_plan, artifacts{source_before, source_after, patch_diff, build_input?}}; a read-only source target rejects with shader_source_target_read_only like edit_and_replace; otherwise {session_id, shader_id, entry, target, stage, source_kind, resolved_source_path, include_dirs, source_encoding, build_encoding, build_input, supported_source_encodings, runtime_replacement_supported, runtime_replacement_reason, messages, compiler_messages, edit_plan, saved_path?, artifact_path?, byte_size?, artifact_kind?}<br>artifacts (list)<br>error (dict|null): compile validation/build failures include source_kind, resolved_source_path, include_dirs, entry, target, and failure_stage. Unsupported source encoding returns shader_compile_encoding_unsupported. Prebuild rejection/assembly failure returns effects_attempted=false, context_preserved=true; native build failures do not. Assembled SPIR-V and validated DXIL artifacts are build inputs, not device code. Native DXIL/DXBC disassembly remains read-only.<br>meta (dict)<br>projections (dict, 可选)<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.",
       "param_names": [
         "source_text",
         "source_path",
@@ -5627,6 +5627,10 @@
         "include_dirs",
         "additional_args",
         "output_path",
+        "diff_text",
+        "ops",
+        "source_target",
+        "expected_source_hash",
         "session_id",
         "event_id"
       ],
@@ -5691,6 +5695,25 @@
             "description": "output_path (str, 可选)",
             "type": "string"
           },
+          "diff_text": {
+            "type": "string",
+            "description": "Unified diff against the bound shader source at event_id + stage; builds the patched source without replacing it."
+          },
+          "ops": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Structured patch ops, as in rd.shader.edit_and_replace; builds the patched source without replacing it."
+          },
+          "source_target": {
+            "type": "string",
+            "description": "Disassembly target to patch, as in rd.shader.edit_and_replace."
+          },
+          "expected_source_hash": {
+            "type": "string",
+            "description": "SHA-256 of the bound shader source; a mismatch rejects before building."
+          },
           "session_id": {
             "type": "string"
           },
@@ -5702,9 +5725,7 @@
         },
         "required": [
           "session_id",
-          "stage",
-          "entry",
-          "target"
+          "stage"
         ],
         "additionalProperties": false
       },
@@ -5809,7 +5830,7 @@
       "group": "3.8，Shader 探查、反射与替换 (Shader Inspection & Replacement)",
       "description": "在当前 Replay Session 中替换 shader；支持 `event_id + stage` 与 `event_id + stage + shader_id` 两种入口，显式 `shader_id` 会优先作为绑定 identity 校验。",
       "parameter_raw": "session_id (string): session_id (str)<br>stage (string): stage (str)<br>event_id (integer, optional): event_id (int, 可选)<br>shader_id (string, optional): shader_id (str, 可选): expected bound shader identity<br>ops (array, optional): ops (list, 可选): structured patch ops; for SPIR-V ASM, force_full_precision removes RelaxedPrecision decorations only for the IDs listed in variables; an empty variables list applies to all RelaxedPrecision decorations<br>source_text (string, optional): source_text (str, 可选): full replacement source text<br>source_path (string, optional): source_path (str, 可选): full replacement source file path<br>entry (string, optional): entry (str, required for full HLSL/GLSL replacement unless reflection provides it)<br>target (string, optional): target (str, required for full HLSL/GLSL replacement, e.g. ps_6_6)<br>source_encoding (string, optional): source_encoding (str, 可选, e.g. hlsl/glsl/spirvasm/dxilasm)<br>diff_text (string, optional): diff_text (str, 可选)<br>emit_patch_artifacts (boolean, optional): emit_patch_artifacts (bool, 可选)<br>output_dir (string, optional): output_dir (str, 可选)<br>expected_source_hash (string, optional): See input_schema for constraints.<br>include_dirs (array, optional): See input_schema for constraints.<br>intent (string, optional): See input_schema for constraints.<br>max_diff_ops (integer, optional): See input_schema for constraints.<br>preserve_outputs (boolean, optional): See input_schema for constraints.<br>replacement_id (string, optional): See input_schema for constraints.<br>source_target (string, optional): See input_schema for constraints.",
-      "returns_raw": "ok (bool)<br>data (dict): {replacement_id, status='applied'|'noop', resolved_event_id, messages, edit_plan, replacement{edit_plan, compile{encoding, disassembly_target, entry_point, compile_flags, build_input}, artifacts{source_before, source_after, patch_diff, build_input}}}<br>build_input (dict): exact bytes passed to BuildTargetShader, linked to original_shader_id and returned target_shader_id; status=available includes sha256, byte_size, encoding, byte_kind, and spirv_header. A binary SPIR-V input exposes the observed header id_bound when valid; source text does not imply compiled output or a bound. device_binary_observed=false: this is submitted build input, not device ISA or native shader readback. No-op has unavailable build input; failed builds do not report an applied target.<br>artifacts (list): when emit_patch_artifacts=true or output_dir is provided, includes before/after/diff text and exact build-input bytes when a build occurred (.spv for SPIR-V modules, .txt for source text); no artifact request causes no extra persistence<br>error (dict|null): native DXIL/DXBC disassembly remains read-only; DXIL ASM accepts source_text/diff_text with expected_source_hash and no structured ops. User-provided HLSL/GLSL full replacement can compile then ReplaceResource when runtime_full_replace_supported=true. Build failures do not call ReplaceResource. Replace failures include replacement_attempted, cleanup_attempted, context_preserved, failure_stage, and failure_reason.<br>meta (dict)<br>projections (dict, optional)<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.",
+      "returns_raw": "ok (bool)<br>data (dict): {replacement_id, status='applied'|'noop', resolved_event_id, messages, edit_plan, replacement{edit_plan, compile{encoding, disassembly_target, entry_point, compile_flags, build_input}, artifacts{source_before, source_after, patch_diff, build_input}}}<br>build_input (dict): exact bytes passed to BuildTargetShader, linked to original_shader_id and returned target_shader_id; status=available includes sha256, byte_size, encoding, byte_kind, and spirv_header. A binary SPIR-V input exposes the observed header id_bound when valid; source text does not imply compiled output or a bound. device_binary_observed=false: this is submitted build input, not device ISA or native shader readback. No-op has unavailable build input; failed builds do not report an applied target.<br>artifacts (list): when emit_patch_artifacts=true or output_dir is provided, includes before/after/diff text and exact build-input bytes when a build occurred (.spv for SPIR-V modules, .txt for source text); no artifact request causes no extra persistence<br>error (dict|null): a read-only source target rejects with shader_source_target_read_only and failure_stage=validate_edit_plan, restoring the entry event; native DXIL/DXBC disassembly remains read-only; DXIL ASM accepts source_text/diff_text with expected_source_hash and no structured ops. User-provided HLSL/GLSL full replacement can compile then ReplaceResource when runtime_full_replace_supported=true. Build failures do not call ReplaceResource. Replace failures include replacement_attempted, cleanup_attempted, context_preserved, failure_stage, and failure_reason.<br>meta (dict)<br>projections (dict, optional)<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.",
       "param_names": [
         "session_id",
         "stage",
@@ -5936,7 +5957,8 @@
             "type": "string"
           },
           "source_target": {
-            "type": "string"
+            "type": "string",
+            "description": "Disassembly target to edit, from rd.shader.get_disassembly available_targets and edit_plan. Omitted: HLSL or GLSL when the backend builds them, otherwise raw SPIR-V ASM; read-only views are never chosen by default."
           }
         },
         "required": [

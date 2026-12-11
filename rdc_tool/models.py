@@ -238,6 +238,7 @@ class PatchSpec(BaseModel):
     expected_source_hash: str = ""
     max_diff_ops: int = 20
     preserve_outputs: bool = True
+    build_only: bool = False
 
 
 class PatchResult(BaseModel):

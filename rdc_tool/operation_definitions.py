@@ -2946,7 +2946,9 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'path_inputs': []},
  {'name': 'rd.shader.compile',
   'group': '3.8，Shader 探查、反射与替换 (Shader Inspection & Replacement)',
-  'description': '通过当前 replay controller 的 BuildTargetShader 独立构建 shader，不替换资源；raw SPIR-V ASM 使用 spirv-as，DXIL ASM 使用 DXC 装配并校验签名。返回原生构建 ID 与明确区分的构建输入/读回制品。',
+  'description': '通过当前 replay controller 的 BuildTargetShader 独立构建 shader，不替换资源；raw SPIR-V ASM 使用 spirv-as，DXIL ASM 使用 DXC 装配并校验签名。返回原生构建 ID 与明确区分的构建输入/读回制品。'
+                 '带 `diff_text` 或 `ops` 时改为补丁预览：对 `event_id` + `stage` 当前绑定的 shader 按 `rd.shader.edit_and_replace` 的同一解析与补丁路径生成补丁后源码并构建，然后释放构建结果、不调用 ReplaceResource；'
+                 '返回 source_before/source_after/patch_diff 与构建输入制品及两份源码 hash，用于在干预前审计补丁（如只加注释的 sham 对照）。',
   'parameter_raw': 'source_text (string, optional): source_text (str, 可选): inline HLSL/GLSL/SPIR-V ASM '
                    'source text<br>source_path (string, optional): source_path (str, 可选): shader '
                    'source file path; file directory is added to include_dirs<br>stage (string): '
@@ -2956,10 +2958,15 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'as source<br>defines (object, optional): defines (dict, 可选)<br>include_dirs '
                    '(array, optional): include_dirs (list[str], 可选)<br>additional_args (array, '
                    'optional): additional_args (list[str], 可选)<br>output_path (string, optional): '
-                   'output_path (str, 可选)<br>session_id (string): See input_schema for '
+                   'output_path (str, 可选)<br>diff_text / ops / source_target / expected_source_hash: patch preview of the bound shader, '
+                   'same meaning as rd.shader.edit_and_replace<br>session_id (string): See input_schema for '
                    'constraints.<br>event_id (integer, optional): Replay event; omitted uses the '
                    'owning session current event.',
-  'returns_raw': 'ok (bool)<br>data (dict): {session_id, shader_id, entry, target, stage, '
+  'returns_raw': 'ok (bool)<br>data (dict): patch preview returns {session_id, status=built|noop, resolved_event_id, stage, '
+                 'original_shader_id, original_shader_hash, patched_source_hash, messages, compile{encoding, disassembly_target, '
+                 'entry_point, compile_flags, build_input}, edit_plan, artifacts{source_before, source_after, patch_diff, build_input?}}; '
+                 'a read-only source target rejects with shader_source_target_read_only like edit_and_replace; '
+                 'otherwise {session_id, shader_id, entry, target, stage, '
                  'source_kind, resolved_source_path, include_dirs, source_encoding, build_encoding, build_input, '
                  'supported_source_encodings, runtime_replacement_supported, '
                  'runtime_replacement_reason, messages, compiler_messages, edit_plan, saved_path?, '
@@ -2979,6 +2986,10 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                   'include_dirs',
                   'additional_args',
                   'output_path',
+                  'diff_text',
+                  'ops',
+                  'source_target',
+                  'expected_source_hash',
                   'session_id',
                   'event_id'],
   'prerequisites': [],
@@ -3014,12 +3025,16 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                                                       'items': {'type': 'string'}},
                                   'output_path': {'description': 'output_path (str, 可选)',
                                                   'type': 'string'},
+                                  'diff_text': {'type': 'string', 'description': 'Unified diff against the bound shader source at event_id + stage; builds the patched source without replacing it.'},
+                                  'ops': {'type': 'array', 'items': {'type': 'object'}, 'description': 'Structured patch ops, as in rd.shader.edit_and_replace; builds the patched source without replacing it.'},
+                                  'source_target': {'type': 'string', 'description': 'Disassembly target to patch, as in rd.shader.edit_and_replace.'},
+                                  'expected_source_hash': {'type': 'string', 'description': 'SHA-256 of the bound shader source; a mismatch rejects before building.'},
                                   'session_id': {'type': 'string'},
                                   'event_id': {'type': 'integer',
                                                'minimum': 0,
                                                'description': 'Replay event; omitted uses the '
                                                               'owning session current event.'}},
-                   'required': ['session_id', 'stage', 'entry', 'target'],
+                   'required': ['session_id', 'stage'],
                    'additionalProperties': False},
   'scope': 'replay',
   'effects': ['replay_position', 'artifact_write'],
@@ -3118,7 +3133,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'emit_patch_artifacts=true or output_dir is provided, includes before/after/diff text '
                  'and exact build-input bytes when a build occurred (.spv for SPIR-V modules, .txt '
                  'for source text); no artifact request causes no extra persistence<br>error '
-                 '(dict|null): native DXIL/DXBC disassembly remains read-only; DXIL ASM accepts source_text/diff_text '
+                 '(dict|null): a read-only source target rejects with shader_source_target_read_only and failure_stage=validate_edit_plan, restoring the entry event; native DXIL/DXBC disassembly remains read-only; DXIL ASM accepts source_text/diff_text '
                  'with expected_source_hash and no structured ops. User-provided HLSL/GLSL full replacement '
                  'can compile then ReplaceResource when runtime_full_replace_supported=true. Build '
                  'failures do not call ReplaceResource. Replace failures include '
@@ -3196,7 +3211,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                                   'max_diff_ops': {'type': 'integer', 'minimum': 0},
                                   'preserve_outputs': {'type': 'boolean'},
                                   'replacement_id': {'type': 'string'},
-                                  'source_target': {'type': 'string'}},
+                                  'source_target': {'type': 'string', 'description': 'Disassembly target to edit, from rd.shader.get_disassembly available_targets and edit_plan. Omitted: HLSL or GLSL when the backend builds them, otherwise raw SPIR-V ASM; read-only views are never chosen by default.'}},
                    'required': ['session_id', 'stage'],
                    'additionalProperties': False},
   'scope': 'replay',

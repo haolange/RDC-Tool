@@ -210,6 +210,7 @@ _ENCODING_FAMILIES: dict[str, frozenset[str]] = {
     "spirvasm": frozenset({"spirvasm", "openglspirvasm"}),
     "spirv": frozenset({"spirv", "openglspirv"}),
 }
+_SPIRV_ENCODING_NAMES = _ENCODING_FAMILIES["spirvasm"] | _ENCODING_FAMILIES["spirv"]
 
 
 class PatchEngine:
@@ -442,18 +443,13 @@ class PatchEngine:
             if not bool(edit_plan.get("can_replace")):
                 requested_ops = [str(getattr(op, "op", "") or "") for op in patch_spec.ops]
                 op_requested = next((op for op in requested_ops if op), "")
-                code = (
-                    "shader_patch_op_unsupported_for_encoding"
-                    if op_requested
-                    else "shader_replace_backend_unsupported"
-                )
                 reason = str(edit_plan.get("blocked_reason") or "shader source encoding is not safely replaceable")
                 return PatchResult(
                     patch_id=patch_spec.patch_id,
                     original_shader_hash=original_hash,
                     success=False,
                     error_message=reason,
-                    error_code=code,
+                    error_code="shader_source_target_read_only",
                     error_category="validation",
                     error_details={
                         "event_id": int(event_id),
@@ -834,6 +830,27 @@ class PatchEngine:
                     patch_spec.patch_id, errors,
                 )
                 messages.append(str(errors))
+
+            if patch_spec.build_only:
+                build_input = _shader_build_input_provenance(
+                    source_bytes, encoding=encoding_name, original_shader_id=shader_id, target_shader_id=new_id,
+                )
+                controller.FreeTargetResource(new_id)
+                return PatchResult(
+                    patch_id=patch_spec.patch_id,
+                    applied_to_shader_hash=hashlib.sha256(modified.encode("utf-8")).hexdigest(),
+                    original_shader_hash=original_hash,
+                    success=True,
+                    messages=messages,
+                    source_before_text=source,
+                    source_after_text=modified,
+                    disassembly_target=str(disasm_target),
+                    encoding=encoding_name,
+                    entry_point=str(entry_point),
+                    compile_flags=compile_flag_payload,
+                    build_input=build_input,
+                    build_input_bytes=source_bytes,
+                )
 
             # 6 -- 热替换资源
             try:
@@ -1714,14 +1731,14 @@ class PatchEngine:
         except Exception:
             pipeline_obj = rd.ResourceId()
 
-        if not target_name and not encoding_name:
+        if not encoding_name and target_name.lower() in {"", "auto"}:
             encoding, disasm_target = cls._get_best_encoding(controller, session_id)
-            source = controller.DisassembleShader(pipeline_obj, refl, disasm_target)
-            return (
-                str(source or ""), encoding, str(disasm_target),
-                cls._encoding_name(encoding) in {"spirv", "openglspirv", "spirvasm", "openglspirvasm"}
-                and cls._looks_like_raw_spirv_asm(str(source or "")),
-            )
+            source = str(controller.DisassembleShader(pipeline_obj, refl, disasm_target) or "")
+            spirv = cls._encoding_name(encoding) in _SPIRV_ENCODING_NAMES
+            if not spirv or cls._looks_like_raw_spirv_asm(source):
+                return source, encoding, str(disasm_target), spirv
+            # RenderDoc's own SPIR-V view is read-only; the editable default is raw SPIR-V ASM.
+            raw_requested = True
 
         targets = [str(t) for t in controller.GetDisassemblyTargets(True)]
         supported_encodings = list(controller.GetTargetShaderEncodings())
@@ -1776,7 +1793,7 @@ class PatchEngine:
             encoding, _ = cls._get_best_encoding(controller, session_id)
         return (
             str(source), encoding, str(target),
-            cls._encoding_name(encoding) in {"spirv", "openglspirv", "spirvasm", "openglspirvasm"}
+            cls._encoding_name(encoding) in _SPIRV_ENCODING_NAMES
             and cls._looks_like_raw_spirv_asm(str(source)),
         )
 
@@ -1940,7 +1957,7 @@ class PatchEngine:
         target = str(disassembly_target or "").strip()
         target_key = target.lower()
         is_spirv_asm = (
-            normalized in {"spirv", "openglspirv", "spirvasm", "openglspirvasm"}
+            normalized in _SPIRV_ENCODING_NAMES
             and cls._looks_like_raw_spirv_asm(source)
         )
         if (normalized in {"dxil", "dxilasm"} and cls._is_raw_dxil_asm_request(target, normalized)
