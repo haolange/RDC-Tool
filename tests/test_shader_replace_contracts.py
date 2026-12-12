@@ -515,8 +515,16 @@ def test_edit_and_replace_preserves_patch_engine_error_details(monkeypatch: pyte
     {"source_text": "; edited\nOpCapability Shader\n", "source_encoding": "spirvasm"},
 ])
 @pytest.mark.parametrize("restore_ok", [True, False])
-def test_rejected_encoding_restores_entry_event_before_returning(
-    monkeypatch: pytest.MonkeyPatch, restore_ok: bool, edit_input: dict,
+@pytest.mark.parametrize("failure", [
+    {"error_code": "shader_source_target_read_only", "error_category": "validation",
+     "error_details": {"failure_stage": "validate_edit_plan", "failure_reason": "source_encoding_not_safely_replaceable",
+                       "replacement_attempted": False, "context_preserved": True}},
+    {"error_code": "shader_disassembly_unavailable", "error_category": "runtime",
+     "error_details": {"failure_stage": "disassembly", "failure_reason": "source_unavailable",
+                       "replacement_attempted": False}},
+])
+def test_rejected_edit_restores_entry_event_before_returning(
+    monkeypatch: pytest.MonkeyPatch, restore_ok: bool, edit_input: dict, failure: dict,
 ) -> None:
     _install_shader_replace_env(monkeypatch, _SupportedController())
     monkeypatch.setattr(live_state._runtime, "replays", {
@@ -533,11 +541,7 @@ def test_rejected_encoding_restores_entry_event_before_returning(
     monkeypatch.setattr(live_state._runtime, "context_snapshots", {context_id: {
         "runtime": {"active_event_id": 11}, "updated_at_ms": 1,
     }})
-    live_state._patch_engine = _FakePatchEngine(
-        success=False, error_code="shader_source_target_read_only", error_category="validation",
-        error_details={"failure_stage": "validate_edit_plan", "failure_reason": "source_encoding_not_safely_replaceable",
-                       "replacement_attempted": False, "context_preserved": True},
-    )
+    live_state._patch_engine = _FakePatchEngine(success=False, **failure)
     live_state._session_manager = _FakeSessionManager()
     events = []
 
@@ -570,8 +574,8 @@ def test_rejected_encoding_restores_entry_event_before_returning(
     assert payload.ok is False
     assert payload.details["replacement_attempted"] is False
     if restore_ok:
-        assert payload.code == "shader_source_target_read_only"
-        assert payload.category == "validation"
+        assert payload.code == failure["error_code"]
+        assert payload.category == failure["error_category"]
         assert payload.details["replay_state_restored"] is True
         assert payload.details["restored_event_id"] == 11
         assert live_state._runtime.replays["sess_demo"].active_event_id == 11
@@ -1685,6 +1689,54 @@ def test_patch_engine_rejects_dxil_disassembly_before_build_or_replace(
     assert result.error_details["failure_stage"] == "validate_edit_plan"
     assert result.error_details["replacement_attempted"] is False
     assert result.error_details["edit_plan"]["shader_format"]["container"] == "dxil"
+    assert controller.build_calls == []
+    assert controller.replace_calls == []
+
+
+def test_patch_engine_marks_unavailable_disassembly_as_before_replacement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_rd = SimpleNamespace(
+        ResourceId=lambda: "ResourceId::0",
+        ShaderCompileFlags=_FakeShaderCompileFlags,
+        ShaderCompileFlag=_FakeShaderCompileFlag,
+    )
+    monkeypatch.setattr(patch_engine_mod, "_get_rd", lambda: fake_rd)
+    monkeypatch.setattr(patch_engine_mod, "_to_rd_stage", lambda stage: "ps")
+    monkeypatch.setattr(
+        patch_engine_mod.PatchEngine,
+        "_get_best_encoding",
+        staticmethod(lambda controller, session_id: ("DXIL", "DXIL")),
+    )
+
+    def unavailable(*_args, **_kwargs):
+        raise RuntimeError("Requested disassembly target is unavailable: SPIR-V")
+
+    monkeypatch.setattr(patch_engine_mod.PatchEngine, "_resolve_source", unavailable)
+    controller = _PatchEngineController()
+    session_manager = _PatchEngineSessionManager(controller)
+    engine = patch_engine_mod.PatchEngine()
+
+    result = asyncio.run(
+        engine.apply_patch(
+            session_id="sess_demo",
+            event_id=314,
+            stage=ShaderStage.PS,
+            session_manager=session_manager,
+            patch_spec=PatchSpec(
+                patch_id="repl_demo",
+                target_event_id=314,
+                target_stage=ShaderStage.PS,
+                target_shader_id="ResourceId::77",
+                source_text="// edited DXIL disassembly",
+            ),
+        )
+    )
+
+    assert result.success is False
+    assert result.error_code == "shader_disassembly_unavailable"
+    assert result.error_details["failure_stage"] == "disassembly"
+    assert result.error_details["replacement_attempted"] is False
     assert controller.build_calls == []
     assert controller.replace_calls == []
 

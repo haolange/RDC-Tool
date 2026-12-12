@@ -1054,13 +1054,8 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             }
             if patch_result.error_details:
                 error_details.update(dict(patch_result.error_details))
-            recoverable_prebuild = (
-                patch_result.error_code in {"host_tool_unavailable", "shader_assembly_failed", "shader_validation_failed", "shader_source_mismatch"}
-                or (error_details.get("failure_stage") == "validate_edit_plan"
-                    and error_details.get("failure_reason") == "source_encoding_not_safely_replaceable")
-            )
-            if (recoverable_prebuild and error_details.get("replacement_attempted") is False
-                    and inspection_original_event > 0):
+            # Any failure before ReplaceResource left the shader unreplaced: return the replay to the inspected event.
+            if error_details.get("replacement_attempted") is False and inspection_original_event > 0:
                 error_details.pop("context_preserved", None)
                 try:
                     restored_event = await replay_access._ensure_event(session_id, inspection_original_event)
