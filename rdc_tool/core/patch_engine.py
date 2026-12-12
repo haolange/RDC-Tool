@@ -26,7 +26,7 @@ import subprocess
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rdc_tool import native_calls
 from rdc_tool.platform import process
@@ -482,9 +482,11 @@ class PatchEngine:
                     and not patch_spec.expected_source_hash):
                 return PatchResult(
                     patch_id=patch_spec.patch_id, original_shader_hash=original_hash, success=False,
-                    error_message="DXIL ASM replacement requires expected_source_hash from the current disassembly",
+                    error_message=("DXIL ASM replacement requires expected_source_hash from the current disassembly; "
+                                   f"current source hash: {original_hash}"),
                     error_code="shader_source_mismatch", error_category="validation",
                     error_details={"failure_stage": "validate_source", "failure_reason": "expected_source_hash_missing",
+                                   "actual_source_hash": original_hash,
                                    "replacement_attempted": False, "effects_attempted": False, "context_preserved": True},
                 )
             if patch_spec.expected_source_hash and patch_spec.expected_source_hash != original_hash:
@@ -492,7 +494,8 @@ class PatchEngine:
                     patch_id=patch_spec.patch_id,
                     original_shader_hash=original_hash,
                     success=False,
-                    error_message="Current shader source hash does not match expected_source_hash",
+                    error_message=("Current shader source hash does not match expected_source_hash; "
+                                   f"expected {patch_spec.expected_source_hash}, current {original_hash}"),
                     error_code="shader_source_mismatch",
                     error_category="validation",
                     error_details={
@@ -522,7 +525,7 @@ class PatchEngine:
                 messages.append("Applied source_text replacement.")
             elif patch_spec.diff_text:
                 try:
-                    modified = self._apply_unified_diff(source, patch_spec.diff_text)
+                    modified, diff_notes = self._apply_unified_diff(source, patch_spec.diff_text)
                 except ValueError as exc:
                     return PatchResult(
                         patch_id=patch_spec.patch_id,
@@ -549,6 +552,7 @@ class PatchEngine:
                         entry_point=str(getattr(refl, "entryPoint", "") or "main"),
                     )
                 messages.append("Applied diff_text replacement.")
+                messages.extend(diff_notes)
             else:
                 for op in patch_spec.ops:
                     supported_ops = {"force_full_precision", "insert_guard"}
@@ -1140,7 +1144,8 @@ class PatchEngine:
                 patch_id=patch_spec.patch_id,
                 original_shader_hash=original_hash,
                 success=False,
-                error_message=("Current shader source hash does not match expected_source_hash" if original_source
+                error_message=(("Current shader source hash does not match expected_source_hash; "
+                                f"expected {patch_spec.expected_source_hash}, current {original_hash}") if original_source
                                else "Cannot verify expected_source_hash: " + source_unavailable_reason),
                 error_code="shader_source_mismatch",
                 error_category="validation",
@@ -1784,7 +1789,9 @@ class PatchEngine:
         if target_name and target_name.lower() != "auto":
             target = cls._find_matching_target(targets, target_name)
             if not target:
-                raise RuntimeError(f"Requested disassembly target is unavailable: {target_name}")
+                raise RuntimeError(
+                    f"Requested disassembly target is unavailable: {target_name}; "
+                    f"available targets: {', '.join(str(t) for t in targets) or 'none'}")
         if not target:
             _, target = cls._get_best_encoding(controller, session_id)
         source = controller.DisassembleShader(pipeline_obj, refl, target)
@@ -2104,68 +2111,83 @@ class PatchEngine:
                     pass
 
     @staticmethod
-    def _apply_unified_diff(source: str, diff_text: str) -> str:
+    def _apply_unified_diff(source: str, diff_text: str) -> Tuple[str, List[str]]:
+        """Apply a unified diff with exact line matching; returns the new text and relocation notes.
+
+        A hunk whose context and removed lines do not match at its header position is applied at the
+        only place in the source where those lines occur exactly once; otherwise it is rejected with the
+        1-based hunk index, the expected lines and the actual lines at the header position.
+        """
         if not diff_text.strip():
-            return source
+            return source, []
         source_lines = source.splitlines(keepends=True)
         diff_lines = diff_text.splitlines(keepends=True)
-        result: List[str] = []
-        source_index = 0
-        line_index = 0
-        current_hunk = False
+        hunks: List[Tuple[int, List[Tuple[str, str]]]] = []
+
+        for line in diff_lines:
+            if line.startswith("@@"):
+                match = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line)
+                if match is None:
+                    raise ValueError(f"Malformed diff hunk header: {line.rstrip()}")
+                hunks.append((int(match.group(1)), []))
+            elif not hunks:
+                if not (line.startswith("---") or line.startswith("+++")):
+                    raise ValueError(f"Unsupported diff header line: {line.rstrip()}")
+            elif line.startswith("\\ No newline at end of file"):
+                continue
+            else:
+                marker = line[0]
+                if marker not in " -+":
+                    raise ValueError(f"Unsupported diff marker: {marker}")
+                hunks[-1][1].append((marker, line[1:]))
+        if not hunks:
+            raise ValueError("Unified diff did not contain any hunk")
 
         def lines_match(source_line: str, diff_payload: str) -> bool:
-            if source_line == diff_payload:
-                return True
-            return source_line.rstrip("\r\n") == diff_payload.rstrip("\r\n")
+            return source_line == diff_payload or source_line.rstrip("\r\n") == diff_payload.rstrip("\r\n")
 
-        while line_index < len(diff_lines):
-            line = diff_lines[line_index]
-            if line.startswith("---") or line.startswith("+++"):
-                line_index += 1
-                continue
-            if not line.startswith("@@"):
-                raise ValueError(f"Unsupported diff header line: {line.rstrip()}")
-            match = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line)
-            if match is None:
-                raise ValueError(f"Malformed diff hunk header: {line.rstrip()}")
-            old_start = int(match.group(1))
-            while source_index < old_start - 1 and source_index < len(source_lines):
-                result.append(source_lines[source_index])
-                source_index += 1
-            line_index += 1
-            current_hunk = True
-            while line_index < len(diff_lines):
-                diff_line = diff_lines[line_index]
-                if diff_line.startswith("@@"):
-                    break
-                if diff_line.startswith("\\ No newline at end of file"):
-                    line_index += 1
-                    continue
-                if not diff_line:
-                    line_index += 1
-                    continue
-                marker = diff_line[0]
-                payload = diff_line[1:]
+        def matches_at(start: int, expected: List[str]) -> bool:
+            return (start + len(expected) <= len(source_lines)
+                    and all(lines_match(source_lines[start + i], line) for i, line in enumerate(expected)))
+
+        def show(lines: Sequence[str]) -> str:
+            return "[" + ", ".join(repr(line.rstrip("\r\n")) for line in lines) + "]"
+
+        result: List[str] = []
+        notes: List[str] = []
+        source_index = 0
+        for hunk_number, (old_start, body) in enumerate(hunks, start=1):
+            expected = [payload for marker, payload in body if marker != "+"]
+            position = max(old_start - 1, source_index)
+            if expected and not matches_at(position, expected):
+                occurrences = [i for i in range(source_index, len(source_lines) - len(expected) + 1)
+                               if matches_at(i, expected)]
+                if len(occurrences) != 1 or sum(
+                        1 for i in range(len(source_lines) - len(expected) + 1) if matches_at(i, expected)) != 1:
+                    window = max(len(expected), 3)
+                    actual = source_lines[position:position + min(window, 8)]
+                    raise ValueError(
+                        f"Diff hunk {hunk_number} does not match the current shader source at line {position + 1}: "
+                        f"expected {len(expected)} context/removed line(s) {show(expected[:8])}"
+                        f"{' ...' if len(expected) > 8 else ''}; actual lines starting at line {position + 1}: "
+                        f"{show(actual)}; the expected lines occur "
+                        f"{'nowhere' if not occurrences else 'more than once'} in the source")
+                notes.append(f"Diff hunk {hunk_number} header said line {old_start} but its context matched only at "
+                             f"line {occurrences[0] + 1}; applied there (offset {occurrences[0] + 1 - old_start:+d}).")
+                position = occurrences[0]
+            result.extend(source_lines[source_index:position])
+            source_index = position
+            for marker, payload in body:
                 if marker == " ":
-                    if source_index >= len(source_lines) or not lines_match(source_lines[source_index], payload):
-                        raise ValueError("Diff context does not match the current shader source")
                     result.append(source_lines[source_index])
                     source_index += 1
                 elif marker == "-":
-                    if source_index >= len(source_lines) or not lines_match(source_lines[source_index], payload):
-                        raise ValueError("Diff removal does not match the current shader source")
                     source_index += 1
-                elif marker == "+":
-                    result.append(payload)
                 else:
-                    raise ValueError(f"Unsupported diff marker: {marker}")
-                line_index += 1
+                    result.append(payload)
 
-        if not current_hunk:
-            raise ValueError("Unified diff did not contain any hunk")
         result.extend(source_lines[source_index:])
-        return "".join(result)
+        return "".join(result), notes
 
     # ------------------------------------------------------------------
     # Encoding selection（编码选择）

@@ -44,8 +44,12 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                                  "effects_attempted": False, "context_preserved": True})
         expected = int(descriptor.length)-offset if size == 0 else size
         if offset < 0 or expected < 0 or offset+expected > int(descriptor.length):
-            return envelope.failure("Buffer range exceeds resource", code="validation_error", category="validation",
+            length = int(descriptor.length)
+            return envelope.failure(
+                        f"Buffer range exceeds resource: offset {offset}, size {expected} requested, "
+                        f"buffer length is {length} bytes", code="validation_error", category="validation",
                         details={"session_id": session_id, "failure_stage": "validate_buffer_range",
+                                 "buffer_length_bytes": length, "requested_offset": offset, "requested_size": expected,
                                  "effects_attempted": False, "context_preserved": True})
         inline = coerce._as_bool(args.get("as_base64"), False)
         if inline and expected > 1048576:

@@ -77,3 +77,17 @@ def test_packed_typeless_without_view_keeps_raw_components(monkeypatch):
     values, stats = asyncio.run(render_service.RenderService().read_texture_array("session", 42, "texture", manager))
     np.testing.assert_array_equal(values, [[[1, 2, 3, 1], [1, 2, 3, 1]]])
     assert stats["value_interpretation"] == "raw_unsigned_integer"
+
+
+def test_out_of_bounds_region_and_pixel_report_the_addressed_mip_size(monkeypatch):
+    manager, _ = _manager(monkeypatch, "R10G10B10A2_UNORM", _pack(0, 0, 0, 0) * 2, width=4, height=2, mips=2)
+    service = render_service.RenderService()
+    with pytest.raises(ValueError) as region:
+        asyncio.run(service.read_texture_array("session", 42, "texture", manager, {"mip": 1},
+                                               region={"x": 1, "y": 0, "width": 2, "height": 1}))
+    assert str(region.value) == ("Texture region x=1 y=0 w=2 h=1 lies outside the selected subresource: "
+                                 "mip 1 is 2x1")
+    with pytest.raises(ValueError) as pixel:
+        asyncio.run(service.pick_pixel("session", 42, "texture", 3, 0, manager, subresource={"mip": 1}))
+    assert str(pixel.value) == ("Pixel coordinate (3, 0) outside the selected subresource: "
+                                "mip 1 is 2x1 (valid x 0..1, y 0..0)")

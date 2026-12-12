@@ -339,7 +339,8 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             targets = target_discovery["available_targets"]
             if not PatchEngine._find_matching_target(targets, requested_target):
                 return envelope.failure(
-                    f"Requested disassembly target is unavailable: {requested_target}",
+                    f"Requested disassembly target is unavailable: {requested_target}; "
+                    f"available targets: {', '.join(targets) or 'none'}",
                     code="shader_disassembly_unavailable",
                     category="validation",
                     details={
@@ -375,14 +376,17 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                     reflection = await renderdoc_api._offload(pipe.GetShaderReflection, rd_stage)
                     matches.append((candidate_stage, str(bound), reflection))
             if not matches:
+                bound_stages = await renderdoc_api._bound_stage_shaders(pipe)
                 raise CoreError(
                     code="shader_binding_lookup_failed",
-                    message=f"Shader not bound at current event: {requested_shader_id}",
+                    message=(f"Shader not bound at current event: {requested_shader_id}; "
+                             f"bound stages at event {int(event_id)}: {renderdoc_api._format_bound_stages(bound_stages)}"),
                     category="runtime",
                     details={
                         "session_id": session_id,
                         "resolved_event_id": int(event_id),
                         "shader_id": requested_shader_id,
+                        "bound_stages": [{"stage": s.upper(), "shader_id": i} for s, i in bound_stages],
                         "failure_stage": "resolve_binding",
                         "failure_reason": "shader_id_not_bound",
                     },
@@ -393,7 +397,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                     code="shader_stage_mismatch",
                     message=(
                         f"Shader stage mismatch for {requested_shader_id}: "
-                        f"expected {requested_stage}, got {resolved_stage}"
+                        f"expected {requested_stage}, got {resolved_stage}; omit stage to use {resolved_stage}"
                     ),
                     category="validation",
                     details={
@@ -407,18 +411,40 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                     },
                 )
         else:
-            resolved_stage = requested_stage or "ps"
+            bound_stages = await renderdoc_api._bound_stage_shaders(pipe)
+            if requested_stage:
+                resolved_stage = requested_stage
+            elif len(bound_stages) == 1:
+                resolved_stage = bound_stages[0][0]
+            elif any(stage == "ps" for stage, _ in bound_stages):
+                resolved_stage = "ps"
+            else:
+                raise CoreError(
+                    code="shader_binding_lookup_failed",
+                    message=(f"Specify stage: bound stages at event {int(event_id)}: "
+                             f"{renderdoc_api._format_bound_stages(bound_stages)}"),
+                    category="validation",
+                    details={
+                        "session_id": session_id,
+                        "resolved_event_id": int(event_id),
+                        "bound_stages": [{"stage": s.upper(), "shader_id": i} for s, i in bound_stages],
+                        "failure_stage": "resolve_binding",
+                        "failure_reason": "stage_ambiguous",
+                    },
+                )
             rd_stage_explicit = renderdoc_api._rd_stage(resolved_stage)
             bound_shader = await renderdoc_api._offload(pipe.GetShader, rd_stage_explicit)
             if renderdoc_api._is_null_resource_id(bound_shader):
                 raise CoreError(
                     code="shader_binding_lookup_failed",
-                    message=f"No shader bound at stage {resolved_stage.upper()} for event {int(event_id)}",
+                    message=(f"No shader bound at stage {resolved_stage.upper()} for event {int(event_id)}; "
+                             f"bound stages: {renderdoc_api._format_bound_stages(bound_stages)}"),
                     category="runtime",
                     details={
                         "session_id": session_id,
                         "resolved_event_id": int(event_id),
                         "stage": resolved_stage.upper(),
+                        "bound_stages": [{"stage": s.upper(), "shader_id": i} for s, i in bound_stages],
                         "failure_stage": "resolve_binding",
                         "failure_reason": "stage_unbound",
                     },
@@ -903,11 +929,12 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             return envelope.failure("Shader patch engine is not initialized", code="shader_replace_unavailable", category="runtime")
         reverted = await live_state._patch_engine.revert_patch(session_id, replacement_id, live_state._session_manager)
         if not reverted:
+            live_ids = [str(r.get("replacement_id")) for r in repl]
             return envelope.failure(
-                f"Unknown replacement_id: {replacement_id}",
+                f"Unknown replacement_id: {replacement_id}; live replacement ids: {', '.join(live_ids) or 'none'}",
                 code="replacement_not_found",
                 category="not_found",
-                details={"replacement_id": replacement_id, "session_id": session_id},
+                details={"replacement_id": replacement_id, "session_id": session_id, "live_replacement_ids": live_ids},
             )
         remaining_replacements = [
             r for r in repl if str(r.get("replacement_id")) != replacement_id
@@ -918,7 +945,6 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         return envelope.success(replacement_id=replacement_id, reverted=True)
 
     if action == "edit_and_replace":
-        stage = renderdoc_api._parse_stage(args.get("stage"))
         if live_state._patch_engine is None:
             return envelope.capability_failure(
                 "shader_replace_unavailable",
@@ -1001,9 +1027,9 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 )
         shader_id = str(args.get("shader_id", "")).strip()
         try:
-            _, shader_id, _ = await _resolve_shader_binding(
+            stage, shader_id, _ = await _resolve_shader_binding(
                 shader_id=shader_id,
-                stage_name=stage,
+                stage_name=args.get("stage"),
                 require_reflection=False,
             )
         except CoreError as exc:

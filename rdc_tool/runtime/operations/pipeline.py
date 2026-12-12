@@ -35,8 +35,17 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
     fields = PIPELINE_SECTIONS
     if action == "get_state" and (detail not in {"summary", "full"} or (sections is not None and
             (not isinstance(sections, list) or any(not isinstance(k, str) or k not in fields for k in sections)))):
-        return envelope.failure("Invalid pipeline detail or sections", code="validation_error", category="validation",
+        bad_sections = ([k for k in sections if not isinstance(k, str) or k not in fields]
+                        if isinstance(sections, list) else [])
+        return envelope.failure(
+            "Invalid pipeline detail or sections"
+            + (f": detail must be summary or full, got {detail!r}" if detail not in {"summary", "full"} else "")
+            + (f": unknown section(s) {', '.join(map(str, bad_sections))}" if bad_sections else "")
+            + (": sections must be a list" if sections is not None and not isinstance(sections, list) else "")
+            + f"; valid sections: {', '.join(fields)}",
+            code="validation_error", category="validation",
             details={"session_id": session_id, "failure_stage": "validate_pipeline_selection",
+                     "valid_sections": list(fields), "valid_detail": ["summary", "full"],
                      "effects_attempted": False, "context_preserved": True})
     resolved_event_id = await replay_access._ensure_event(session_id, coerce._as_int(args["event_id"]) if args.get("event_id") is not None else None)
     assert live_state._pipeline_service is not None
@@ -71,6 +80,10 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
     if resolved_event_id > 0:
         await renderdoc_api._offload(controller.SetFrameEvent, resolved_event_id, True)
     pipe = await renderdoc_api._offload(controller.GetPipelineState)
+    if args.get("stage") is None and action in {"get_stage_state", "get_shader", "get_constant_buffers"}:
+        bound_stages = await renderdoc_api._bound_stage_shaders(pipe)
+        if len(bound_stages) == 1:
+            stage = bound_stages[0][0]
     def _pipeline_ok(**fields: Any) -> envelope.Outcome:
         return envelope.success(resolved_event_id=int(resolved_event_id), **fields)
 
@@ -154,7 +167,9 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             stage=ShaderStage(str(args["stage"]).lower()) if args.get("stage") else None)
         binding_type = args.get("type")
         if binding_type is not None and binding_type not in {"SRV", "UAV", "CBV", "Sampler"}:
-            return envelope.failure("Invalid binding type", code="validation_error")
+            return envelope.failure(f"Invalid binding type: {binding_type!r}; valid types: SRV, UAV, CBV, Sampler",
+                                    code="validation_error",
+                                    details={"valid_binding_types": ["SRV", "UAV", "CBV", "Sampler"]})
         return _pipeline_ok(bindings=[b.model_dump(mode="json") for b in bindings if binding_type is None or b.type.upper() == str(binding_type).upper()])
     if action == "get_constant_buffers":
         rd_stage = renderdoc_api._rd_stage(stage)
@@ -177,11 +192,14 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         rd_stage = renderdoc_api._rd_stage(stage)
         shader_id = await renderdoc_api._offload(pipe.GetShader, rd_stage)
         if renderdoc_api._is_null_resource_id(shader_id):
+            bound_stages = await renderdoc_api._bound_stage_shaders(pipe)
             return envelope.failure(
-                f"No shader bound at stage {stage.upper()} for event {int(resolved_event_id)}",
+                f"No shader bound at stage {stage.upper()} for event {int(resolved_event_id)}; "
+                f"bound stages: {renderdoc_api._format_bound_stages(bound_stages)}",
                 code="shader_not_bound",
                 category="runtime",
-                details={"session_id": session_id, "resolved_event_id": int(resolved_event_id), "stage": stage.upper()},
+                details={"session_id": session_id, "resolved_event_id": int(resolved_event_id), "stage": stage.upper(),
+                         "bound_stages": [{"stage": s.upper(), "shader_id": i} for s, i in bound_stages]},
             )
         reflection = await renderdoc_api._offload(pipe.GetShaderReflection, rd_stage)
         shader = {

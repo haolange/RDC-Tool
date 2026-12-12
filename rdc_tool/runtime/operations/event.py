@@ -32,7 +32,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 int(getattr(item, "eventId", 0)) == event_id
                 for action_obj in flat for item in (getattr(action_obj, "events", None) or ())
             ):
-                replay_access._raise_event_not_found(str(args["session_id"]), event_id)
+                replay_access._raise_event_not_found(str(args["session_id"]), event_id, by_event)
         return envelope.success(**(await renderdoc_api._offload(query_calls, renderdoc_api._get_rd(), controller,
             event_id=args.get("event_id"), chunk_indices=args.get("chunk_indices"),
             offset=int(args.get("offset", 0)), limit=int(args.get("limit", 50)),
@@ -97,10 +97,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         requested = args.get("event_id")
         source = list(roots)
         if requested is not None:
-            node = by_event.get(int(requested))
-            if node is None:
-                replay_access._raise_event_not_found(session_id, int(requested))
-            source = [node]
+            source = [by_event[replay_access._require_action_event(session_id, int(requested), by_event)]]
         include_markers = coerce._as_bool(args.get("include_markers"), True)
         include_drawcalls = coerce._as_bool(args.get("include_drawcalls"), True)
         name_filter = str(coerce._as_dict(args.get("filter"), default={}).get("name_contains", "")).lower()
@@ -141,9 +138,8 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
     if action == "get_action_details":
         coerce._require(args, "event_id")
         event_id = coerce._as_int(args["event_id"])
-        action_obj = by_event.get(event_id)
-        if action_obj is None:
-            replay_access._raise_event_not_found(session_id, event_id)
+        event_id = replay_access._require_action_event(session_id, event_id, by_event)
+        action_obj = by_event[event_id]
         payload = action_index._action_to_dict(action_obj, include_children=True)
         payload["parent_chain"] = [{"event_id": int(item.eventId), "name": action_index._action_name(item)} for item in _parent_chain(event_id)[:-1]]
         payload["marker_path"] = [str(item.customName) for item in _parent_chain(event_id) if getattr(item, "customName", "") and action_index._map_action_flags(item.flags).get("is_marker")] or None
@@ -155,7 +151,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
     if action == "get_parent_chain":
         coerce._require(args, "event_id")
         event_id = coerce._as_int(args["event_id"])
-        replay_access._require_action_event(session_id, event_id, by_event)
+        event_id = replay_access._require_action_event(session_id, event_id, by_event)
         chain = _parent_chain(event_id)
         out = [
             {
@@ -229,9 +225,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
     if action == "get_callstack":
         coerce._require(args, "event_id")
         event_id = coerce._as_int(args["event_id"])
-        action_obj = by_event.get(event_id)
-        if action_obj is None:
-            replay_access._raise_event_not_found(session_id, event_id)
+        action_obj = by_event[replay_access._require_action_event(session_id, event_id, by_event)]
         callstack = []
         raw = getattr(action_obj, "callstack", None) or []
         for frame in raw:
@@ -250,8 +244,8 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         coerce._require(args, "event_a", "event_b")
         event_a = coerce._as_int(args["event_a"])
         event_b = coerce._as_int(args["event_b"])
-        replay_access._require_action_event(session_id, event_a, by_event)
-        replay_access._require_action_event(session_id, event_b, by_event)
+        event_a = replay_access._require_action_event(session_id, event_a, by_event)
+        event_b = replay_access._require_action_event(session_id, event_b, by_event)
         snap_a = await live_state._pipeline_service.snapshot_pipeline(session_id, event_a, live_state._session_manager)
         snap_b = await live_state._pipeline_service.snapshot_pipeline(session_id, event_b, live_state._session_manager)
         a = snap_a.model_dump(mode="json")

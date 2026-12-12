@@ -360,4 +360,8 @@ def test_buffer_pre_read_rejections_preserve_context_without_data_read(monkeypat
     monkeypatch.setattr(texture_export, '_read_at_capture_state', forbidden)
     response = asyncio.run(buffer_ops.dispatch('get_data', {'session_id':'s', 'buffer_id':'rid', 'size':length+1 if failure == 'range' else length, 'as_base64':True}))
     assert response.ok is False and response.category == 'validation'
-    assert response.details == {'session_id':'s', 'failure_stage':stage, 'effects_attempted':False, 'context_preserved':True}
+    expected_details = {'session_id':'s', 'failure_stage':stage, 'effects_attempted':False, 'context_preserved':True}
+    if failure == 'range':
+        expected_details.update(buffer_length_bytes=16, requested_offset=0, requested_size=17)
+        assert 'buffer length is 16 bytes' in response.message
+    assert response.details == expected_details

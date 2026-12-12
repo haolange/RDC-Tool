@@ -699,7 +699,8 @@ class RenderService:
             )
 
         if sub.mip < 0 or sub.mip >= int(getattr(tex_desc, "mips", 1)) or sub.slice < 0 or sub.sample < 0:
-            raise ValueError("Invalid texture subresource")
+            raise ValueError(f"Invalid texture subresource: mip {sub.mip}, slice {sub.slice}, sample {sub.sample}; "
+                             f"texture has {int(getattr(tex_desc, 'mips', 1))} mips (valid mip 0..{int(getattr(tex_desc, 'mips', 1)) - 1})")
         if sub.slice >= max(int(getattr(tex_desc, "arraysize", 1)), int(getattr(tex_desc, "depth", 1))):
             raise ValueError("Texture slice out of range")
         if sub.sample >= max(1, int(getattr(tex_desc, "msSamp", 1))):
@@ -785,7 +786,9 @@ class RenderService:
             rx, ry = int(region.get("x", 0)), int(region.get("y", 0))
             rw, rh = int(region.get("width", tex_width-rx)), int(region.get("height", tex_height-ry))
             if rx < 0 or ry < 0 or rw < 1 or rh < 1 or rx + rw > tex_width or ry + rh > tex_height:
-                raise ValueError("Texture region lies outside the selected subresource")
+                raise ValueError(
+                    f"Texture region x={rx} y={ry} w={rw} h={rh} lies outside the selected subresource: "
+                    f"mip {sub.mip} is {tex_width}x{tex_height}")
             arr = arr[ry:ry+rh, rx:rx+rw]
 
         # ---- Statistics ----------------------------------------------
@@ -858,7 +861,10 @@ class RenderService:
         if desc is None or sub.mip < 0 or sub.mip >= int(getattr(desc, "mips", 1)):
             raise ValueError("Invalid pixel texture/subresource")
         if x < 0 or y < 0 or x >= max(1, int(desc.width) >> sub.mip) or y >= max(1, int(desc.height) >> sub.mip):
-            raise ValueError("Pixel coordinate outside the selected subresource")
+            raise ValueError(
+                f"Pixel coordinate ({x}, {y}) outside the selected subresource: "
+                f"mip {sub.mip} is {max(1, int(desc.width) >> sub.mip)}x{max(1, int(desc.height) >> sub.mip)} "
+                f"(valid x 0..{max(1, int(desc.width) >> sub.mip) - 1}, y 0..{max(1, int(desc.height) >> sub.mip) - 1})")
         if value_type not in {"float", "uint", "int"}:
             raise ValueError("Pixel value type must be float, uint or int")
 

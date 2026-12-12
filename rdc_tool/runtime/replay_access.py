@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from copy import deepcopy
 from functools import wraps
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, NoReturn, Optional, Sequence, Tuple
 
 from rdc_tool.core.errors import CoreError
 from rdc_tool.core.renderdoc_status import status_text as _rd_status_text
@@ -172,6 +172,19 @@ def _qualify_claimed_preservation(outcome: envelope.Failure, scope: Dict[str, An
     return envelope.failure(outcome.message, code=outcome.code, category="runtime", details=details)
 
 
+def _note_event_resolutions(outcome: envelope.Success, scope: Dict[str, Any]) -> None:
+    """Tell the caller which API-call event ids were mapped to their enclosing action."""
+    resolutions = scope.get("event_resolutions")
+    if not resolutions or "event_resolutions" in outcome.data:
+        return
+    outcome.data["event_resolutions"] = [
+        {"requested_event_id": requested, "resolved_event_id": resolved, "reason": "api_call_event_inside_action"}
+        for requested, resolved in resolutions.items()
+    ]
+    if len(resolutions) == 1:
+        outcome.data["resolved_from_event_id"] = next(iter(resolutions))
+
+
 def _guard_rejection(dispatch):
     """Let an operation qualify rejection proofs using the shared snapshot."""
     @wraps(dispatch)
@@ -189,6 +202,7 @@ def _guard_rejection(dispatch):
                 outcome = await dispatch(action, args)
                 if isinstance(outcome, envelope.Failure):
                     return _qualify_claimed_preservation(outcome, scope, session_id)
+                _note_event_resolutions(outcome, scope)
                 return outcome
             except CoreError as exc:
                 if exc.code == "event_not_found":
@@ -319,23 +333,47 @@ def _active_event(session_id: str) -> int:
     return replay.active_event_id
 
 
-def _raise_event_not_found(session_id: str, event_id: int) -> None:
+def _api_event_ids(action_obj: Any) -> List[int]:
+    return [int(getattr(item, "eventId", 0)) for item in (getattr(action_obj, "events", None) or ())]
+
+
+def _raise_event_not_found(session_id: str, event_id: int, by_event: Dict[int, Any]) -> NoReturn:
+    """Fail with the nearest locatable events and the capture's last event id."""
+    requested = int(event_id)
+    known = sorted(by_event)
+    previous_id = max((i for i in known if i < requested), default=None)
+    next_id = min((i for i in known if i > requested), default=None)
+    last_id = max([*known, *(i for action_obj in by_event.values() for i in _api_event_ids(action_obj))], default=None)
+    message = (f"Event not found: {requested}; nearest valid event before: {previous_id if previous_id is not None else 'none'}, "
+               f"after: {next_id if next_id is not None else 'none'}; last event in capture: "
+               f"{last_id if last_id is not None else 'none'}")
     raise CoreError(
         code="event_not_found",
-        message=f"Event not found: {int(event_id)}",
+        message=message,
         category="not_found",
         details={
             "session_id": str(session_id or ""),
-            "event_id": int(event_id),
+            "event_id": requested,
+            "previous_event_id": previous_id,
+            "next_event_id": next_id,
+            "last_event_id": last_id,
         },
     )
 
 
 def _require_action_event(session_id: str, event_id: int, by_event: Dict[int, Any]) -> int:
+    """Return a locatable action event; an API-call event inside an action maps to that action."""
     resolved = int(event_id)
-    if resolved <= 0 or resolved not in by_event:
-        _raise_event_not_found(session_id, resolved)
-    return resolved
+    if resolved > 0 and resolved in by_event:
+        return resolved
+    if resolved > 0:
+        for owner_id, action_obj in by_event.items():
+            if resolved in _api_event_ids(action_obj):
+                scope = live_state._CURRENT_EVENT_REJECTION_SCOPE.get()
+                if scope is not None:
+                    scope.setdefault("event_resolutions", {})[resolved] = owner_id
+                return owner_id
+    _raise_event_not_found(session_id, resolved, by_event)
 
 
 async def _validate_action_events(session_id: str, event_ids: Sequence[Any]) -> None:
