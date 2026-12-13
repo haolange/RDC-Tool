@@ -73,6 +73,7 @@
 | `rd.macro.quick_triage_missing_draw` | 按 debugger 检查清单逐项查看事件、管线、资源、纹理、mesh 与 shader 证据。 |
 | `rd.macro.build_bug_report_pack` | 报告工作流只选择并导出所需证据。 |
 | `rd.macro.shader_hotfix_validate` | 组合真实 shader 替换、观察、测量、回滚与恢复状态检查。 |
+| `rd.macro.find_state_change_point` | `rd.macro.scan_pipeline_state`：`where` 写目标值、`limit: 1` 即“第一个匹配”；路径改用 `[序号]` 与 `[键=值]`（如 `shaders[stage=ps].resource_id`），路径缺失计入 `unresolved_paths` 而不是整次失败。 |
 | `rd.util.compute_hash` | 用宿主语言或 shell 计算哈希。 |
 | `rd.util.diff_text` | 用宿主语言或版本控制工具比较文本。 |
 | `rd.util.pack_zip` | 选定 artifact 后用宿主归档工具打包。 |

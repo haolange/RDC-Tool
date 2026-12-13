@@ -211,10 +211,20 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
     if action == "get_usage":
         coerce._require(args, "resource_id")
         rid = await replay_access._resolve_resource_id(session_id, args["resource_id"])
+        max_events = coerce._as_int(args.get("max_events"), 20000)
+        textures = await renderdoc_api._offload(controller.GetTextures)
+        buffers = await renderdoc_api._offload(controller.GetBuffers)
+        if str(rid) not in {str(item.resourceId) for item in (*textures, *buffers)}:
+            # RenderDoc records ResourceUsage only for textures and buffers; an empty list would wrongly read as unused.
+            return envelope.success(usage=[], total=0, truncated=False, usage_tracking={
+                "status": "not_applicable",
+                "reason": "RenderDoc records usage only for textures and buffers. Find the events that bind a shader "
+                          "or pipeline object with rd.macro.scan_pipeline_state.",
+            })
         from rdc_tool.core.replay_facts import usage_access
         usage_raw = await renderdoc_api._offload(controller.GetUsage, rid)
         usage = []
-        for entry in usage_raw:
+        for entry in usage_raw[:max_events]:
             event_info = await usage_event_payload(entry)
             usage.append(
                 {
@@ -223,7 +233,8 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                     **usage_access(renderdoc_api._get_rd(), entry.usage),
                 },
             )
-        return envelope.success(usage=usage[: coerce._as_int(args.get("max_events"), 10000)])
+        return envelope.success(usage=usage, total=len(usage_raw), truncated=len(usage_raw) > max_events,
+                                usage_tracking={"status": "available"})
     if action == "set_alias":
         coerce._require(args, "resource_id", "alias")
         live_state._runtime.aliases[str(args["resource_id"])] = str(args["alias"])

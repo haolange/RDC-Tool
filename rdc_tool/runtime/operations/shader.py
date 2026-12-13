@@ -47,6 +47,11 @@ async def _disassembly_target_metadata(controller: Any) -> Dict[str, Any]:
 
 @replay_access._guard_rejection
 async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
+    # A compile that patches the bound shader resolves, patches and builds exactly as a replacement would,
+    # then frees the build instead of replacing.
+    build_only = action == "compile" and bool(args.get("diff_text") or args.get("ops"))
+    if build_only:
+        action = "edit_and_replace"
     if "stage" in args:
         requested_stage = str(args["stage"]).strip()
         if requested_stage not in renderdoc_api._stage_candidates():
@@ -334,7 +339,8 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             targets = target_discovery["available_targets"]
             if not PatchEngine._find_matching_target(targets, requested_target):
                 return envelope.failure(
-                    f"Requested disassembly target is unavailable: {requested_target}",
+                    f"Requested disassembly target is unavailable: {requested_target}; "
+                    f"available targets: {', '.join(targets) or 'none'}",
                     code="shader_disassembly_unavailable",
                     category="validation",
                     details={
@@ -370,14 +376,17 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                     reflection = await renderdoc_api._offload(pipe.GetShaderReflection, rd_stage)
                     matches.append((candidate_stage, str(bound), reflection))
             if not matches:
+                bound_stages = await renderdoc_api._bound_stage_shaders(pipe)
                 raise CoreError(
                     code="shader_binding_lookup_failed",
-                    message=f"Shader not bound at current event: {requested_shader_id}",
+                    message=(f"Shader not bound at current event: {requested_shader_id}; "
+                             f"bound stages at event {int(event_id)}: {renderdoc_api._format_bound_stages(bound_stages)}"),
                     category="runtime",
                     details={
                         "session_id": session_id,
                         "resolved_event_id": int(event_id),
                         "shader_id": requested_shader_id,
+                        "bound_stages": [{"stage": s.upper(), "shader_id": i} for s, i in bound_stages],
                         "failure_stage": "resolve_binding",
                         "failure_reason": "shader_id_not_bound",
                     },
@@ -388,7 +397,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                     code="shader_stage_mismatch",
                     message=(
                         f"Shader stage mismatch for {requested_shader_id}: "
-                        f"expected {requested_stage}, got {resolved_stage}"
+                        f"expected {requested_stage}, got {resolved_stage}; omit stage to use {resolved_stage}"
                     ),
                     category="validation",
                     details={
@@ -402,18 +411,40 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                     },
                 )
         else:
-            resolved_stage = requested_stage or "ps"
+            bound_stages = await renderdoc_api._bound_stage_shaders(pipe)
+            if requested_stage:
+                resolved_stage = requested_stage
+            elif len(bound_stages) == 1:
+                resolved_stage = bound_stages[0][0]
+            elif any(stage == "ps" for stage, _ in bound_stages):
+                resolved_stage = "ps"
+            else:
+                raise CoreError(
+                    code="shader_binding_lookup_failed",
+                    message=(f"Specify stage: bound stages at event {int(event_id)}: "
+                             f"{renderdoc_api._format_bound_stages(bound_stages)}"),
+                    category="validation",
+                    details={
+                        "session_id": session_id,
+                        "resolved_event_id": int(event_id),
+                        "bound_stages": [{"stage": s.upper(), "shader_id": i} for s, i in bound_stages],
+                        "failure_stage": "resolve_binding",
+                        "failure_reason": "stage_ambiguous",
+                    },
+                )
             rd_stage_explicit = renderdoc_api._rd_stage(resolved_stage)
             bound_shader = await renderdoc_api._offload(pipe.GetShader, rd_stage_explicit)
             if renderdoc_api._is_null_resource_id(bound_shader):
                 raise CoreError(
                     code="shader_binding_lookup_failed",
-                    message=f"No shader bound at stage {resolved_stage.upper()} for event {int(event_id)}",
+                    message=(f"No shader bound at stage {resolved_stage.upper()} for event {int(event_id)}; "
+                             f"bound stages: {renderdoc_api._format_bound_stages(bound_stages)}"),
                     category="runtime",
                     details={
                         "session_id": session_id,
                         "resolved_event_id": int(event_id),
                         "stage": resolved_stage.upper(),
+                        "bound_stages": [{"stage": s.upper(), "shader_id": i} for s, i in bound_stages],
                         "failure_stage": "resolve_binding",
                         "failure_reason": "stage_unbound",
                     },
@@ -898,11 +929,12 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             return envelope.failure("Shader patch engine is not initialized", code="shader_replace_unavailable", category="runtime")
         reverted = await live_state._patch_engine.revert_patch(session_id, replacement_id, live_state._session_manager)
         if not reverted:
+            live_ids = [str(r.get("replacement_id")) for r in repl]
             return envelope.failure(
-                f"Unknown replacement_id: {replacement_id}",
+                f"Unknown replacement_id: {replacement_id}; live replacement ids: {', '.join(live_ids) or 'none'}",
                 code="replacement_not_found",
                 category="not_found",
-                details={"replacement_id": replacement_id, "session_id": session_id},
+                details={"replacement_id": replacement_id, "session_id": session_id, "live_replacement_ids": live_ids},
             )
         remaining_replacements = [
             r for r in repl if str(r.get("replacement_id")) != replacement_id
@@ -913,7 +945,6 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         return envelope.success(replacement_id=replacement_id, reverted=True)
 
     if action == "edit_and_replace":
-        stage = renderdoc_api._parse_stage(args.get("stage"))
         if live_state._patch_engine is None:
             return envelope.capability_failure(
                 "shader_replace_unavailable",
@@ -972,7 +1003,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         )
         if edit_input_count != 1:
             return envelope.failure(
-                "rd.shader.edit_and_replace requires exactly one edit input: ops, source_text/source_path, or diff_text",
+                "A shader patch requires exactly one edit input: ops, source_text/source_path, or diff_text",
                 code="validation_error",
                 category="validation",
             )
@@ -996,9 +1027,9 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 )
         shader_id = str(args.get("shader_id", "")).strip()
         try:
-            _, shader_id, _ = await _resolve_shader_binding(
+            stage, shader_id, _ = await _resolve_shader_binding(
                 shader_id=shader_id,
-                stage_name=stage,
+                stage_name=args.get("stage"),
                 require_reflection=False,
             )
         except CoreError as exc:
@@ -1027,9 +1058,10 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 "expected_source_hash": expected_source_hash,
                 "max_diff_ops": max_diff_ops,
                 "preserve_outputs": preserve_outputs,
+                "build_only": build_only,
             }
         )
-        emit_patch_artifacts = coerce._as_bool(args.get("emit_patch_artifacts"), False)
+        emit_patch_artifacts = build_only or coerce._as_bool(args.get("emit_patch_artifacts"), False)
         patch_output_dir = str(args.get("output_dir") or "").strip()
         patch_result = await live_state._patch_engine.apply_patch(
             session_id=session_id,
@@ -1048,14 +1080,8 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             }
             if patch_result.error_details:
                 error_details.update(dict(patch_result.error_details))
-            recoverable_prebuild = (
-                patch_result.error_code in {"host_tool_unavailable", "shader_assembly_failed", "shader_validation_failed", "shader_source_mismatch"}
-                or (patch_result.error_code == "shader_patch_op_unsupported_for_encoding"
-                    and error_details.get("failure_stage") == "validate_edit_plan"
-                    and error_details.get("failure_reason") == "source_encoding_not_safely_replaceable")
-            )
-            if (recoverable_prebuild and error_details.get("replacement_attempted") is False
-                    and inspection_original_event > 0):
+            # Any failure before ReplaceResource left the shader unreplaced: return the replay to the inspected event.
+            if error_details.get("replacement_attempted") is False and inspection_original_event > 0:
                 error_details.pop("context_preserved", None)
                 try:
                     restored_event = await replay_access._ensure_event(session_id, inspection_original_event)
@@ -1170,6 +1196,20 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 for key, value in patch_artifacts.items()
                 if value
             }
+        if build_only:
+            return envelope.success(
+                session_id=session_id,
+                status="noop" if no_source_change else "built",
+                resolved_event_id=int(event_id),
+                stage=stage.upper(),
+                original_shader_id=shader_id,
+                original_shader_hash=patch_result.original_shader_hash,
+                patched_source_hash=patch_result.applied_to_shader_hash,
+                messages=replacement["messages"],
+                compile=replacement["compile"],
+                edit_plan=edit_plan,
+                artifacts=replacement.get("artifacts", {}),
+            )
         if not no_source_change:
             shader_patches._store_replacement_payload(session_id, replacement)
             try:

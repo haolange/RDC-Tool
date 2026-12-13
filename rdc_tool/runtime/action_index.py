@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from rdc_tool.runtime import renderdoc_api
 
@@ -65,6 +65,31 @@ def _map_action_flags(flags: Any) -> Dict[str, bool]:
         "is_clear": _hf("Clear"),
         "is_pass_boundary": _hf("Present") or _hf("PassBoundary"),
     }
+
+
+def _resolve_flag_filters(spec: Mapping[str, Any]) -> Dict[str, List[Any]]:
+    """Map flags_include / flags_exclude ActionFlags names to members; raises ValueError naming a bad value."""
+    action_flags = renderdoc_api._get_rd().ActionFlags
+    filters: Dict[str, List[Any]] = {}
+    for filter_name in ("flags_include", "flags_exclude"):
+        requested = spec.get(filter_name, [])
+        if not isinstance(requested, list) or any(not isinstance(name, str) or not name for name in requested):
+            raise ValueError(f"{filter_name} must be an array of ActionFlags names")
+        members = []
+        for name in requested:
+            member = getattr(action_flags, name, None)
+            if member is None:
+                raise ValueError(f"Unknown ActionFlags name in {filter_name}: {name}")
+            members.append(member)
+        filters[filter_name] = members
+    return filters
+
+
+def _passes_flag_filters(action: Any, filters: Mapping[str, Sequence[Any]]) -> bool:
+    flags = getattr(action, "flags", 0)
+    return all(bool(flags & member) for member in filters["flags_include"]) and not any(
+        bool(flags & member) for member in filters["flags_exclude"]
+    )
 
 
 def _action_to_dict(action: Any, *, include_children: bool = True, depth: int = 0) -> Dict[str, Any]:

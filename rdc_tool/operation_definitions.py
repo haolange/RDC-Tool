@@ -18,7 +18,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'limit, no automatic artifact), otherwise explicit output/artifact. Initial '
                  'provenance unavailable, failed/incomplete read and restoration failure are '
                  'distinct errors. Restoration failure requires closing and reopening the session.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'buffer_id',
                   'offset',
@@ -882,7 +882,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'include_unchanged (bool, 可选, 默认 false)',
   'returns_raw': 'ok (bool)<br>data (dict): {diff}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_a', 'event_b', 'scope', 'include_unchanged'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -915,7 +915,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'optional): See input_schema for constraints.',
   'returns_raw': 'Returns parent_chain, nullable marker_path and depth_output; ResourceId is local to this capture.<br>ok (bool)<br>data (dict): {action}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -945,7 +945,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'constraints.',
   'returns_raw': 'ok (bool)<br>data (dict): {root, pagination}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'max_depth',
                   'filter',
@@ -1029,7 +1029,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'false)',
   'returns_raw': 'ok (bool)<br>data (dict): {callstack}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id', 'resolve_symbols'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -1056,7 +1056,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'parameter_raw': 'session_id (string): session_id (str)<br>event_id (integer): event_id (int)',
   'returns_raw': 'ok (bool)<br>data (dict): {parent_chain}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -1080,7 +1080,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'parameter_raw': 'session_id (string): session_id (str)<br>event_id (integer): event_id (int)',
   'returns_raw': 'ok (bool)<br>data (dict): {usage}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -1163,7 +1163,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'parameter_raw': 'session_id (string): session_id (str)<br>event_id (integer): event_id (int)',
   'returns_raw': 'ok (bool)<br>data (dict): {active_event_id}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -1263,7 +1263,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  '{saved_path,export_format,space,include_attributes,resolved_event_id,vertex_count,primitive_count}. '
                  'Unsupported geometry produces mesh_export_unsupported; no placeholder file is '
                  'written.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id', 'format', 'output_path', 'include_attributes', 'space'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -1313,7 +1313,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'artifact_write_attempted in error.details; missing or failed restoration '
                  'does not prove replay safety<br>meta '
                  '(dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'target',
                   'event_id',
@@ -1371,7 +1371,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  '包含实际 target、source_encoding、is_raw_spirv_asm、source_hash、edit_plan 及精确 UTF-8 文件 hash/大小；'
                  '显式 target 不匹配时标记 unavailable/complete=false，不保存替代展示文本。<br>artifacts (list)<br>error (dict|null): 当请求 event 没有可绑定 '
                  'shader 时，显式返回 `shader_bundle_empty`<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'event_id',
                   'output_dir',
@@ -1428,7 +1428,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'supported_formats, recommended_formats, actual_format, and '
                  'downgrade_allowed=false.<br>artifacts (list)<br>error (dict|null)<br>meta '
                  '(dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'subresource',
@@ -1478,18 +1478,33 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'effects': ['replay_position', 'artifact_write'],
   'evidence_kind': 'measurement',
   'path_inputs': [{'name': 'output_path', 'access': 'write'}]},
- {'name': 'rd.macro.find_state_change_point',
+ {'name': 'rd.macro.scan_pipeline_state',
   'group': '3.15，专家级宏工作流 (Expert Macro Workflows)',
-  'description': '在 event 区间内搜索“某个状态何时从 A 变为 B”（通过 pipeline diff 快速二分/线性扫描）。',
-  'parameter_raw': 'session_id (string): session_id (str)<br>event_range (object): See '
-                   'input_schema for constraints.<br>state_path (string): Dot-separated path into '
-                   'rd.pipeline.get_state pipeline_state, including numeric array '
-                   'indices.<br>target_value (any): target_value (any): 期望值<br>max_events '
-                   '(integer, optional): See input_schema for constraints.',
-  'returns_raw': 'data: {found_event_id: integer|null, examined_events: integer, complete: '
-                 'boolean, range_exhausted: boolean, budget_exhausted: boolean}. Visits real event '
-                 'IDs only; cancellation interrupts between events.',
-  'param_names': ['session_id', 'event_range', 'state_path', 'target_value', 'max_events'],
+  'description': '在 event 区间内逐事件读取 pipeline 状态路径，返回满足 where 条件的事件及所选路径的值；可按 '
+                 'ActionFlags 过滤事件，按 limit 截断并给出续扫起点。',
+  'parameter_raw': 'session_id (string): session_id (str)<br>event_range (object): {start_event_id, '
+                   'end_event_id}，闭区间<br>select (array): 每个匹配事件要取出的状态路径，语法 '
+                   'field(.field|[index]|[key=value])*，根字段为 rd.pipeline.get_state 的 pipeline_state '
+                   '字段，例如 shaders[stage=ps].resource_id、render_targets[0].resource_id<br>where '
+                   '(array, optional): [{path, equals}]，全部相等才算匹配；缺省时区间内每个事件都匹配<br>'
+                   'flags_include (array, optional): RenderDoc ActionFlags 成员名，事件须全部包含，例如 '
+                   'Drawcall<br>flags_exclude (array, optional): RenderDoc ActionFlags 成员名，事件须全部不含'
+                   '<br>limit (integer, optional): 最多返回的匹配数，默认 200<br>max_events (integer, '
+                   'optional): 最多检查的事件数，默认 2000',
+  'returns_raw': 'data: {matches: [{event_id, values: {path: value}, missing: [path]}], examined_events: '
+                 'integer, unresolved_paths: {path: 该路径在已检查事件上不存在的次数}, complete: boolean, '
+                 'truncated: boolean, budget_exhausted: boolean, next_start_event_id: integer|null}. '
+                 '路径在某事件上不存在时该事件不匹配、不报错；[key=value] 取第一个该键等于该值的元素。'
+                 'truncated 或 budget_exhausted 时以 next_start_event_id 作为新的 start_event_id 续扫。'
+                 '只访问真实事件；取消在事件之间生效。',
+  'param_names': ['session_id',
+                  'event_range',
+                  'select',
+                  'where',
+                  'flags_include',
+                  'flags_exclude',
+                  'limit',
+                  'max_events'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
                      'reason': 'This tool operates on a live replay session.'}],
@@ -1504,14 +1519,35 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                                                                                   'minimum': 0}},
                                                   'required': ['start_event_id', 'end_event_id'],
                                                   'additionalProperties': False},
-                                  'state_path': {'description': 'Dot-separated path into '
-                                                                'rd.pipeline.get_state '
-                                                                'pipeline_state, including numeric '
-                                                                'array indices.',
-                                                 'type': 'string'},
-                                  'target_value': {'description': 'target_value (any): 期望值'},
+                                  'select': {'description': 'State paths read at each matching event: '
+                                                            'field(.field|[index]|[key=value])* rooted at a '
+                                                            'rd.pipeline.get_state pipeline_state field.',
+                                             'type': 'array',
+                                             'minItems': 1,
+                                             'items': {'type': 'string', 'minLength': 1},
+                                             'examples': [['shaders[stage=ps].resource_id']]},
+                                  'where': {'description': 'Conditions that must all hold; a path missing at '
+                                                           'an event fails the condition.',
+                                            'type': 'array',
+                                            'items': {'type': 'object',
+                                                      'properties': {'path': {'type': 'string',
+                                                                              'minLength': 1},
+                                                                     'equals': {'description': 'JSON value '
+                                                                                               'compared for '
+                                                                                               'equality'}},
+                                                      'required': ['path', 'equals'],
+                                                      'additionalProperties': False}},
+                                  'flags_include': {'description': 'RenderDoc ActionFlags member names an '
+                                                                   'event must all carry',
+                                                    'type': 'array',
+                                                    'items': {'type': 'string', 'minLength': 1}},
+                                  'flags_exclude': {'description': 'RenderDoc ActionFlags member names an '
+                                                                   'event must carry none of',
+                                                    'type': 'array',
+                                                    'items': {'type': 'string', 'minLength': 1}},
+                                  'limit': {'type': 'integer', 'minimum': 1, 'default': 200},
                                   'max_events': {'type': 'integer', 'minimum': 1, 'default': 2000}},
-                   'required': ['session_id', 'event_range', 'state_path', 'target_value'],
+                   'required': ['session_id', 'event_range', 'select'],
                    'additionalProperties': False},
   'scope': 'replay',
   'effects': ['replay_position'],
@@ -1568,7 +1604,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'event_id (int, 可选); instance (integer, default 0); max_vertices (integer, default 128; 0 reads full draw)',
   'returns_raw': 'ok (bool)<br>data (dict): {mesh_config: {event_id, topology, bindings, vertex_input}}; vertex_input includes source=vs_input, vertex_rows with draw/vertex indices and typed semantic values, attributes position/normal/uv status, layout, index_binding, truncated. Values are shader inputs in original coordinate space; packed normal encoding is not interpreted as a geometric normal<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id', 'instance', 'max_vertices'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -1631,7 +1667,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                 'reported without inferring pixel coverage. Invalid window arguments are rejected '
                 'before replay access with effects_attempted=false/context_preserved=true; native '
                 'or post-effect read failures do not carry that proof.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
  'param_names': ['session_id',
                  'event_id',
                  'instance',
@@ -1797,7 +1833,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'description': '获取指定 stage 的 Constant Buffer 绑定（slot/buffer/offset/size）。 输入范围不足时不调用完整布局解码器，不用未覆盖数据的零填充冒充值。',
   'parameter_raw': 'session_id (string): session_id (str)<br>stage (string): stage (str)<br>include_contents (boolean, optional): include_contents (bool, 可选, 默认 false): 若 true 则额外解码变量值（可能较慢）<br>max_bytes (integer, optional): 每常量块输入字节上限，默认1048576；0表示该块不设上限，负数无效。预算或绑定范围不足完整反射块时不发布完整布局解码值。<br>event_id (integer, optional): Replay event; omitted uses the owning session current event.<br>array_index (integer, optional): See input_schema for constraints.<br>flatten (boolean, optional): See input_schema for constraints.<br>slot (integer, optional): See input_schema for constraints.',
   'returns_raw': 'ok (bool)<br>data (dict): {constant_buffers}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选) input_coverage说明required_bytes、binding_bytes、byte_budget、permitted_bytes及complete_range_permitted；这不是原始字节回执。decode_status明确decoded/unavailable/raw_fallback，decode_input_bytes是传给解码器的长度。raw_fallback.byte_size为实际返回字节；truncated表示块读取不全，preview_bytes/preview_truncated另外限定hex_preview交付范围。预算不足、未绑定输入或未知范围不能解释成已观测零。'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'stage',
                   'include_contents',
@@ -1839,7 +1875,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'event; omitted uses the owning session current event.',
   'returns_raw': 'ok (bool)<br>data (dict): {index_buffer}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -1867,7 +1903,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'omitted uses the owning session current event.',
   'returns_raw': 'ok (bool)<br>data (dict): {bindings}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'stage', 'type', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -1899,7 +1935,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'session current event.',
   'returns_raw': 'ok (bool)<br>data (dict): {shader}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'stage', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -1929,7 +1965,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    '(integer, optional): See input_schema for constraints.',
   'returns_raw': 'ok (bool)<br>data (dict): {stage_state}<br>artifacts (list)<br>error '
                  '(dict|null): invalid_shader_stage and shader_stage_unsupported are validation errors when the no-effect and entry-state proof succeeds; otherwise they are runtime failures without that proof.<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'stage', 'event_id', 'max_bytes'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -1962,7 +1998,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'returns_raw': 'Shader hash is SHA-256 of recorded shader rawBytes, or null when unavailable; debug_name is the native non-autogenerated shader resource debug name or null; resource_name retains the native display name including autogenerated names; debug_source_files lists actual debug source filenames separately. Neither is derived from ResourceId.<br>data: resolved_event_id, pipeline_state. Full indexed viewports/scissors, blend '
                  'options and complete front/back stencil. Blend factors/operations and depth compare use native RenderDoc enum names (for example SrcAlpha, InvSrcAlpha, GreaterEqual); unlabelled values are reported as unknown(raw) without guessing. API-specific sections carry api, status '
                  'and native data; failed reads are not empty states.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id', 'context_id', 'detail', 'sections'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -2015,7 +2051,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'event; omitted uses the owning session current event.',
   'returns_raw': 'ok (bool)<br>data (dict): {vertex_buffers}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -2502,7 +2538,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'description': '获取资源的使用情况，即哪些 event 读/写/绑定该资源。',
   'parameter_raw': 'session_id (string): session_id (str)<br>resource_id (string): resource_id '
                    '(str)<br>max_events (integer, optional): max_events (int, 可选, 默认 20000)',
-  'returns_raw': 'Usage includes native usage_name, nullable is_read/is_write, binding_only_observable=false, event identity and color/depth attachments. These are recorded usages, not per-pixel access proof.<br>ok (bool)<br>data (dict): {usage}<br>artifacts (list)<br>error '
+  'returns_raw': 'Usage includes native usage_name, nullable is_read/is_write, binding_only_observable=false, event identity and color/depth attachments. These are recorded usages, not per-pixel access proof. total counts every recorded usage and truncated marks a list cut at max_events. RenderDoc records usage only for textures and buffers: any other resource (shader, pipeline object) returns usage_tracking {status: not_applicable, reason} with an empty list, which says nothing about use; otherwise usage_tracking.status is available.<br>ok (bool)<br>data (dict): {usage, total, truncated, usage_tracking}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id', 'resource_id', 'max_events'],
   'prerequisites': [{'requires': 'session_id',
@@ -2515,11 +2551,13 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                                   'resource_id': {'description': 'resource_id (str)',
                                                   'type': 'string'},
                                   'max_events': {'description': 'max_events (int, 可选, 默认 20000)',
-                                                 'type': 'integer'}},
+                                                 'type': 'integer',
+                                                 'minimum': 1,
+                                                 'default': 20000}},
                    'required': ['session_id', 'resource_id'],
                    'additionalProperties': False},
   'scope': 'replay',
-  'effects': ['replay_position'],
+  'effects': [],
   'evidence_kind': None,
   'path_inputs': []},
  {'name': 'rd.resource.list_all',
@@ -2766,7 +2804,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'successful native GPU presentation and a fresh positive sequence. No-color output '
                  'is unavailable with a successful clear sequence when the surface was cleared; '
                  'failures never reuse a prior receipt.<br>artifacts (list)<br>error (dict|null)<br>meta (dict)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['out_path', 'event_id', 'final_output', 'target', 'context_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_replay'],
@@ -2908,7 +2946,9 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'path_inputs': []},
  {'name': 'rd.shader.compile',
   'group': '3.8，Shader 探查、反射与替换 (Shader Inspection & Replacement)',
-  'description': '通过当前 replay controller 的 BuildTargetShader 独立构建 shader，不替换资源；raw SPIR-V ASM 使用 spirv-as，DXIL ASM 使用 DXC 装配并校验签名。返回原生构建 ID 与明确区分的构建输入/读回制品。',
+  'description': '通过当前 replay controller 的 BuildTargetShader 独立构建 shader，不替换资源；raw SPIR-V ASM 使用 spirv-as，DXIL ASM 使用 DXC 装配并校验签名。返回原生构建 ID 与明确区分的构建输入/读回制品。'
+                 '带 `diff_text` 或 `ops` 时改为补丁预览：对 `event_id` + `stage` 当前绑定的 shader 按 `rd.shader.edit_and_replace` 的同一解析与补丁路径生成补丁后源码并构建，然后释放构建结果、不调用 ReplaceResource；'
+                 '返回 source_before/source_after/patch_diff 与构建输入制品及两份源码 hash，用于在干预前审计补丁（如只加注释的 sham 对照）。',
   'parameter_raw': 'source_text (string, optional): source_text (str, 可选): inline HLSL/GLSL/SPIR-V ASM '
                    'source text<br>source_path (string, optional): source_path (str, 可选): shader '
                    'source file path; file directory is added to include_dirs<br>stage (string): '
@@ -2918,10 +2958,15 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'as source<br>defines (object, optional): defines (dict, 可选)<br>include_dirs '
                    '(array, optional): include_dirs (list[str], 可选)<br>additional_args (array, '
                    'optional): additional_args (list[str], 可选)<br>output_path (string, optional): '
-                   'output_path (str, 可选)<br>session_id (string): See input_schema for '
+                   'output_path (str, 可选)<br>diff_text / ops / source_target / expected_source_hash: patch preview of the bound shader, '
+                   'same meaning as rd.shader.edit_and_replace<br>session_id (string): See input_schema for '
                    'constraints.<br>event_id (integer, optional): Replay event; omitted uses the '
                    'owning session current event.',
-  'returns_raw': 'ok (bool)<br>data (dict): {session_id, shader_id, entry, target, stage, '
+  'returns_raw': 'ok (bool)<br>data (dict): patch preview returns {session_id, status=built|noop, resolved_event_id, stage, '
+                 'original_shader_id, original_shader_hash, patched_source_hash, messages, compile{encoding, disassembly_target, '
+                 'entry_point, compile_flags, build_input}, edit_plan, artifacts{source_before, source_after, patch_diff, build_input?}}; '
+                 'a read-only source target rejects with shader_source_target_read_only like edit_and_replace; '
+                 'otherwise {session_id, shader_id, entry, target, stage, '
                  'source_kind, resolved_source_path, include_dirs, source_encoding, build_encoding, build_input, '
                  'supported_source_encodings, runtime_replacement_supported, '
                  'runtime_replacement_reason, messages, compiler_messages, edit_plan, saved_path?, '
@@ -2930,7 +2975,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'include_dirs, entry, target, and failure_stage. Unsupported source encoding '
                  'returns shader_compile_encoding_unsupported. Prebuild rejection/assembly failure returns effects_attempted=false, context_preserved=true; native build failures do not. Assembled SPIR-V and validated DXIL artifacts are build inputs, not device code. '
                  'Native DXIL/DXBC disassembly remains read-only.<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['source_text',
                   'source_path',
                   'stage',
@@ -2941,6 +2986,10 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                   'include_dirs',
                   'additional_args',
                   'output_path',
+                  'diff_text',
+                  'ops',
+                  'source_target',
+                  'expected_source_hash',
                   'session_id',
                   'event_id'],
   'prerequisites': [],
@@ -2976,12 +3025,16 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                                                       'items': {'type': 'string'}},
                                   'output_path': {'description': 'output_path (str, 可选)',
                                                   'type': 'string'},
+                                  'diff_text': {'type': 'string', 'description': 'Unified diff against the bound shader source at event_id + stage; builds the patched source without replacing it.'},
+                                  'ops': {'type': 'array', 'items': {'type': 'object'}, 'description': 'Structured patch ops, as in rd.shader.edit_and_replace; builds the patched source without replacing it.'},
+                                  'source_target': {'type': 'string', 'description': 'Disassembly target to patch, as in rd.shader.edit_and_replace.'},
+                                  'expected_source_hash': {'type': 'string', 'description': 'SHA-256 of the bound shader source; a mismatch rejects before building.'},
                                   'session_id': {'type': 'string'},
                                   'event_id': {'type': 'integer',
                                                'minimum': 0,
                                                'description': 'Replay event; omitted uses the '
                                                               'owning session current event.'}},
-                   'required': ['session_id', 'stage', 'entry', 'target'],
+                   'required': ['session_id', 'stage'],
                    'additionalProperties': False},
   'scope': 'replay',
   'effects': ['replay_position', 'artifact_write'],
@@ -3006,7 +3059,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  '`debugger_handle_missing`. When a target requires an unsupported Vulkan input-attachment '
                  'Pixel History, returns pixel_history_unsupported_input_attachment after replay position '
                  'restoration.<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'mode', 'event_id', 'params', 'context_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3080,13 +3133,13 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'emit_patch_artifacts=true or output_dir is provided, includes before/after/diff text '
                  'and exact build-input bytes when a build occurred (.spv for SPIR-V modules, .txt '
                  'for source text); no artifact request causes no extra persistence<br>error '
-                 '(dict|null): native DXIL/DXBC disassembly remains read-only; DXIL ASM accepts source_text/diff_text '
+                 '(dict|null): a read-only source target rejects with shader_source_target_read_only and failure_stage=validate_edit_plan, restoring the entry event; native DXIL/DXBC disassembly remains read-only; DXIL ASM accepts source_text/diff_text '
                  'with expected_source_hash and no structured ops. User-provided HLSL/GLSL full replacement '
                  'can compile then ReplaceResource when runtime_full_replace_supported=true. Build '
                  'failures do not call ReplaceResource. Replace failures include '
                  'replacement_attempted, cleanup_attempted, context_preserved, failure_stage, and '
                  'failure_reason.<br>meta (dict)<br>projections (dict, optional)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'stage',
                   'event_id',
@@ -3158,7 +3211,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                                   'max_diff_ops': {'type': 'integer', 'minimum': 0},
                                   'preserve_outputs': {'type': 'boolean'},
                                   'replacement_id': {'type': 'string'},
-                                  'source_target': {'type': 'string'}},
+                                  'source_target': {'type': 'string', 'description': 'Disassembly target to edit, from rd.shader.get_disassembly available_targets and edit_plan. Omitted: HLSL or GLSL when the backend builds them, otherwise raw SPIR-V ASM; read-only views are never chosen by default.'}},
                    'required': ['session_id', 'stage'],
                    'additionalProperties': False},
   'scope': 'replay',
@@ -3179,7 +3232,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'constraints.',
   'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'shader_id',
                   'output_path',
@@ -3221,7 +3274,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'input_schema for constraints.',
   'returns_raw': 'ok (bool)<br>data (dict): {mapping}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'shader_id', 'event_id', 'stage'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3253,7 +3306,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'See input_schema for constraints.',
   'returns_raw': 'ok (bool)<br>data (dict): {layout}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'shader_id', 'block_name_or_index', 'event_id', 'stage'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3281,7 +3334,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'description': '读取指定 stage 的反射常量块索引 slot 并解码变量；slot 不是 API 固定绑定号。无数据仍报错；已知读取失败仅在原事件实际恢复并核验后附恢复证明，恢复失败保持不确定。 输入范围不足时不调用完整布局解码器，不用未覆盖数据的零填充冒充值。',
   'parameter_raw': 'session_id (string): session_id (str)<br>stage (string): stage (str)<br>slot (integer): reflection constantBlocks index, not fixed binding number<br>array_index (integer, optional): array_index (int, 可选, 默认 0): CB array/space 情况<br>max_bytes (integer, optional): 每常量块输入字节上限，默认1048576；0表示该块不设上限，负数无效。预算或绑定范围不足完整反射块时不发布完整布局解码值。<br>flatten (boolean, optional): flatten (bool, 可选, 默认 true): 是否将嵌套结构摊平成 path->value<br>event_id (integer, optional): Replay event; omitted uses the owning session current event.<br>shader_id (string, optional): See input_schema for constraints.',
   'returns_raw': 'ok (bool)<br>data (dict): {cbuffer}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选) input_coverage说明required_bytes、binding_bytes、byte_budget、permitted_bytes及complete_range_permitted；这不是原始字节回执。decode_status明确decoded/unavailable/raw_fallback，decode_input_bytes是传给解码器的长度。raw_fallback.byte_size为实际返回字节；truncated表示块读取不全，preview_bytes/preview_truncated另外限定hex_preview交付范围。预算不足、未绑定输入或未知范围不能解释成已观测零。'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'stage',
                   'slot',
@@ -3331,7 +3384,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'event; omitted uses the owning session current event.',
   'returns_raw': 'ok (bool)<br>data (dict): {state, debug_qualification?}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'shader_debug_id', 'detail_level', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3382,7 +3435,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  '不存在或源码不可取时，显式返回 `shader_disassembly_unavailable` 并带 `failure_stage` / '
                  '`failure_reason`；未知 target 在应用 replay event 前拒绝，返回 available_targets 与 '
                  'effects_attempted=false / context_preserved=true<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'shader_id', 'target', 'source_encoding', 'event_id', 'stage'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3416,7 +3469,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'Replay event; omitted uses the owning session current event.',
   'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'severity_min', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3457,7 +3510,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  '`shader_binding_lookup_failed` / `shader_stage_mismatch` / '
                  '`shader_reflection_unavailable`，不再把所有失败折叠成 `shader_not_bound`<br>meta '
                  '(dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'shader_id',
                   'stage',
@@ -3526,7 +3579,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'reported only after native restoration succeeds; failure returns shader_inspection_recovery_failed.'
                  '<br>meta (dict)<br>projections '
                  '(dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'shader_id', 'prefer_original', 'event_id', 'stage'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3561,7 +3614,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'input_schema for constraints.',
   'returns_raw': 'ok (bool)<br>data (dict): {entry_points}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'shader_id', 'event_id', 'stage'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3590,7 +3643,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'event; omitted uses the owning session current event.',
   'returns_raw': 'ok (bool)<br>data (dict): {replacements}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3617,7 +3670,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'uses the owning session current event.',
   'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'replacement_id', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3652,7 +3705,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'resolved_event_id,texture_id,target_metadata}. Channel min/max exclude '
                  'non-finite samples; all-nonfinite channels have null min/max. Unsupported '
                  'packed/compressed formats fail explicitly.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'texture_id', 'mip', 'slice', 'sample', 'stride', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3696,7 +3749,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  '{mse,max_abs,psnr,identical,psnr_peak,psnr_status},event_a,event_b}. Identical '
                  'samples return psnr=null and psnr_status=infinite. Mismatched shapes or '
                  'non-finite samples fail. No files are created.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'tex_a', 'tex_b', 'metric', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_file', 'rd.capture.open_replay'],
@@ -3762,7 +3815,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'limit, no automatic artifact), otherwise explicit output/artifact. Initial '
                  'provenance unavailable, failed/incomplete read and restoration failure are '
                  'distinct errors. Restoration failure requires closing and reopening the session.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'event_id',
@@ -3839,7 +3892,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'event.<br>sample (integer, optional): See input_schema for constraints.',
   'returns_raw': 'ok (bool)<br>data (dict): {histogram, bin_edges}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'mip',
@@ -3909,7 +3962,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'and output attachments without input-attachment usage at any capture event return '
                  'pixel_history_unsupported_input_attachment after replay position restoration.<br>'
                  'artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'x',
@@ -3970,7 +4023,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'session current event.',
   'returns_raw': 'ok (bool)<br>data (dict): {value}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'x',
@@ -4030,7 +4083,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  '确定性解码失败在恢复原事件后返回 texture_readback_decode_failed。'
                  '通道指解码数组分量，不证明纹理存在物理alpha。非有限值使用NaN/Infinity/-Infinity字符串，不转成0。<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'rect',
@@ -4091,7 +4144,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                    'constraints.',
   'returns_raw': 'ok (bool)<br>data (dict): {image_path, image_mapping}. image_mapping reports native source_size, effective_scale, image-space content_rect and flip_y, or an unavailable reason when dimensions are missing.<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'overlay',
@@ -4232,7 +4285,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'returns_raw': 'ok (bool)<br>data (dict): {path, node}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict) /draws node.pagination preserves the canonical '
                  'action-tree pagination unchanged; its truncated flag qualifies node.data and entries.'
-                 '<br>For an explicit /draws/<event> path, missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>For an explicit /draws/<event> path, missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['path', 'session_id'],
   'prerequisites': [],
   'namespace': 'vfs',
@@ -4259,7 +4312,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'for scan/readability only, not semantic ranking<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict) /draws node.pagination preserves the canonical '
                  'action-tree pagination unchanged; its truncated flag qualifies node.data, entries and tabular rows.'
-                 '<br>For an explicit /draws/<event> path, missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>For an explicit /draws/<event> path, missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['path', 'session_id', 'projection'],
   'prerequisites': [],
   'supports_projection': {'tabular': True},
@@ -4291,7 +4344,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'returns_raw': 'ok (bool)<br>data (dict): {path, node}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict) /draws node.pagination preserves the canonical '
                  'action-tree pagination unchanged; its truncated flag qualifies node.data and entries.'
-                 '<br>For an explicit /draws/<event> path, missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>For an explicit /draws/<event> path, missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['path', 'session_id'],
   'prerequisites': [],
   'namespace': 'vfs',
@@ -4326,7 +4379,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  "also truncates, when the existing 'max_nodes_exceeded' reason takes precedence. "
                  'Source pagination remains visible in either case; requested VFS depth alone '
                  'does not mark truncation.<br>artifacts (list)<br>error (dict|null)<br>meta (dict)'
-                 '<br>For an explicit /draws/<event> path, missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>For an explicit /draws/<event> path, missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['path', 'session_id', 'depth', 'max_nodes'],
   'prerequisites': [],
   'namespace': 'vfs',
@@ -4390,7 +4443,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
                  'referenced without automatic export. Invalid event/chunk and missing structured '
                  'data fail. Each node includes object_path; continue a single chunk using '
                  'next_child_offset or next_value_offset.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'event_id',
                   'chunk_indices',
@@ -4446,7 +4499,7 @@ OPERATIONS = [{'name': 'rd.buffer.get_data',
   'returns_raw': 'data: descriptor_store_id, resolved_event_id, indexed descriptors and logical '
                  'locations, total, next_first. Empty slots retained; invalid ranges and '
                  'incomplete reads fail.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof.',
+                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'descriptor_store_id', 'event_id', 'first', 'count', 'type'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['rd.capture.open_replay'],

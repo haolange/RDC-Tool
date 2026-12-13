@@ -509,8 +509,23 @@ def test_edit_and_replace_preserves_patch_engine_error_details(monkeypatch: pyte
     assert payload.details["compiler_output"] == "compile error"
 
 
+@pytest.mark.parametrize("edit_input", [
+    {"ops": [{"op": "force_full_precision", "variables": []}]},
+    {"diff_text": "--- before\n+++ after\n@@ -1 +1,2 @@\n+; comment\n OpCapability Shader\n"},
+    {"source_text": "; edited\nOpCapability Shader\n", "source_encoding": "spirvasm"},
+])
 @pytest.mark.parametrize("restore_ok", [True, False])
-def test_rejected_encoding_restores_entry_event_before_returning(monkeypatch: pytest.MonkeyPatch, restore_ok: bool) -> None:
+@pytest.mark.parametrize("failure", [
+    {"error_code": "shader_source_target_read_only", "error_category": "validation",
+     "error_details": {"failure_stage": "validate_edit_plan", "failure_reason": "source_encoding_not_safely_replaceable",
+                       "replacement_attempted": False, "context_preserved": True}},
+    {"error_code": "shader_disassembly_unavailable", "error_category": "runtime",
+     "error_details": {"failure_stage": "disassembly", "failure_reason": "source_unavailable",
+                       "replacement_attempted": False}},
+])
+def test_rejected_edit_restores_entry_event_before_returning(
+    monkeypatch: pytest.MonkeyPatch, restore_ok: bool, edit_input: dict, failure: dict,
+) -> None:
     _install_shader_replace_env(monkeypatch, _SupportedController())
     monkeypatch.setattr(live_state._runtime, "replays", {
         "sess_demo": live_state.ReplayHandle(session_id="sess_demo", capture_file_id="capture", active_event_id=11),
@@ -526,11 +541,7 @@ def test_rejected_encoding_restores_entry_event_before_returning(monkeypatch: py
     monkeypatch.setattr(live_state._runtime, "context_snapshots", {context_id: {
         "runtime": {"active_event_id": 11}, "updated_at_ms": 1,
     }})
-    live_state._patch_engine = _FakePatchEngine(
-        success=False, error_code="shader_patch_op_unsupported_for_encoding", error_category="validation",
-        error_details={"failure_stage": "validate_edit_plan", "failure_reason": "source_encoding_not_safely_replaceable",
-                       "replacement_attempted": False, "context_preserved": True},
-    )
+    live_state._patch_engine = _FakePatchEngine(success=False, **failure)
     live_state._session_manager = _FakeSessionManager()
     events = []
 
@@ -553,8 +564,7 @@ def test_rejected_encoding_restores_entry_event_before_returning(monkeypatch: py
     token = live_state._CURRENT_EVENT_REJECTION_SCOPE.set(scope)
     try:
         payload = asyncio.run(shader_ops.dispatch("edit_and_replace", {
-            "session_id": "sess_demo", "event_id": 101, "stage": "ps",
-            "ops": [{"op": "force_full_precision", "variables": []}],
+            "session_id": "sess_demo", "event_id": 101, "stage": "ps", **edit_input,
         }))
         payload = replay_access._qualify_claimed_preservation(payload, scope, "sess_demo")
     finally:
@@ -564,8 +574,8 @@ def test_rejected_encoding_restores_entry_event_before_returning(monkeypatch: py
     assert payload.ok is False
     assert payload.details["replacement_attempted"] is False
     if restore_ok:
-        assert payload.code == "shader_patch_op_unsupported_for_encoding"
-        assert payload.category == "validation"
+        assert payload.code == failure["error_code"]
+        assert payload.category == failure["error_category"]
         assert payload.details["replay_state_restored"] is True
         assert payload.details["restored_event_id"] == 11
         assert live_state._runtime.replays["sess_demo"].active_event_id == 11
@@ -1675,10 +1685,58 @@ def test_patch_engine_rejects_dxil_disassembly_before_build_or_replace(
     )
 
     assert result.success is False
-    assert result.error_code == "shader_replace_backend_unsupported"
+    assert result.error_code == "shader_source_target_read_only"
     assert result.error_details["failure_stage"] == "validate_edit_plan"
     assert result.error_details["replacement_attempted"] is False
     assert result.error_details["edit_plan"]["shader_format"]["container"] == "dxil"
+    assert controller.build_calls == []
+    assert controller.replace_calls == []
+
+
+def test_patch_engine_marks_unavailable_disassembly_as_before_replacement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_rd = SimpleNamespace(
+        ResourceId=lambda: "ResourceId::0",
+        ShaderCompileFlags=_FakeShaderCompileFlags,
+        ShaderCompileFlag=_FakeShaderCompileFlag,
+    )
+    monkeypatch.setattr(patch_engine_mod, "_get_rd", lambda: fake_rd)
+    monkeypatch.setattr(patch_engine_mod, "_to_rd_stage", lambda stage: "ps")
+    monkeypatch.setattr(
+        patch_engine_mod.PatchEngine,
+        "_get_best_encoding",
+        staticmethod(lambda controller, session_id: ("DXIL", "DXIL")),
+    )
+
+    def unavailable(*_args, **_kwargs):
+        raise RuntimeError("Requested disassembly target is unavailable: SPIR-V")
+
+    monkeypatch.setattr(patch_engine_mod.PatchEngine, "_resolve_source", unavailable)
+    controller = _PatchEngineController()
+    session_manager = _PatchEngineSessionManager(controller)
+    engine = patch_engine_mod.PatchEngine()
+
+    result = asyncio.run(
+        engine.apply_patch(
+            session_id="sess_demo",
+            event_id=314,
+            stage=ShaderStage.PS,
+            session_manager=session_manager,
+            patch_spec=PatchSpec(
+                patch_id="repl_demo",
+                target_event_id=314,
+                target_stage=ShaderStage.PS,
+                target_shader_id="ResourceId::77",
+                source_text="// edited DXIL disassembly",
+            ),
+        )
+    )
+
+    assert result.success is False
+    assert result.error_code == "shader_disassembly_unavailable"
+    assert result.error_details["failure_stage"] == "disassembly"
+    assert result.error_details["replacement_attempted"] is False
     assert controller.build_calls == []
     assert controller.replace_calls == []
 
@@ -2583,3 +2641,208 @@ def test_invalid_spirv_precision_id_never_becomes_a_global_edit(target: str) -> 
         patch_engine_mod.PatchEngine._collect_spirv_precision_targets(source, [target])
     with pytest.raises(ValueError, match="SPIR-V precision target"):
         patch_engine_mod.PatchEngine._apply_precision_patch(source, "spirvasm", [target])
+
+
+def test_compile_with_diff_text_previews_the_bound_shader_patch_without_replacing(monkeypatch: pytest.MonkeyPatch) -> None:
+    patch_engine = _FakePatchEngine(success=True)
+    _install_shader_replace_env(monkeypatch, _SupportedController())
+    live_state._patch_engine = patch_engine
+    live_state._session_manager = _FakeSessionManager()
+
+    async def _fake_store_text_artifact_payload(text: str, **kwargs) -> dict[str, object]:
+        return {"title": str(kwargs.get("title")), "saved_path": f"H:/fake/{kwargs.get('stem')}{kwargs.get('suffix')}"}
+
+    monkeypatch.setattr(artifact_payloads, "_store_text_artifact_payload", _fake_store_text_artifact_payload)
+
+    payload = asyncio.run(shader_ops.dispatch("compile", {
+        "session_id": "sess_demo", "event_id": 101, "stage": "ps",
+        "diff_text": "--- before\n+++ after\n@@ -1 +1,2 @@\n+; sham\n before\n",
+    }))
+
+    assert payload.ok is True
+    assert payload.data["status"] == "built"
+    assert payload.data["original_shader_id"] == "ResourceId::77"
+    assert payload.data["original_shader_hash"] == "hash_before"
+    assert payload.data["patched_source_hash"] == "hash_after"
+    assert set(payload.data["artifacts"]) >= {"source_before", "source_after", "patch_diff"}
+    assert getattr(patch_engine.calls[0]["patch_spec"], "build_only") is True
+    assert live_state._runtime.shader_replacements.get("sess_demo", []) == []
+
+
+def test_patch_engine_build_only_frees_the_build_and_records_no_replacement(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_rd = SimpleNamespace(
+        ResourceId=lambda: "ResourceId::0",
+        ShaderCompileFlags=_FakeShaderCompileFlags,
+        ShaderCompileFlag=_FakeShaderCompileFlag,
+    )
+    monkeypatch.setattr(patch_engine_mod, "_get_rd", lambda: fake_rd)
+    monkeypatch.setattr(patch_engine_mod, "_to_rd_stage", lambda stage: "ps")
+    monkeypatch.setattr(
+        patch_engine_mod.PatchEngine,
+        "_get_best_encoding",
+        staticmethod(lambda controller, session_id: ("SPIRVAsm", "SPIR-V ASM")),
+    )
+    controller = _PatchEngineController()
+    engine = patch_engine_mod.PatchEngine()
+    diff_text = "".join(difflib.unified_diff(
+        ['OpEntryPoint Fragment %main "main"\n'],
+        ['; sham\n', 'OpEntryPoint Fragment %main "main"\n'],
+        fromfile="before", tofile="after",
+    ))
+
+    result = asyncio.run(engine.apply_patch(
+        session_id="sess_demo", event_id=314, stage=ShaderStage.PS,
+        session_manager=_PatchEngineSessionManager(controller),
+        patch_spec=PatchSpec(patch_id="preview", target_event_id=314, target_stage=ShaderStage.PS,
+                             target_shader_id="ResourceId::77", diff_text=diff_text, build_only=True),
+    ))
+
+    assert result.success is True
+    assert result.source_after_text == '; sham\nOpEntryPoint Fragment %main "main"'
+    assert result.build_input["status"] == "available"
+    assert len(controller.build_calls) == 1
+    assert controller.free_calls == ["ResourceId::99"]
+    assert controller.replace_calls == []
+    assert engine.list_patches("sess_demo") == []
+
+
+def test_default_source_skips_a_read_only_spirv_view_for_raw_spirv_asm(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = 'OpCapability Shader\nOpEntryPoint Fragment %main "main"\n'
+
+    class _Controller:
+        def GetDisassemblyTargets(self, include_unsupported: bool) -> list[str]:
+            return ["SPIR-V (RenderDoc)", "SPIR-V ASM (spirv-dis)"]
+
+        def GetTargetShaderEncodings(self) -> list[str]:
+            return ["SPIRVAsm"]
+
+        def DisassembleShader(self, pipeline: object, refl: object, target: str) -> str:
+            return raw if "spirv-dis" in target else "; RenderDoc view\nvoid main() {}\n"
+
+    monkeypatch.setattr(patch_engine_mod, "_get_rd", lambda: SimpleNamespace(ResourceId=lambda: "ResourceId::0"))
+    monkeypatch.setattr(
+        patch_engine_mod.PatchEngine,
+        "_get_best_encoding",
+        staticmethod(lambda controller, session_id: ("SPIRVAsm", "SPIR-V (RenderDoc)")),
+    )
+    monkeypatch.setattr(patch_engine_mod.PatchEngine, "_find_requested_encoding",
+                        classmethod(lambda cls, encodings, requested: "SPIRVAsm"))
+
+    source, encoding, target, is_raw = patch_engine_mod.PatchEngine._resolve_source(
+        _Controller(), _PatchEnginePipe(), SimpleNamespace(), ShaderStage.PS, "sess_demo",
+    )
+
+    assert (source, target, is_raw) == (raw, "SPIR-V ASM (spirv-dis)", True)
+
+
+class _BoundStagesController(_SupportedController):
+    def __init__(self, bound: dict[str, str]) -> None:
+        self.bound = bound
+
+    def GetPipelineState(self) -> _FakePipe:
+        bound = self.bound
+
+        class _Pipe(_FakePipe):
+            def GetShader(self, stage: object) -> str:
+                return bound.get(str(stage), "ResourceId::0")
+
+        return _Pipe()
+
+
+@pytest.mark.parametrize("bound, args, expected_stage, expected_text", [
+    ({"cs": "ResourceId::5"}, {}, "CS", None),
+    ({"vs": "ResourceId::5", "gs": "ResourceId::6"}, {}, None, "Specify stage: bound stages at event 101: VS=ResourceId::5, GS=ResourceId::6"),
+    ({"vs": "ResourceId::5"}, {"stage": "ps"}, None, "No shader bound at stage PS for event 101; bound stages: VS=ResourceId::5"),
+])
+def test_shader_stage_resolution_uses_only_bound_stage_or_lists_bound_stages(
+    monkeypatch: pytest.MonkeyPatch, bound: dict[str, str], args: dict[str, str], expected_stage: str | None,
+    expected_text: str | None,
+) -> None:
+    _install_shader_replace_env(monkeypatch, _BoundStagesController(bound))
+    live_state._session_manager = _FakeSessionManager()
+    payload = asyncio.run(shader_ops.dispatch(
+        "list_entry_points", {"session_id": "sess_demo", "event_id": 101, **args}))
+    if expected_stage:
+        assert payload.ok is True
+        assert payload.data["entry_points"][0]["stage"] == expected_stage
+        return
+    assert payload.ok is False
+    assert payload.code == "shader_binding_lookup_failed"
+    assert expected_text in payload.message
+    assert payload.details["bound_stages"] == [
+        {"stage": stage.upper(), "shader_id": shader_id} for stage, shader_id in bound.items()]
+
+
+def test_edit_and_replace_without_stage_uses_the_stage_of_the_given_shader(monkeypatch: pytest.MonkeyPatch) -> None:
+    patch_engine = _FakePatchEngine(success=True)
+    _install_shader_replace_env(monkeypatch, _BoundStagesController({"vs": "ResourceId::5"}))
+    live_state._patch_engine = patch_engine
+    live_state._session_manager = _FakeSessionManager()
+    payload = asyncio.run(shader_ops.dispatch("edit_and_replace", {
+        "session_id": "sess_demo", "event_id": 101, "shader_id": "ResourceId::5",
+        "ops": [{"op": "force_full_precision"}]}))
+    assert payload.ok is True
+    assert patch_engine.calls[0]["stage"] == ShaderStage.VS
+    assert payload.data["replacement"]["stage"] == "VS"
+
+
+def test_unified_diff_relocates_a_unique_hunk_and_reports_the_mismatch_precisely() -> None:
+    engine = patch_engine_mod.PatchEngine
+    source = "a\nb\nc\nd\ne\n"
+    text, notes = engine._apply_unified_diff(source, "@@ -1,2 +1,2 @@\n c\n-d\n+D\n")
+    assert text == "a\nb\nc\nD\ne\n"
+    assert notes == ["Diff hunk 1 header said line 1 but its context matched only at line 3; applied there (offset +2)."]
+    with pytest.raises(ValueError) as rejected:
+        engine._apply_unified_diff(source, "@@ -1 +1 @@\n a\n-b\n+B\n@@ -3,2 +3,2 @@\n c\n-x\n+D\n")
+    assert str(rejected.value) == (
+        "Diff hunk 2 does not match the current shader source at line 3: expected 2 context/removed line(s) "
+        "['c', 'x']; actual lines starting at line 3: ['c', 'd', 'e']; the expected lines occur nowhere in the source")
+    with pytest.raises(ValueError, match="more than once in the source"):
+        engine._apply_unified_diff("x\ny\nx\ny\nz\n", "@@ -5 +5 @@\n-y\n+Y\n")
+
+
+def test_dxil_hash_errors_include_the_current_hash() -> None:
+    fake_rd = SimpleNamespace(ResourceId=lambda: "ResourceId::0")
+    original = "define void @Main() {\n  ret void\n}\n"
+    current = hashlib.sha256(original.encode()).hexdigest()
+    engine = patch_engine_mod.PatchEngine()
+    engine._resolve_source = lambda *args, **kwargs: (original, "DXIL", "DXIL ASM", [])  # type: ignore[method-assign]
+    engine._edit_plan_for_source = lambda **kwargs: {"can_replace": True}  # type: ignore[method-assign]
+    controller = _PatchEngineController()
+    manager = _PatchEngineSessionManager(controller)
+    spec = PatchSpec(
+        patch_id="repl_demo", target_event_id=314, target_stage=ShaderStage.PS,
+        target_shader_id="ResourceId::77", source_text=original, source_target="DXIL ASM", source_encoding="dxilasm")
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(patch_engine_mod, "_get_rd", lambda: fake_rd)
+        monkeypatch.setattr(patch_engine_mod, "_to_rd_stage", lambda stage: "ps")
+        missing = engine._apply_patch_sync("sess_demo", 314, ShaderStage.PS, manager, spec)
+        wrong = engine._apply_patch_sync("sess_demo", 314, ShaderStage.PS, manager,
+                                         spec.model_copy(update={"expected_source_hash": "incorrect"}))
+    assert missing.error_code == wrong.error_code == "shader_source_mismatch"
+    assert current in missing.error_message and missing.error_details["actual_source_hash"] == current
+    assert "expected incorrect" in wrong.error_message and f"current {current}" in wrong.error_message
+
+
+def test_unknown_disassembly_target_and_replacement_id_list_the_valid_choices(monkeypatch: pytest.MonkeyPatch) -> None:
+    targets = patch_engine_mod.PatchEngine
+    controller = SimpleNamespace(GetDisassemblyTargets=lambda include_custom: ["SPIR-V ASM", "GLSL"],
+                                 GetTargetShaderEncodings=lambda: ["SPIRVAsm"])
+    monkeypatch.setattr(patch_engine_mod, "_get_rd", lambda: SimpleNamespace(ResourceId=lambda: "ResourceId::0"))
+    with pytest.raises(RuntimeError, match="Requested disassembly target is unavailable: nope; available targets: SPIR-V ASM, GLSL"):
+        targets._resolve_source(controller, SimpleNamespace(), SimpleNamespace(), ShaderStage.PS, "sess_demo",
+                                requested_target="nope", requested_encoding="")
+
+    class Engine:
+        async def revert_patch(self, session_id, patch_id, manager):
+            return False
+
+    _install_shader_replace_env(monkeypatch, _SupportedController())
+    monkeypatch.setattr(live_state, "_patch_engine", Engine())
+    monkeypatch.setattr(live_state, "_session_manager", _FakeSessionManager())
+    monkeypatch.setattr(shader_patches, "_list_replacement_payloads",
+                        lambda session_id: [{"replacement_id": "repl_a"}, {"replacement_id": "repl_b"}])
+    payload = asyncio.run(shader_ops.dispatch("revert_replacement", {"session_id": "sess_demo", "replacement_id": "repl_x"}))
+    assert payload.code == "replacement_not_found"
+    assert payload.message == "Unknown replacement_id: repl_x; live replacement ids: repl_a, repl_b"
+    assert payload.details["live_replacement_ids"] == ["repl_a", "repl_b"]

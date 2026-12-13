@@ -248,7 +248,7 @@ def test_tool_discovery_default_priority_and_navigation_projection_hints() -> No
     from rdc_tool.operation_definitions import OPERATIONS
     assert len(ordered_names) == len(set(ordered_names)) == len(OPERATIONS)
     assert set(ordered_names) == {item["name"] for item in OPERATIONS}
-    assert "rd.macro.find_state_change_point" in ordered_names
+    assert "rd.macro.scan_pipeline_state" in ordered_names
     assert "rd.macro.explain_pixel" not in ordered_names
 
     vfs_list = asyncio.run(

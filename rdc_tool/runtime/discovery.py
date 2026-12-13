@@ -14,9 +14,9 @@ from rdc_tool.runtime_catalog import OPERATION_INDEX
 from rdc_tool.runtime_state import list_context_ids, summarize_operation_durations
 
 _MACRO_GUIDE: Dict[str, Dict[str, Any]] = {
-    "rd.macro.find_state_change_point": {
+    "rd.macro.scan_pipeline_state": {
         "canonical_tools": ["rd.pipeline.get_state", "rd.event.diff_pipeline_state"],
-        "guidance": "Search real events within a bounded state-transition window.",
+        "guidance": "Read chosen pipeline_state paths across real events in one call; continue from next_start_event_id.",
     },
 }
 

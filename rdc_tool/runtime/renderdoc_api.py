@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rdc_tool import native_calls
 from rdc_tool.core.errors import CoreError, RuntimeToolError
@@ -98,6 +98,20 @@ def _parse_stage(stage: Optional[str]) -> str:
     if stage is None:
         return "ps"
     return str(stage).strip().lower()
+
+
+async def _bound_stage_shaders(pipe: Any) -> List[Tuple[str, str]]:
+    """Return ``(stage, shader_id)`` for every stage that has a shader bound at the current event."""
+    bound: List[Tuple[str, str]] = []
+    for stage in _stage_candidates():
+        shader_id = await _offload(pipe.GetShader, _rd_stage(stage))
+        if not _is_null_resource_id(shader_id):
+            bound.append((stage, str(shader_id)))
+    return bound
+
+
+def _format_bound_stages(bound: Sequence[Tuple[str, str]]) -> str:
+    return ", ".join(f"{stage.upper()}={shader_id}" for stage, shader_id in bound) or "none"
 
 
 def _rd_stage(stage: str) -> Any:

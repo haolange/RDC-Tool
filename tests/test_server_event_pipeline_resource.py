@@ -147,7 +147,7 @@ class _FakeSnapshot:
     def model_dump(self, mode: str = "json") -> dict[str, object]:
         return {
             "api": "Vulkan",
-            "shaders": [{"stage": "PS", "shader_id": f"shader@{self._event_id}"}],
+            "shaders": [{"stage": "ps", "resource_id": f"shader@{self._event_id}"}],
             "render_targets": [{"resource_id": f"rt@{self._event_id}"}],
             "bindings": [{"resource_id": f"bind@{self._event_id}"}],
             "topology": "trianglelist",
@@ -285,6 +285,7 @@ def test_event_set_active_validates_before_mutating_state(monkeypatch: pytest.Mo
     assert invalid["error"]["code"] == "event_not_found"
     assert invalid["error"]["category"] == "validation"
     assert invalid["error"]["details"] == {"session_id": "sess_demo", "event_id": 53, "failure_stage": "validate_event",
+                                             "previous_event_id": None, "next_event_id": 101, "last_event_id": 202,
                                              "effects_attempted": False, "context_preserved": True}
     assert controller.set_frame_calls == []
     assert live_state._runtime.replays["sess_demo"].active_event_id == 202
@@ -309,7 +310,10 @@ def test_missing_action_reports_preserved_replay_after_read_only_lookup(monkeypa
     assert not result.ok
     assert result.code == 'event_not_found'
     assert result.category == 'validation'
+    assert result.message == ("Event not found: 999; nearest valid event before: 101, after: none; "
+                              "last event in capture: 101")
     assert result.details == {'session_id': 'sess_demo', 'event_id': 999, 'failure_stage': 'validate_event',
+                              'previous_event_id': 101, 'next_event_id': None, 'last_event_id': 101,
                               'effects_attempted': False, 'context_preserved': True}
     assert live_state._runtime.replays['sess_demo'] is replay
     assert replay.active_event_id == 101
@@ -556,6 +560,7 @@ def test_pixel_value_rejects_missing_event_before_replay_effects(monkeypatch: py
     assert rejected.category == "validation"
     assert rejected.details == {
         "session_id": "sess_demo", "event_id": 1247,
+        "previous_event_id": 1246, "next_event_id": 1248, "last_event_id": 1248,
         "failure_stage": "validate_event", "effects_attempted": False,
         "context_preserved": True,
     }
@@ -912,55 +917,124 @@ def test_pipeline_dispatch_uses_one_resolved_event_context(monkeypatch: pytest.M
     assert pipeline_service.binding_stages == [ShaderStage.PS]
 
 
-def test_find_state_change_point_reports_match_and_budget_or_range_exhaustion(monkeypatch: pytest.MonkeyPatch) -> None:
+class _ScanSnapshot:
+    def __init__(self, event_id: int, shaders: list[dict[str, str]]) -> None:
+        self._event_id = int(event_id)
+        self._shaders = shaders
+
+    def model_dump(self, mode: str = "json") -> dict[str, object]:
+        return {
+            "event_id": self._event_id,
+            "api": "Vulkan",
+            "shaders": self._shaders,
+            "render_targets": [{"resource_id": f"rt@{self._event_id}"}],
+            "topology": "trianglelist",
+        }
+
+
+class _ScanPipelineService:
+    """Shader arrays hold only bound stages, so the same stage sits at different indexes across events."""
+
+    def __init__(self, layouts: dict[int, list[dict[str, str]]]) -> None:
+        self._layouts = layouts
+        self.snapshot_calls: list[tuple[int, tuple[str, ...]]] = []
+
+    async def snapshot_pipeline(self, session_id: str, event_id: int, session_manager: object, *, sections: list[str] | None = None) -> _ScanSnapshot:
+        self.snapshot_calls.append((int(event_id), tuple(sections or [])))
+        return _ScanSnapshot(event_id, self._layouts.get(int(event_id), []))
+
+
+def _install_scan_env(monkeypatch: pytest.MonkeyPatch) -> tuple[_FakeController, _ScanPipelineService]:
     controller = _FakeController(
         roots=[
             _FakeAction(101, flags=_FakeActionFlags.Drawcall),
+            _FakeAction(150, flags=_FakeActionFlags.Clear),
             _FakeAction(202, flags=_FakeActionFlags.Drawcall),
             _FakeAction(303, flags=_FakeActionFlags.Drawcall),
+            _FakeAction(404, flags=_FakeActionFlags.Drawcall),
         ]
     )
-    pipeline_service = _FakePipelineService()
+    vertex = {"stage": "vs", "resource_id": "vs_common"}
+    pipeline_service = _ScanPipelineService({
+        101: [vertex, {"stage": "ps", "resource_id": "ps_other"}],
+        202: [vertex, {"stage": "gs", "resource_id": "gs_extra"}, {"stage": "ps", "resource_id": "ps_target"}],
+        303: [vertex, {"stage": "ps", "resource_id": "ps_target"}],
+        404: [vertex, {"stage": "ps", "resource_id": "ps_last"}],
+    })
     _install_common_env(monkeypatch, controller)
     live_state._pipeline_service = pipeline_service
     live_state._session_manager = SimpleNamespace()
     _seed_capture()
     _seed_session(101)
+    return controller, pipeline_service
 
-    base_args = {
-        "session_id": "sess_demo",
-        "event_range": {"start_event_id": 100, "end_event_id": 400},
-        "state_path": "shaders.0.shader_id",
-        "target_value": "shader@202",
-    }
-    budgeted = asyncio.run(macro_ops.dispatch("find_state_change_point", {**base_args, "max_events": 1}))
-    found = asyncio.run(macro_ops.dispatch("find_state_change_point", {**base_args, "max_events": 3}))
-    exhausted = asyncio.run(
-            macro_ops.dispatch(
-                "find_state_change_point",
-                {**base_args, "target_value": "shader@999", "max_events": 3},
-            )
-        )
 
-    assert budgeted == envelope.success(
-        found_event_id=None,
-        examined_events=1,
-        complete=False,
-        range_exhausted=False,
-        budget_exhausted=True,
-    )
-    assert found.data['found_event_id'] == 202
-    assert found.data['examined_events'] == 2
-    assert found.data['complete'] is True
-    assert found.data['range_exhausted'] is False
-    assert found.data['budget_exhausted'] is False
-    assert exhausted.data['found_event_id'] is None
-    assert exhausted.data['examined_events'] == 3
-    assert exhausted.data['complete'] is True
-    assert exhausted.data['range_exhausted'] is True
-    assert exhausted.data['budget_exhausted'] is False
-    assert all(sections == ("shaders",) for _, sections in pipeline_service.snapshot_calls)
-    assert live_state._runtime.replays["sess_demo"].active_event_id == 303
+_SCAN_ARGS = {
+    "session_id": "sess_demo",
+    "event_range": {"start_event_id": 100, "end_event_id": 500},
+    "select": ["shaders[stage=ps].resource_id", "render_targets[0].resource_id"],
+    "where": [{"path": "shaders[stage=ps].resource_id", "equals": "ps_target"}],
+}
+
+
+def test_scan_pipeline_state_matches_a_stage_wherever_it_sits_and_counts_missing_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, pipeline_service = _install_scan_env(monkeypatch)
+
+    draws = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**_SCAN_ARGS, "flags_include": ["Drawcall"]}))
+    assert draws.ok is True
+    assert draws.data["matches"] == [
+        {"event_id": 202, "values": {"shaders[stage=ps].resource_id": "ps_target", "render_targets[0].resource_id": "rt@202"}, "missing": []},
+        {"event_id": 303, "values": {"shaders[stage=ps].resource_id": "ps_target", "render_targets[0].resource_id": "rt@303"}, "missing": []},
+    ]
+    assert draws.data["examined_events"] == 4
+    assert draws.data["unresolved_paths"] == {}
+    assert (draws.data["complete"], draws.data["truncated"], draws.data["budget_exhausted"], draws.data["next_start_event_id"]) == (True, False, False, None)
+    assert {sections for _, sections in pipeline_service.snapshot_calls} == {("output_targets", "shaders")}
+    assert live_state._runtime.replays["sess_demo"].active_event_id == 404
+
+    every_event = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**_SCAN_ARGS, "where": []}))
+    assert [match["event_id"] for match in every_event.data["matches"]] == [101, 150, 202, 303, 404]
+    assert every_event.data["matches"][1]["missing"] == ["shaders[stage=ps].resource_id"]
+    assert every_event.data["unresolved_paths"] == {"shaders[stage=ps].resource_id": 1}
+
+
+def test_scan_pipeline_state_reports_limit_and_budget_stops_with_a_continuation_point(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_scan_env(monkeypatch)
+    draws = {**_SCAN_ARGS, "flags_include": ["Drawcall"]}
+
+    limited = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**draws, "limit": 1}))
+    assert [match["event_id"] for match in limited.data["matches"]] == [202]
+    assert (limited.data["complete"], limited.data["truncated"], limited.data["next_start_event_id"]) == (False, True, 303)
+
+    resumed = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {
+        **draws, "event_range": {"start_event_id": 303, "end_event_id": 500}}))
+    assert [match["event_id"] for match in resumed.data["matches"]] == [303]
+    assert resumed.data["complete"] is True
+
+    budgeted = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**draws, "max_events": 2}))
+    assert [match["event_id"] for match in budgeted.data["matches"]] == [202]
+    assert budgeted.data["examined_events"] == 2
+    assert (budgeted.data["budget_exhausted"], budgeted.data["truncated"], budgeted.data["next_start_event_id"]) == (True, False, 303)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"select": ["not_a_pipeline_field.value"]},
+        {"select": ["shaders[stage=ps"]},
+        {"where": [{"path": "shaders[0]", "value": "x"}]},
+        {"flags_include": ["NotAnActionFlag"]},
+    ],
+)
+def test_scan_pipeline_state_rejects_bad_input_before_touching_the_replay(monkeypatch: pytest.MonkeyPatch, overrides: dict[str, object]) -> None:
+    controller, pipeline_service = _install_scan_env(monkeypatch)
+
+    rejected = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**_SCAN_ARGS, **overrides}))
+    assert rejected.ok is False
+    assert rejected.code == "validation_error"
+    assert rejected.details["effects_attempted"] is False
+    assert pipeline_service.snapshot_calls == []
+    assert controller.set_frame_calls == []
 
 
 @pytest.mark.parametrize(
@@ -1201,6 +1275,27 @@ def test_resource_usage_exposes_write_classification_and_raw_event_ids(monkeypat
     assert rows[0]["attachments"]["color"] == []
     assert rows[1]["attachments"]["color"] is None
     assert all(r["binding_only_observable"] is False for r in rows)
+    assert (usage.data["total"], usage.data["truncated"], usage.data["usage_tracking"]) == (3, False, {"status": "available"})
+
+    cut = asyncio.run(resource_ops.dispatch("get_usage", {"session_id": "sess_demo", "resource_id": "ResourceId::7", "max_events": 2}))
+    assert (len(cut.data["usage"]), cut.data["total"], cut.data["truncated"]) == (2, 3, True)
+
+
+def test_resource_usage_marks_untracked_resource_kinds_not_applicable(monkeypatch: pytest.MonkeyPatch) -> None:
+    controller = _FakeController(
+        roots=[_FakeAction(101, flags=_FakeActionFlags.Drawcall)],
+        usage_entries=[_FakeUsageEntry(101, "PS_Resource")],
+    )
+    controller.GetResources = lambda: [SimpleNamespace(resourceId="ResourceId::99", name="lit_ps")]  # type: ignore[method-assign]
+    _install_common_env(monkeypatch, controller)
+    _seed_capture()
+    _seed_session(101)
+
+    usage = asyncio.run(resource_ops.dispatch("get_usage", {"session_id": "sess_demo", "resource_id": "ResourceId::99"}))
+    assert usage.ok is True
+    assert (usage.data["usage"], usage.data["total"], usage.data["truncated"]) == ([], 0, False)
+    assert usage.data["usage_tracking"]["status"] == "not_applicable"
+    assert "rd.macro.scan_pipeline_state" in usage.data["usage_tracking"]["reason"]
 
 
 
@@ -1763,3 +1858,55 @@ def test_export_texture_explicit_hdr_fails_when_encoder_falls_back_to_png(monkey
     assert payload.details["requested_formats"] == ["hdr"]
     assert payload.details["actual_format"] == "png"
     assert payload.details["downgrade_allowed"] is False
+
+
+def test_api_call_event_resolves_to_its_enclosing_action_and_reports_the_mapping(monkeypatch: pytest.MonkeyPatch) -> None:
+    draw = _FakeAction(1265, flags=_FakeActionFlags.Drawcall)
+    draw.events = [SimpleNamespace(eventId=1263), SimpleNamespace(eventId=1264), SimpleNamespace(eventId=1265)]
+    controller = _FakeController(roots=[_FakeAction(1200, flags=_FakeActionFlags.Drawcall), draw])
+    _install_common_env(monkeypatch, controller)
+    _seed_capture()
+    _seed_session(1200)
+
+    result = asyncio.run(event_ops.dispatch("get_action_details", {"session_id": "sess_demo", "event_id": 1264}))
+
+    assert result.ok is True
+    assert result.data["action"]["event_id"] == 1265
+    assert result.data["resolved_from_event_id"] == 1264
+    assert result.data["event_resolutions"] == [
+        {"requested_event_id": 1264, "resolved_event_id": 1265, "reason": "api_call_event_inside_action"}]
+    missing = asyncio.run(event_ops.dispatch("get_action_details", {"session_id": "sess_demo", "event_id": 1266}))
+    assert missing.message == ("Event not found: 1266; nearest valid event before: 1265, after: none; "
+                               "last event in capture: 1265")
+
+
+def test_pipeline_get_shader_uses_the_only_bound_stage_and_argument_errors_list_choices(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _VertexOnlyPipe(_FakePipe):
+        def GetShader(self, stage: object) -> str:
+            return "ResourceId::5" if stage == "vs" else "ResourceId::0"
+
+    class _VertexOnlyController(_FakeController):
+        def GetPipelineState(self) -> _VertexOnlyPipe:
+            return _VertexOnlyPipe(self.current_event)
+
+    controller = _VertexOnlyController(roots=[_FakeAction(101, flags=_FakeActionFlags.Drawcall)])
+    _install_common_env(monkeypatch, controller)
+    monkeypatch.setattr(renderdoc_api, "_is_null_resource_id", lambda rid: str(rid) in {"", "ResourceId::0", "0"})
+    live_state._pipeline_service = _FakePipelineService()
+    live_state._session_manager = SimpleNamespace()
+    _seed_capture()
+    _seed_session(101)
+
+    shader = asyncio.run(pipeline_ops.dispatch("get_shader", {"session_id": "sess_demo"}))
+    assert shader.ok is True
+    assert shader.data["shader"]["stage"] == "VS" and shader.data["shader"]["shader_id"] == "ResourceId::5"
+    unbound = asyncio.run(pipeline_ops.dispatch("get_shader", {"session_id": "sess_demo", "stage": "ps"}))
+    assert unbound.code == "shader_not_bound"
+    assert unbound.message == "No shader bound at stage PS for event 101; bound stages: VS=ResourceId::5"
+    sections = asyncio.run(pipeline_ops.dispatch("get_state", {"session_id": "sess_demo", "sections": ["nope"]}))
+    assert sections.code == "validation_error"
+    assert "unknown section(s) nope; valid sections: " in sections.message
+    assert "topology" in sections.details["valid_sections"]
+    binding = asyncio.run(pipeline_ops.dispatch("get_resource_bindings", {"session_id": "sess_demo", "stage": "vs", "type": "bogus"}))
+    assert binding.code == "validation_error"
+    assert binding.message == "Invalid binding type: 'bogus'; valid types: SRV, UAV, CBV, Sampler"
