@@ -84,7 +84,6 @@ smoke 脚本直接调用 `bin/rdc-tool`，执行 `doctor`、轻量发现，以�
 - [文档治理](docs/doc-governance.md)
 - [工具](docs/tools.md)
 - [工具参考（生成）](docs/tool-reference.md)
-- [工具接口历史处置记录](docs/tool-interface-upgrade.md)
 - [rdc-tool-native agent playbook](docs/rdc-tool-native-agent-playbook.md)
 - [Fixture 策略](docs/fixture-strategy.md)
 - [脚本](scripts/README.md)

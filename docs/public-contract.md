@@ -43,8 +43,6 @@ canonical JSON 不输出非标准裸数值 `NaN`、`Infinity`、`-Infinity`。�
 
 这些上限没有对应的 CLI 选项。`daemon_owner_unavailable` 覆盖：owner 锁仍被持有而状态文件缺失或无效、存活 owner 的 status 探测失败、状态发布或响应处理期间 owner 身份改变，以及启动失败后无法确认进程退出。它保留现有回放与恢复状态，从不授权自动替换或重试回放。非争用错误走各自的错误路径。诊断、daemon 响应与 CLI 输出都不包含 daemon IPC 密钥。
 
-容量扫描可以退役旧 `pipe_name` 状态，前提是持有该 context 的启动、owner 和发布锁，并确认记录一致、相关进程已退出且没有未释放资源。其他旧状态继续报告无法确认的身份或资源，不据此删除现场。
-
 <a id="execution-budget"></a>
 ## 执行预算、进度与取消
 

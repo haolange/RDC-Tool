@@ -22,7 +22,6 @@ python -B scripts/generate_tool_reference.py [--check]
 
 不带 `--check` 时重新生成，带 `--check` 时只校验是否最新。示例、生成参考、smoke 脚本与测试一律使用当前操作名与参数。工作流建议与专业判断写进 Agent Skill，不写进操作描述。
 
-已删除操作的去向只记录在 [tool-interface-upgrade.md](tool-interface-upgrade.md)。它是历史记录，不是别名表；运行时从不读取它。
 
 ## 单一真源
 

@@ -38,8 +38,6 @@ daemon 与 worker 的有界日志分别是运行目录中的 `daemon.log`（非 
 
 `daemon_owner_unavailable`：无法确认该 context 的 owner，`details.reason` 给出原因。保留 owner 及其状态并重试 `daemon status`；确需替换时，先显式 clear/stop 已识别的 owner 并确认进程退出，再启动新的 daemon。
 
-`legacy_state_identity_unconfirmed` 或 `legacy_state_resources_unconfirmed` 表示旧状态的进程或资源尚不能安全退役。保留该状态及关联 context、worker 登记，按记录核对后再恢复；不清空整个运行目录，也不暴露状态中的认证信息。
-
 ## 回放
 
 `rd.capture.open_replay` 复用同一 context 中同一 capture 的 live session。重开前用 `rd.capture.close_replay` 释放回放资源。请求以 `worker_stuck`、`worker_lost` 或 `daemon_lost` 结束后，先查看只读的 `rdc-tool context status --json` 与操作历史，再决定是否清除或停止 context。过期清理失败时返回 `stale_session_requires_restart` 与恢复命令。

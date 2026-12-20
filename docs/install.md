@@ -49,7 +49,7 @@ RDC-Agent command must be the absolute `<installation>/binaries/windows/x64/pyth
 
 Run `git lfs pull` after cloning. Both Windows and Android files under `binaries/` are replay runtime and must remain available. The self-contained release zip includes them; pip-installed RenderDoc is not a replacement. The default installation is `%LOCALAPPDATA%\Programs\rdc-tool`.
 
-Installation doctor rejects an outdated layout. The installer does not discover, copy or silently run a retired installation. Configure RDC-Agent with the new installation's absolute bundled Python path and its `cli/run_cli.py`.
+The installer does not discover, copy or run any other installation. Configure RDC-Agent with this installation's absolute bundled Python path and its `cli/run_cli.py`.
 
 ## 自包含主机工具
 
