@@ -19,7 +19,7 @@ canonical JSON 不输出非标准裸数值 `NaN`、`Infinity`、`-Infinity`。�
 
 `rdc_tool/operation_definitions.py` 是操作名称、参数、结果、前置条件与影响声明的唯一真源；注册表、`spec/tool_catalog.json`、[tool-reference.md](tool-reference.md) 与 CLI discovery 都由它生成，描述同一操作集与内容 fingerprint。调用方按实际 catalog 与 fingerprint 校验能力，不以包版本号或固定数量代替。
 
-未知操作与未知参数在执行前失败；运行时不翻译旧名称或含糊的参数别名。已移除的操作没有 alias 或转发处理，升级后遇到 `not_found` 的处理见 [troubleshooting.md](troubleshooting.md)。旧操作的处置结论只记录在[历史处置记录](tool-interface-upgrade.md)中，它不是迁移表或 alias 映射，运行时也不读取。
+未知操作与未知参数在执行前失败；运行时不翻译旧名称或含糊的参数别名。已移除的操作没有 alias 或转发处理，升级后遇到 `not_found` 的处理见 [troubleshooting.md](troubleshooting.md)。
 
 ## Context 命名空间
 
