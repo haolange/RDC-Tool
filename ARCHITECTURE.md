@@ -10,7 +10,7 @@ rdc-tool（CLI 进程，短命）
        └─ runtime worker（加载 RenderDoc 原生库与 Python binding，执行 rd.* 操作）
 ```
 
-- CLI 只做参数解析、daemon 发现与请求转发，不加载 RenderDoc。
+- CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求，不加载 RenderDoc。
 - daemon 拥有一个 context：它的 state 文件、IPC endpoint、owner lock 与唯一的 worker。
 - worker 是唯一触碰原生库的进程；它随 daemon 退出而退出。
 - 跨进程的存活与归属一律以进程身份 `(pid, birth)` 判断，见下文平台层。

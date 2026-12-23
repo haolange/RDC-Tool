@@ -19,7 +19,6 @@
 - [Fixture 策略](fixture-strategy.md)
 - [Android 远端 CLI smoke](android-remote-cli-smoke-prompt.md)
 - [发布说明](release-notes.md)
-- [工具接口历史处置记录](tool-interface-upgrade.md)
 - [架构](../ARCHITECTURE.md)
 - [脚本](../scripts/README.md)
 

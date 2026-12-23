@@ -42,7 +42,7 @@ Shader 编辑/替换工具在 JSON 结果中提供 `edit_plan` 对象，Agent �
 bash scripts/smoke_cli.sh
 ```
 
-精确列出一个领域用 `tools list --namespace <domain>`；自由文本搜索有意返回跨领域的相关结果。生成的工具清单见 [工具参考](tool-reference.md)，任务级 SOP 见 [rdc-tool-native agent playbook](rdc-tool-native-agent-playbook.md)，旧操作的去向见 [工具接口历史处置记录](tool-interface-upgrade.md)（不是当前契约，也不是别名映射）。
+精确列出一个领域用 `tools list --namespace <domain>`；自由文本搜索有意返回跨领域的相关结果。生成的工具清单见 [工具参考](tool-reference.md)，任务级 SOP 见 [rdc-tool-native agent playbook](rdc-tool-native-agent-playbook.md)。
 
 ## 与 RDC-Agent 配对
 

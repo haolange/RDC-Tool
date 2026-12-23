@@ -19,7 +19,7 @@ canonical JSON 不输出非标准裸数值 `NaN`、`Infinity`、`-Infinity`。�
 
 `rdc_tool/operation_definitions.py` 是操作名称、参数、结果、前置条件与影响声明的唯一真源；注册表、`spec/tool_catalog.json`、[tool-reference.md](tool-reference.md) 与 CLI discovery 都由它生成，描述同一操作集与内容 fingerprint。调用方按实际 catalog 与 fingerprint 校验能力，不以包版本号或固定数量代替。
 
-未知操作与未知参数在执行前失败；运行时不翻译旧名称或含糊的参数别名。已移除的操作没有 alias 或转发处理，升级后遇到 `not_found` 的处理见 [troubleshooting.md](troubleshooting.md)。旧操作的处置结论只记录在[历史处置记录](tool-interface-upgrade.md)中，它不是迁移表或 alias 映射，运行时也不读取。
+未知操作与未知参数在执行前失败；运行时不翻译旧名称或含糊的参数别名。已移除的操作没有 alias 或转发处理，升级后遇到 `not_found` 的处理见 [troubleshooting.md](troubleshooting.md)。
 
 ## Context 命名空间
 
@@ -42,8 +42,6 @@ canonical JSON 不输出非标准裸数值 `NaN`、`Infinity`、`-Infinity`。�
 | `daemon_owner_unavailable` | 无法确认 daemon 所有权 | `context_id`、`state_path`、`reason`、`recovery_hint` |
 
 这些上限没有对应的 CLI 选项。`daemon_owner_unavailable` 覆盖：owner 锁仍被持有而状态文件缺失或无效、存活 owner 的 status 探测失败、状态发布或响应处理期间 owner 身份改变，以及启动失败后无法确认进程退出。它保留现有回放与恢复状态，从不授权自动替换或重试回放。非争用错误走各自的错误路径。诊断、daemon 响应与 CLI 输出都不包含 daemon IPC 密钥。
-
-容量扫描可以退役旧 `pipe_name` 状态，前提是持有该 context 的启动、owner 和发布锁，并确认记录一致、相关进程已退出且没有未释放资源。其他旧状态继续报告无法确认的身份或资源，不据此删除现场。
 
 <a id="execution-budget"></a>
 ## 执行预算、进度与取消

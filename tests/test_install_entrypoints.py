@@ -34,19 +34,14 @@ if (($script:entries -join ';') -ne 'C:\other\bin;C:\custom') {throw 'bad uninst
     assert result.returncode == 0, result.stderr
 
 
-def test_upgrade_removes_owned_launchers_and_preserves_unrelated_files(tmp_path):
+def test_upgrade_preserves_unrelated_files(tmp_path):
     source, target = tmp_path / 'source', tmp_path / 'target'
     for root in (source, target):
         (root / 'cli').mkdir(parents=True)
         (root / 'cli/run_cli.py').write_text('entry', encoding='utf-8')
-    (target / 'scripts').mkdir()
-    (target / 'rdc-tool.bat').write_text('obsolete')
-    (target / 'scripts/rdc_tool_bat_launcher.ps1').write_text('obsolete')
     (target / 'notes.txt').write_text('keep')
     result = powershell(installer_functions() + f"Copy-RdcToolTools -SourceRoot '{source}' -TargetRoot '{target}'")
     assert result.returncode == 0, result.stderr
-    assert not (target / 'rdc-tool.bat').exists()
-    assert not (target / 'scripts/rdc_tool_bat_launcher.ps1').exists()
     assert (target / 'notes.txt').read_text() == 'keep'
 
 

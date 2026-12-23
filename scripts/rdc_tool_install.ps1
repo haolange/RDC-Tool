@@ -29,7 +29,6 @@ function Resolve-InstallDir {
     $expanded = [Environment]::ExpandEnvironmentVariables($RawPath)
     $full = [System.IO.Path]::GetFullPath($expanded)
     if ([string]::IsNullOrWhiteSpace($full)) { throw 'install dir cannot be blank' }
-    if ((Split-Path -Leaf $full) -ieq 'rdx-tools') { throw 'outdated layout: install RDC-Tool in Programs\rdc-tool' }
     if ($full.Length -lt 8) { throw "install dir is unsafe: $full" }
     return $full
 }
@@ -186,13 +185,6 @@ function Copy-RdcToolTools {
                 }
             }
             Copy-Item -LiteralPath $src -Destination $dst -Force
-        }
-    }
-    foreach ($obsolete in @('rdc-tool.bat', 'scripts\rdc_tool_bat_launcher.ps1')) {
-        $old = Join-Path $TargetRoot $obsolete
-        if (Test-Path -LiteralPath $old) {
-            if ((Get-Item -LiteralPath $old).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "refusing obsolete link: $old" }
-            Remove-Item -LiteralPath $old -Force
         }
     }
 }

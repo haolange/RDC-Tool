@@ -4,7 +4,7 @@
 
 ## 进程模型
 
-CLI → daemon（每个 `--daemon-context` 一个）→ worker。CLI 只解析参数、发现 daemon 并转发请求；daemon 拥有该 context 的状态文件、IPC endpoint、owner 锁与唯一的 worker；worker 是唯一加载 RenderDoc 的进程，在 `rdc_tool/runtime/` 中按 dispatch → routing → `operations/<namespace>.py` 执行 `rd.*` 操作，并返回 canonical 结果信封。
+CLI → daemon（每个 `--daemon-context` 一个）→ worker。CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求；daemon 拥有该 context 的状态文件、IPC endpoint、owner 锁与唯一的 worker；worker 是唯一加载 RenderDoc 的进程，在 `rdc_tool/runtime/` 中按 dispatch → routing → `operations/<namespace>.py` 执行 `rd.*` 操作，并返回 canonical 结果信封。
 
 ## Context
 
@@ -14,7 +14,7 @@ CLI → daemon（每个 `--daemon-context` 一个）→ worker。CLI 只解析�
 
 新建命名空间受实时占用上限 `max_contexts` 限制，与磁盘上残留的状态文件数量无关；复用已有命名空间不额外占用名额。占用的计算方式见 [configuration.md](configuration.md)。
 
-`context clear` 释放 replay、preview、remote 与快照状态，成功时删除该命名空间的状态文件，但不停止 daemon 或 worker。拥有进程的宿主须传 `--owner-pid`，结束时对同一 context 执行 `daemon stop`；context 仍持有资源时 `daemon stop` 拒绝执行，须先 clear。daemon 异常退出后，`daemon stop` 仍会回收该 context 记录的 worker；worker 也会在父 daemon 退出时自行退出。
+`context clear` 释放 replay、preview、remote 与快照状态，成功时删除该命名空间的状态文件，但不停止 daemon 或 worker。拥有进程的宿主须传 `--owner-pid`，结束时对同一 context 执行 `daemon stop`；context 仍持有资源时 `daemon stop` 拒绝执行，须先 clear。daemon 异常退出后，由 `context clear`（经陈旧状态清理）回收该 context 记录的 worker；没有未释放资源时 `daemon stop` 也会回收。worker 也会在父 daemon 退出时自行退出。
 
 多个 daemon context 相互隔离，由调用方选择要操作的 context。远端句柄保持 context 局部性与生命周期保护：`remote_handle_consumed` 表示句柄已转入 session 所有权，重连须创建或恢复新的句柄。
 
