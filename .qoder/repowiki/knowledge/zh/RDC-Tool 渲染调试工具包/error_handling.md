@@ -1,4 +1,4 @@
-## 1. 总体方案
+﻿## 1. 总体方案
 
 RDC-Tool 采用「单一领域异常基类 `CoreError` + 语义子类 + `map_exception` 自动降级」三层模型。
 

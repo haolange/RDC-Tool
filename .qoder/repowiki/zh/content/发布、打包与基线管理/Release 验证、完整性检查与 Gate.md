@@ -1,4 +1,4 @@
-# Release 验证、完整性检查与 Gate
+﻿# Release 验证、完整性检查与 Gate
 
 <cite>
 **本文引用的文件 **

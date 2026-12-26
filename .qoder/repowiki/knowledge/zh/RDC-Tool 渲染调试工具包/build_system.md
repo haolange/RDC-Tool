@@ -1,4 +1,4 @@
-## 1. 使用的系统与工具链
+﻿## 1. 使用的系统与工具链
 
 项目采用「Python 包 + Python 脚本驱动」的混合构建模式，没有 Makefile/Gradle/CMake 作为主入口：
 

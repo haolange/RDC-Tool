@@ -1,8 +1,14 @@
 ﻿# 变更记录 `Changelog`
 
+## 1.3.0 — 2026-12-26
+
+- 跨事件管线状态扫描、shader 编辑与补丁预览更新，失败时恢复入口事件；资源使用查询区分不适用与空结果。
+- 更新 daemon 状态与安装布局，移除旧格式兼容路径；旧状态不符合当前格式时需按文档处理。
+- 修复 RepoWiki 的编码和仓库文档链接，恢复文档检查。
+
 ## 1.2.0 — 2026-11-26
 
-- 版本升至 1.2.0（未打 tag、未发布）。catalog 指纹随下列契约变化更新，RDC-Agent 须配对新指纹。
+- 1.2.0 版本基线。catalog 指纹随下列契约变化更新，RDC-Agent 须配对新指纹。
 - 跨事件状态扫描：`rd.macro.scan_pipeline_state` 取代 `rd.macro.find_state_change_point`。一次调用逐事件读取 `select` 的状态路径，返回满足全部 `where` 条件的事件及其值，可按 ActionFlags 过滤事件，`limit` 截断或 `max_events` 耗尽时给出 `next_start_event_id`。路径语法 `字段(.字段|[序号]|[键=值])*` 与 `rd.event.diff_pipeline_state` 一致，`[键=值]` 按元素内容选取，不再依赖只含已绑定阶段的 shader 数组下标；根字段必须是 pipeline_state 字段，所需 section 由 `PIPELINE_SECTIONS` 反查（原手写表把 viewport/scissor 拼错、额外 section 无法访问）；路径在某事件上不存在时计入 `unresolved_paths`，不再让整次调用失败。ActionFlags 过滤的校验由 `rd.event.search_actions` 与它共用。
 - Shader 编辑：未指定 `source_target`／`source_encoding` 时，默认源若是 RenderDoc 的只读 SPIR-V 视图则改取原始 `SPIR-V ASM`；只读源的拒绝无论 `ops`、`diff_text` 还是 `source_text` 都返回 `shader_source_target_read_only`（不再借用后端能力错误 `shader_replace_backend_unsupported`），统一先恢复入口事件并附恢复回执，Tool 与消费者按 `failure_stage=validate_edit_plan` + `failure_reason=source_encoding_not_safely_replaceable` 识别。`rd.shader.compile` 带 `diff_text` 或 `ops` 时预览当前绑定 shader 的补丁：沿用 `edit_and_replace` 的源解析与补丁路径构建后释放、不替换，返回前后源码、diff 与构建输入制品及两份源码 hash；`entry`、`target` 不再必填。
 - `rd.resource.get_usage`：shader、管线对象等 RenderDoc 不记录使用情况的资源返回 `usage_tracking: {status: not_applicable, reason}`，与“有记录但未使用”区分；返回 `total` 与 `truncated`，不再静默截断，默认上限按定义取 20000（代码此前为 10000）；`effects` 改为空，它从不移动回放。

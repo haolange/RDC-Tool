@@ -1,4 +1,4 @@
-## 1. 使用的系统与工具
+﻿## 1. 使用的系统与工具
 - 包定义与构建：**PEP 621 风格的 `pyproject.toml`**，构建后端使用 `setuptools.build_meta`（要求 `setuptools>=68, wheel`），`requires-python = ">=3.14"`。
 - 运行时依赖来源：PyPI（仓库中未发现私有 registry、pip.conf、`.netrc`、`--index-url` 等配置）。没有 `requirements.txt`、`Pipfile.lock`、`poetry.lock`、`uv.lock` 等标准锁定文件。
 - 二进制打包产物中包含内置的 CPython 解释器与第三方 Python 模块树（`binaries/windows/x64/python/...`），以及 `python-runtimes.json` 描述可分发 Python 发行版；这些由脚本生成而非依赖管理器生成。

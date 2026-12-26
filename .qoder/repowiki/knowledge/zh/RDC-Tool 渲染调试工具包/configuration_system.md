@@ -1,4 +1,4 @@
-## 总体方案
+﻿## 总体方案
 
 RDC-Tool 采用「静态声明 + 环境变量覆盖 + 运行期 RPC 设置」三层配置模型，未使用任何外部配置库（如 `pydantic-settings`、`dynaconf`），全部基于 Python stdlib (`os.environ`、`dataclass`) 实现。
 
