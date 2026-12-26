@@ -1,4 +1,4 @@
-﻿# 公共契约：Envelope、Execution Budget 与 Catalog
+# 公共契约：Envelope、Execution Budget 与 Catalog
 
 <cite>
 **本文引用的文件**   

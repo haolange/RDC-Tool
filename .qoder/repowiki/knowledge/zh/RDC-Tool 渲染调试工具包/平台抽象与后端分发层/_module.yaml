@@ -5,7 +5,9 @@ scope:
     - rdc_tool/platform/
 source_files: []
 depends_on: []
-related_to: []
+related_to:
+    - path: daemon
+      reason: daemon/client.py 与 runtime/remote_connection.worker_main 通过 platform/ipc 行协议通信，共同构成守护进程 ↔ worker 双向 IPC。
 kk_module_id: 36350636-cb7d-4163-abac-c56fd49c18b6
 kk_ordinal: 2
 kk_cards:

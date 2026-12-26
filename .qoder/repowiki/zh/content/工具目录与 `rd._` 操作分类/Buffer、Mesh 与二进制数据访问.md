@@ -1,4 +1,4 @@
-﻿# Buffer、Mesh 与二进制数据访问
+# Buffer、Mesh 与二进制数据访问
 
 <cite>
 **本文引用的文件 **

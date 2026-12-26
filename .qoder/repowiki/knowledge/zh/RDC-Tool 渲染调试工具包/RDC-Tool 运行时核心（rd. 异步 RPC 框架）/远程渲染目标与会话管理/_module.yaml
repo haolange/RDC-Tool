@@ -7,7 +7,9 @@ scope:
     - rdc_tool/runtime/worker_main.py
 source_files: []
 depends_on: []
-related_to: []
+related_to:
+    - path: daemon
+      reason: daemon/server.py 启动 worker，daemon/worker.py 与 runtime/remote_target.py、runtime_session.py 通过 stdin/stdout 行协议交互构成上下文守护进程 ↔ 远端渲染工作进程。
 kk_module_id: 4a5a1c9b-34f1-4ce8-af8f-16e5f8d2d4c2
 kk_ordinal: 6
 kk_cards:

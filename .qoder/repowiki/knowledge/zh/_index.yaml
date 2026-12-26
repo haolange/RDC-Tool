@@ -1,9 +1,9 @@
 # 知识卡导出索引文件
 schema_version: 1
 locale: zh-CN
-commit: 2211003d41d0b9698bace36ff3a608fb5512a014
+commit: 467d5dcbf6d68a0b288d2af3c9240c5f9073925e
 branch: main
-exported_at: "2026-11-29T18:20:24Z"
+exported_at: "2026-12-26T22:00:36Z"
 modules:
     app_layer:
         dir_name: RDC-Tool CLI 层与运行时配置
@@ -27,16 +27,12 @@ modules:
         children: []
         depends_on: []
         related_to:
-            - path: configuration_lifecycle
-              reason: bootstrap_and_runtime_support 提供远程引导、本地 Python 绑定准备，与 runtime_requirements_policies 共同承担运行时依赖解析——前者负责 ADB/RenderDoc 包发现，后者做路径/超时策略。
-            - path: tests
-              reason: tests/fakes/android_device.py 注入 rdc_tool.core.session_manager.SessionManager 以模拟远程设备，测试端与被测后端通过同接口协作。
+            - path: runtime/remote_connection
+              reason: bootstrap_and_runtime_support.remote_bootstrap.py 执行 ADB 部署与端口转发，被 runtime/remote_connection 的 Android/ADB 会话生命周期逻辑调用。
             - path: identity_process_hosting
-              reason: bootstrap 调用 host_tools.resolve_host_tool() 与 android_apk_identity.read_apk_identity()，将宿主的 ADB/工具路径与 APK 构建证据关联到远程引导产物中。
-            - path: runtime_requirements_policies
-              reason: bootstrap_and_runtime_support 通过 runtime_paths.android_binaries_root()/binaries_root() 定位 RenderDoc Python 绑定与安装布局，是运行时路径的权威消费者。
-            - path: logging_progress_utility
-              reason: bootstrap_and_runtime_support 使用 progress.progress_with_budget() / timeout_policy.cooperative_no_progress_s() 统一上报 Android ADB 部署进度并遵循超时策略。
+              reason: bootstrap_and_runtime_support.python_runtime 解析打包 Python 解释器路径，与 identity_process_hosting.host_tools 共同发现原生运行时与宿主工具链。
+            - path: app_layer
+              reason: app_layer.cli.py 作为 rdc-tool CLI 入口，调用 bootstrap_and_runtime_support 初始化运行时、configuration_lifecycle.runtime_catalog 装载操作定义。
     configuration_lifecycle:
         dir_name: 运行时目录、持久化状态与操作编目
         title: 运行时目录、持久化状态与操作编目
@@ -48,8 +44,10 @@ modules:
         children: []
         depends_on: []
         related_to:
+            - path: daemon
+              reason: daemon/ownership.py 维护的 owner/client 关系由 daemon/context_status.py 持久化，并与 runtime/state.py（configuration_lifecycle）共享状态表结构。
             - path: scripts_and_spec
-              reason: configuration_lifecycle.runtime_catalog.py 生成 tool_catalog.json，scripts_and_spec/tool_catalog_gen.py 校验该 spec，是构建 → 运行时编目的元数据契约。
+              reason: scripts_and_spec 生成的 tool_catalog.json 由 configuration_lifecycle.runtime_catalog.py 装载校验，两者共同维护 rd.* 操作编目。
     core_services:
         dir_name: RenderDoc Core Services
         title: RenderDoc Core Services
@@ -60,9 +58,15 @@ modules:
         depends_on: []
         related_to:
             - path: runtime/operations_capture_flow
-              reason: operations/capture.py、buffer.py、event.py 通过 renderdoc_api/replay_access（使用 SessionManager/RenderService）与 core_services 回放 API 协作访问录制文件。
+              reason: runtime 的 capture/buffer/event 操作通过 renderdoc API 读取录制与事件，其上层异步 RPC 分发层由 core_services 的 session_manager/capture_queries/replay_facts 等服务消费。
+            - path: runtime/operations_remote_io
+              reason: remote/export/vfs 远程 IO 操作通过 core_services 的 artifact_publisher、event_graph 等无头服务输出渲染产物并访问事件树结构。
+            - path: runtime/shader_debug_patching
+              reason: runtime/shader_debug_patching.shader_patches 的二进制补丁编辑计划复用 core_services.patch_engine 逻辑实现会话级着色器替换持久化。
             - path: runtime/operations_replay_pipeline
-              reason: operations/pipeline.py 调用 rdc_tool.core.pipeline_service.PIPELINE_SECTIONS，是 pipeline 运行时调度器 → RenderDoc 核心流水线服务的调用点。
+              reason: rd.replay / rd.pipeline / rd.perf 三组操作的底层实现直接调用 core_services 中的 render_service、pipeline_service、perf_service 以完成会话级回放访问。
+            - path: runtime/operations_resource_types
+              reason: texture/mesh/resource 操作的网格纹理数据读取依赖 core_services 中 mesh_data.py、texture_view.py、replay_read.py 等回放只读服务。
     daemon:
         dir_name: RenderDoc 捕获上下文守护进程
         title: RenderDoc 捕获上下文守护进程
@@ -71,11 +75,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: logging_progress_utility
-              reason: logging_progress_utility.models.Session/Capture/Pipeline Pydantic 模型被 daemon.state、cli、core/services 共享，是进程间会话状态交换的统一数据结构。
-            - path: app_layer
-              reason: CLI 通过 rdc_tool.daemon.client.ensure_daemon / attach_client 向守护进程发请求（如 ensure_context、execute_operation），形成 rdc-tool ↔ 守护进程的业务工作流。
+        related_to: []
     documentation:
         dir_name: RDC-Tool 用户与开发者文档
         title: RDC-Tool 用户与开发者文档
@@ -96,8 +96,8 @@ modules:
         children: []
         depends_on: []
         related_to:
-            - path: daemon
-              reason: daemon.worker 调用 native_manifest_status() 和 loaded_runtime_identity() 将远端 worker 的可重现身份随上下文一起上报给 CLI/守护进程。
+            - path: app_layer
+              reason: identity_process_hosting.host_tools 解析绑定第三方宿主工具路径，被 app_layer.config 在 CLI 启动时读取以构建运行环境。
     logging_progress_utility:
         dir_name: 进度追踪、IO 工具与核心数据模型
         title: 进度追踪、IO 工具与核心数据模型
@@ -108,7 +108,9 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to: []
+        related_to:
+            - path: app_layer
+              reason: app_layer.cli_batch.py 批量执行器消费 logging_progress_utility.progress 上报进度事件，并使用 logging_progress_utility.models 的 Pydantic 模型读写会话数据。
     platform_abstractions:
         dir_name: 平台抽象与后端分发层
         title: 平台抽象与后端分发层
@@ -117,7 +119,9 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to: []
+        related_to:
+            - path: daemon
+              reason: daemon/client.py 与 runtime/remote_connection.worker_main 通过 platform/ipc 行协议通信，共同构成守护进程 ↔ worker 双向 IPC。
     root:
         dir_name: RDC-Tool 渲染调试工具包
         title: RDC-Tool 渲染调试工具包
@@ -168,9 +172,7 @@ modules:
             - runtime/shader_debug_patching
             - runtime/visual_target_integration
         depends_on: []
-        related_to:
-            - path: configuration_lifecycle
-              reason: 运行时框架在初始化时读取 catalog_payload() 和 JSONL 上下文记录以定位操作定义与会话持久化状态，构成 CLI → 配置 → 运行时的业务链。
+        related_to: []
     runtime_requirements_policies:
         dir_name: 运行期依赖、路径与超时策略
         title: 运行期依赖、路径与超时策略
@@ -183,7 +185,7 @@ modules:
         depends_on: []
         related_to:
             - path: app_layer
-              reason: CLI 借助 runtime_requirements 做缺失依赖检查 (missing_dependencies) 与路径选择 (HOST_LAYOUTS)，是 rdc-tool 启动时的前置流程。
+              reason: runtime_requirements_policies.timeout_policy 为 app_layer 提供执行预算与超时策略，runtime_paths.runtime_paths 提供按宿主平台选择的安装路径。
     runtime/operations_capture_flow:
         dir_name: 录制与事件操作子模块 (rd.capture _ rd.buffer _ rd.event)
         title: 录制与事件操作子模块 (rd.capture / rd.buffer / rd.event)
@@ -196,7 +198,7 @@ modules:
         depends_on: []
         related_to:
             - path: runtime/operations_resource_types
-              reason: operations_capture_flow、resource_types 与 operations_remote_io 三组 dispatch(action,args) 模块都遵循同一异步操作分派 + core_services 调用的模式，但分别服务于录制、资源访问和远端 IO 三个不同业务。
+              reason: runtime/operations_capture_flow 与 runtime/operations_resource_types 都是通过 renderdoc API 读取运行时数据并以异步 RPC 返回的并行实现：前者读录制事件与 buffer，后者读纹理 mesh resource。
     runtime/operations_remote_io:
         dir_name: 远程 IO 与导出操作 (rd.remote _ rd.export _ rd.vfs)
         title: 远程 IO 与导出操作 (rd.remote / rd.export / rd.vfs)
@@ -207,7 +209,9 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to: []
+        related_to:
+            - path: runtime/operations_replay_pipeline
+              reason: runtime/operations_replay_pipeline 与 runtime/operations_remote_io 都是 dispatch(action,args) 形态的操作子模块：前者驱动渲染回放，后者导出远程产物。
     runtime/operations_replay_pipeline:
         dir_name: 运行时操作分发：回放、流水线与性能
         title: 运行时操作分发：回放、流水线与性能
@@ -241,10 +245,12 @@ modules:
         children: []
         depends_on: []
         related_to:
-            - path: runtime/shader_debug_patching
-              reason: operations/shader.py 依赖 runtime/shader_debug_patching 中的 shader_patches.edit_plan、shader_debug.debug_state 完成 DXIL/SM5 补丁编辑与调试状态快照。
+            - path: core_services
+              reason: shader/debug/diag 操作封装了 core_services 中 patch_engine、native_values、tsv_projection 等管线状态扫描与补丁能力。
+            - path: runtime/routing_discovery_tracking
+              reason: runtime/routing_discovery_tracking.routing 负责 rd.* 异步分发，调用各 operations_* 模块；truth_matrix.py 探测 shader/debug 等能力依赖 runtime/operations_shader_and_debug。
             - path: runtime/operations_replay_pipeline
-              reason: operations_shader_and_debug 与 operations_replay_pipeline 均提供 rd.* 子命名空间 async dispatch（shader/debug vs replay/pipeline/perf），结构相似但面向着色器/诊断与回放/性能两类不同能力。
+              reason: runtime/operations_shader_and_debug 与 runtime/operations_replay_pipeline 同为 rd.* 命名空间下的操作分发实现：shader/debug 针对管线调试，replay/pipeline/perf 针对会话回放。
     runtime/remote_connection:
         dir_name: 远程渲染目标与会话管理
         title: 远程渲染目标与会话管理
@@ -255,7 +261,9 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to: []
+        related_to:
+            - path: daemon
+              reason: daemon/server.py 启动 worker，daemon/worker.py 与 runtime/remote_target.py、runtime_session.py 通过 stdin/stdout 行协议交互构成上下文守护进程 ↔ 远端渲染工作进程。
     runtime/renderdoc_api_binding:
         dir_name: RenderDoc 运行时绑定、回放访问与操作日志
         title: RenderDoc 运行时绑定、回放访问与操作日志
@@ -267,8 +275,10 @@ modules:
         children: []
         depends_on: []
         related_to:
-            - path: runtime/operations_replay_pipeline
-              reason: operations/replay.py 通过 renderdoc_api.py 与 replay_access.py（包装 SessionManager/RenderService）交互，调用 RenderDoc C API 驱动回放。
+            - path: runtime/shader_debug_patching
+              reason: runtime/renderdoc_api_binding.replay_access 暴露 ReplayDoc/Controller 给 shader_debug_patching 的着色器补丁/变量替换功能，二者共同支撑会话级运行时能力。
+            - path: runtime/visual_target_integration
+              reason: runtime/visual_target_integration 通过 action_index 推断可视目标并与 runtime/renderdoc_api_binding 提供的预览同步、事件树读取交互。
     runtime/routing_discovery_tracking:
         dir_name: 运行时路由、工具发现与能力真实性矩阵
         title: 运行时路由、工具发现与能力真实性矩阵
@@ -291,14 +301,10 @@ modules:
         children: []
         depends_on: []
         related_to:
-            - path: configuration_lifecycle
-              reason: runtime/session_lifecycle_recovery 从 catalog_payload() 加载操作定义并写入 JSONL 上下文记录，构成生命周期 ↔ 编目/状态的业务流。
-            - path: runtime/remote_connection
-              reason: remote_target.py 与 session_recovery 都通过 stdin/stdout 行协议同父守护进程协作，前者建立远端会话、后者恢复本地/远程捕获回放。
-            - path: runtime/visual_target_integration
-              reason: visual_target_integration 使用 action_index 索引事件树并依赖 live_state.render_session/preview_window 同步预览，与 event/capture 回放链路协作。
-            - path: logging_progress_utility
-              reason: logging_progress_utility 提供进度事件上报，daemon.worker 与 remote_target/worker_main 作为子进程消费这些进度上下文变量并持久化到 JSONL，是跨进程序列号链。
+            - path: runtime/renderdoc_api_binding
+              reason: runtime/renderdoc_api_binding.renderdoc_api 提供 ReplayDoc/Controller 访问能力，被 runtime/session_lifecycle_recovery 的 session_recovery 用于恢复本地与远端捕获。
+            - path: identity_process_hosting
+              reason: identity_process_hosting.runtime_identity 校验捕获 APK / 构建源 / 签名等可重现证据，为 runtime/session_recovery 恢复本地或远程会话提供输入。
     runtime/shader_debug_patching:
         dir_name: 着色器调试、替换与变量值解析
         title: 着色器调试、替换与变量值解析
@@ -340,8 +346,4 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: core_services
-              reason: tests/test_cli_batch.py、test_context_occupancy.py、test_perf_service_failures.py 等直接导入 rdc_tool.core.* services 断言行为，是 test → core_services 的契约校验面。
-            - path: logging_progress_utility
-              reason: logging_progress_utility 中的 models.py（Session/Capture/Pipeline）被 tests/fakes/android_device.py 直接引用作为 mock 契约，测试 ↔ 核心模型是显式契约面。
+        related_to: []

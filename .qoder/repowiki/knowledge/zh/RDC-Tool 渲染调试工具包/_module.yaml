@@ -40,7 +40,7 @@ kk_cards:
         title: RDC-Tool 运行时配置与环境变量体系
     dependency_management:
         id: 440fa9c1-38b7-4aca-8aea-5ba8d706535b
-        title: Python 依赖管理（pyproject.toml + 手工锁定文件）
+        title: Python 依赖管理（pyproject.toml + scripts/runtime-dependencies.lock 手工锁定）
     error_handling:
         id: bc651181-8edd-434d-a20c-bd8fcef5b19a
         title: rdc-tool 错误体系：CoreError 分类 + map_exception 统一归一化

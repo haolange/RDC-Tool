@@ -1,4 +1,4 @@
-﻿## 1. 使用的系统与工具链
+## 1. 使用的系统与工具链
 
 项目采用「Python 包 + Python 脚本驱动」的混合构建模式，没有 Makefile/Gradle/CMake 作为主入口：
 
@@ -18,6 +18,7 @@
 | 发布脚本 | `scripts/package_release.py` | 生成 `dist/rdc-tool-*-windows-x64.zip` 及 `RELEASE_MANIFEST.json`/SBOM |
 | 原生构建元数据 | `binaries/native_build.json` | RenderDoc 源码 revision、MSVC/NDK/toolchain 与每个 binary/output 的 sha256 |
 | 运行时发行元数据 | `scripts/distribution_metadata.py` | 为 `scripts/package_runtime.py` 生成的站点包写入 `.dist-info` |
+| 操作参数整理 | `rdc_tool/operation_arguments.py` | `omit_none()` 剔除内部 rd.* 调用中的 `None` 可选参数，避免校验失败 |
 | 安装入口 | `bin/rdc-tool.cmd`, `install.cmd`, `scripts/rdc_tool_install.ps1` |
 | 候选包验证 | `scripts/release_gate.py`, `scripts/verify_release_package.py` |
 | 工具编目 | `spec/build_catalog.py`, `spec/validate_catalog.py`, `spec/tool_catalog.json` |
@@ -69,6 +70,10 @@ Android helper apk（`org.renderdoc.renderdoccmd.arm32/64.apk`）签名指纹 `s
 - 清理其他 `*.dist-info` 目录时必须保证是 `rdc-tool-runtime` 生成且 symlink-free，否则会抛 `RuntimeError('Unsafe distribution metadata path')`。
 - `_license_inventory` 遍历站点的 `*.dist-info/METADATA` 自动汇总第三方依赖许可证，纳入 SBOM。
 
+### 3.6 内部操作调用的参数裁剪约定
+
+`rdc_tool/operation_arguments.py` 提供集中式的 `omit_none(args)` 函数，将 `args` 字典中值为 `None` 的键剔除后返回新字典。`rdc_tool/cli.py` 中 `_cmd_diff_image` 与 `_cmd_assert_image` 均先组装含 `image_a_path`/`image_b_path`/`output_path` 的参数字典再交给该函数，使缺失的 `output_path` 不转为显式 `None` 传给内部 `rd.*` 操作，从而规避下游参数的存在性校验失败。这是一个面向内部操作的通用辅助函数，而非新增构建入口。
+
 ## 4. 约定与规则
 
 | 编号 | 约定/规则 | 依据 |
@@ -83,3 +88,4 @@ Android helper apk（`org.renderdoc.renderdoccmd.arm32/64.apk`）签名指纹 `s
 | B8 | Pytest marker 必须来自 pyproject 中注册的 `unit|contract|fixture_integration` | `pytest.ini_options.markers` 中注册 |
 | B9 | Runtime dist-info 必须经 `distribution_metadata.write_distribution_metadata` 生成 | `_safe_remove_or_warn` 拒绝非 `rdc-tool-runtime` 生成的目录 |
 | B10 | 工具列表变更需通过 `spec/validate_catalog.py` 与 `spec/build_catalog.py --check` | CI contract/linux jobs 均执行这两个脚本 |
+| B11 | 调用内部 `rd.*` 操作时应使用 `omit_none()` 剔除未指定的可选参数 | `rdc_tool/cli.py` 中 `_cmd_diff_image` 与 `_cmd_assert_image` 的写法 |

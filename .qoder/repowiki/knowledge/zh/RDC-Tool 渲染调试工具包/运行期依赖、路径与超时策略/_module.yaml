@@ -9,7 +9,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: app_layer
-      reason: CLI 借助 runtime_requirements 做缺失依赖检查 (missing_dependencies) 与路径选择 (HOST_LAYOUTS)，是 rdc-tool 启动时的前置流程。
+      reason: runtime_requirements_policies.timeout_policy 为 app_layer 提供执行预算与超时策略，runtime_paths.runtime_paths 提供按宿主平台选择的安装路径。
 kk_module_id: ba0d66a2-b926-4e70-b6e7-ac3129b42d42
 kk_ordinal: 9
 kk_cards:

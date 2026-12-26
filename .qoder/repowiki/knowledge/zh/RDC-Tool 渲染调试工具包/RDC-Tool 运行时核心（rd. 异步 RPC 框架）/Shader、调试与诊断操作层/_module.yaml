@@ -8,10 +8,12 @@ scope:
 source_files: []
 depends_on: []
 related_to:
-    - path: runtime/shader_debug_patching
-      reason: operations/shader.py 依赖 runtime/shader_debug_patching 中的 shader_patches.edit_plan、shader_debug.debug_state 完成 DXIL/SM5 补丁编辑与调试状态快照。
+    - path: core_services
+      reason: shader/debug/diag 操作封装了 core_services 中 patch_engine、native_values、tsv_projection 等管线状态扫描与补丁能力。
+    - path: runtime/routing_discovery_tracking
+      reason: runtime/routing_discovery_tracking.routing 负责 rd.* 异步分发，调用各 operations_* 模块；truth_matrix.py 探测 shader/debug 等能力依赖 runtime/operations_shader_and_debug。
     - path: runtime/operations_replay_pipeline
-      reason: operations_shader_and_debug 与 operations_replay_pipeline 均提供 rd.* 子命名空间 async dispatch（shader/debug vs replay/pipeline/perf），结构相似但面向着色器/诊断与回放/性能两类不同能力。
+      reason: runtime/operations_shader_and_debug 与 runtime/operations_replay_pipeline 同为 rd.* 命名空间下的操作分发实现：shader/debug 针对管线调试，replay/pipeline/perf 针对会话回放。
 kk_module_id: 0e1ba29f-e446-4e44-851a-05f715aa0a26
 kk_ordinal: 2
 kk_cards:

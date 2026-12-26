@@ -9,7 +9,7 @@ source_files: []
 depends_on: []
 related_to:
     - path: runtime/operations_resource_types
-      reason: operations_capture_flow、resource_types 与 operations_remote_io 三组 dispatch(action,args) 模块都遵循同一异步操作分派 + core_services 调用的模式，但分别服务于录制、资源访问和远端 IO 三个不同业务。
+      reason: runtime/operations_capture_flow 与 runtime/operations_resource_types 都是通过 renderdoc API 读取运行时数据并以异步 RPC 返回的并行实现：前者读录制事件与 buffer，后者读纹理 mesh resource。
 kk_module_id: 5072b252-303e-497a-9f7d-914b0b37a5c8
 kk_cards:
     architecture_design:

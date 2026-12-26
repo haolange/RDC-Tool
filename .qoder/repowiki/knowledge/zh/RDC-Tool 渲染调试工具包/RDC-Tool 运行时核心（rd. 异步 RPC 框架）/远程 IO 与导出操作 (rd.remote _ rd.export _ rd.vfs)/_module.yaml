@@ -7,7 +7,9 @@ scope:
     - rdc_tool/runtime/operations/vfs.py
 source_files: []
 depends_on: []
-related_to: []
+related_to:
+    - path: runtime/operations_replay_pipeline
+      reason: runtime/operations_replay_pipeline 与 runtime/operations_remote_io 都是 dispatch(action,args) 形态的操作子模块：前者驱动渲染回放，后者导出远程产物。
 kk_module_id: 7569a987-96a5-4e52-8d6e-c452dc11123e
 kk_ordinal: 4
 kk_cards:

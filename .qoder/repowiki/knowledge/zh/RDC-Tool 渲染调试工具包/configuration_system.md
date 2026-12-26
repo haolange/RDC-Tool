@@ -1,4 +1,4 @@
-﻿## 总体方案
+## 总体方案
 
 RDC-Tool 采用「静态声明 + 环境变量覆盖 + 运行期 RPC 设置」三层配置模型，未使用任何外部配置库（如 `pydantic-settings`、`dynaconf`），全部基于 Python stdlib (`os.environ`、`dataclass`) 实现。
 
@@ -33,6 +33,7 @@ RDC-Tool 采用「静态声明 + 环境变量覆盖 + 运行期 RPC 设置」三
 - 新增可配置项时，应先在 `RdcToolConfig` 的对应 dataclass 中添加字段，再在 `from_env` 中添加同名的 `os.environ.get("RDC_TOOL_XXX")` 分支，并在 `runtime/settings.py` 的 `_serialize_runtime_config` 中加入序列化的扁平条目；否则 `set_config` RPC 会因不在白名单中被拒绝。
 - `log_level` 在 CLI 侧 `.upper()` 用于 logger，在运行期序列化时 `.lower()` 记录到 `live_state._runtime.config`。
 - 宿主工具的 `validate_bundled_host_tools` 依赖 `binaries/windows/x64/manifest.runtime.json` 中的 SHA-256 校验来验证打包产物完整性，属于“安装完整性配置”的配套机制。
+- 调用内部 `rd.*` 操作时，可选参数缺失可通过 `rdc_tool/operation_arguments.py::omit_none()` 剔除 None 键，避免下游操作因显式传入 `None` 触发校验失败；`cli.py` 的 `_cmd_diff_image` / `_cmd_assert_image` 即以该函数处理缺失 `output_path`。此机制属于参数准备而非环境变量配置，不影响 `RdcToolConfig` 的字段集合。
 
 ## 被测试强制执行的规则
 

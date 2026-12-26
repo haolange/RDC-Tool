@@ -1,4 +1,4 @@
-﻿## 1. 使用的框架与方法
+## 1. 使用的框架与方法
 - **框架**：纯 Python `logging`（标准库），无第三方日志框架。
 - **输出形式**：全部为**文件日志**，使用 `rdc_tool.io_utils.rotating_log_handler` 创建的 `logging.handlers.RotatingFileHandler`；CLI 根 logger 默认输出到 stderr/stdout（被统一 reconfigure 为 utf-8）。
 - **滚动策略**：所有进程级日志采用 `maxBytes=2 MiB` + `backupCount=1`（当前文件 + 1 个轮换生成，单份不超过 2 MiB，常驻文件最多一份历史）。常量定义见 `io_utils.PROCESS_LOG_MAX_BYTES` / `PROCESS_LOG_BACKUPS`。

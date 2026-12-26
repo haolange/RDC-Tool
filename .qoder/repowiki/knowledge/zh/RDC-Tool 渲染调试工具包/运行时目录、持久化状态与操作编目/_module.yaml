@@ -8,8 +8,10 @@ scope:
 source_files: []
 depends_on: []
 related_to:
+    - path: daemon
+      reason: daemon/ownership.py 维护的 owner/client 关系由 daemon/context_status.py 持久化，并与 runtime/state.py（configuration_lifecycle）共享状态表结构。
     - path: scripts_and_spec
-      reason: configuration_lifecycle.runtime_catalog.py 生成 tool_catalog.json，scripts_and_spec/tool_catalog_gen.py 校验该 spec，是构建 → 运行时编目的元数据契约。
+      reason: scripts_and_spec 生成的 tool_catalog.json 由 configuration_lifecycle.runtime_catalog.py 装载校验，两者共同维护 rd.* 操作编目。
 kk_module_id: 1a4de26a-dfdf-46d6-94d2-eede6b9abac9
 kk_ordinal: 8
 kk_cards:

@@ -1,4 +1,4 @@
-﻿# 公共契约与 Canonical Envelope
+# 公共契约与 Canonical Envelope
 
 <cite>
 **本文引用的文件**

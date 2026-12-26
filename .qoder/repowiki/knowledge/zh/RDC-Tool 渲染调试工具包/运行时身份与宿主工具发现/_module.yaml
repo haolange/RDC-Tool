@@ -8,8 +8,8 @@ scope:
 source_files: []
 depends_on: []
 related_to:
-    - path: daemon
-      reason: daemon.worker 调用 native_manifest_status() 和 loaded_runtime_identity() 将远端 worker 的可重现身份随上下文一起上报给 CLI/守护进程。
+    - path: app_layer
+      reason: identity_process_hosting.host_tools 解析绑定第三方宿主工具路径，被 app_layer.config 在 CLI 启动时读取以构建运行环境。
 kk_module_id: 87f129bd-80db-4fd2-82e7-5e37cbc1135f
 kk_ordinal: 6
 kk_cards:

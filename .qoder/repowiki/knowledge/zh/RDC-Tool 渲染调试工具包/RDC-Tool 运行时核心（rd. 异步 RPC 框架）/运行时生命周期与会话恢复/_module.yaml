@@ -8,14 +8,10 @@ scope:
 source_files: []
 depends_on: []
 related_to:
-    - path: configuration_lifecycle
-      reason: runtime/session_lifecycle_recovery 从 catalog_payload() 加载操作定义并写入 JSONL 上下文记录，构成生命周期 ↔ 编目/状态的业务流。
-    - path: runtime/remote_connection
-      reason: remote_target.py 与 session_recovery 都通过 stdin/stdout 行协议同父守护进程协作，前者建立远端会话、后者恢复本地/远程捕获回放。
-    - path: runtime/visual_target_integration
-      reason: visual_target_integration 使用 action_index 索引事件树并依赖 live_state.render_session/preview_window 同步预览，与 event/capture 回放链路协作。
-    - path: logging_progress_utility
-      reason: logging_progress_utility 提供进度事件上报，daemon.worker 与 remote_target/worker_main 作为子进程消费这些进度上下文变量并持久化到 JSONL，是跨进程序列号链。
+    - path: runtime/renderdoc_api_binding
+      reason: runtime/renderdoc_api_binding.renderdoc_api 提供 ReplayDoc/Controller 访问能力，被 runtime/session_lifecycle_recovery 的 session_recovery 用于恢复本地与远端捕获。
+    - path: identity_process_hosting
+      reason: identity_process_hosting.runtime_identity 校验捕获 APK / 构建源 / 签名等可重现证据，为 runtime/session_recovery 恢复本地或远程会话提供输入。
 kk_module_id: 0812ea32-b733-449a-88a1-a31454321df5
 kk_ordinal: 5
 kk_cards:

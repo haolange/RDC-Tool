@@ -7,7 +7,9 @@ scope:
     - rdc_tool/models.py
 source_files: []
 depends_on: []
-related_to: []
+related_to:
+    - path: app_layer
+      reason: app_layer.cli_batch.py 批量执行器消费 logging_progress_utility.progress 上报进度事件，并使用 logging_progress_utility.models 的 Pydantic 模型读写会话数据。
 kk_module_id: ddb5e237-de59-4d68-9031-4a5c824d7e8c
 kk_ordinal: 7
 kk_cards:

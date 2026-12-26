@@ -8,8 +8,10 @@ scope:
 source_files: []
 depends_on: []
 related_to:
-    - path: runtime/operations_replay_pipeline
-      reason: operations/replay.py 通过 renderdoc_api.py 与 replay_access.py（包装 SessionManager/RenderService）交互，调用 RenderDoc C API 驱动回放。
+    - path: runtime/shader_debug_patching
+      reason: runtime/renderdoc_api_binding.replay_access 暴露 ReplayDoc/Controller 给 shader_debug_patching 的着色器补丁/变量替换功能，二者共同支撑会话级运行时能力。
+    - path: runtime/visual_target_integration
+      reason: runtime/visual_target_integration 通过 action_index 推断可视目标并与 runtime/renderdoc_api_binding 提供的预览同步、事件树读取交互。
 kk_module_id: 63e03f36-d650-4dc7-8a4a-38c8a57162e8
 kk_ordinal: 9
 kk_cards:

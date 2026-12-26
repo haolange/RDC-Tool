@@ -7,9 +7,15 @@ source_files: []
 depends_on: []
 related_to:
     - path: runtime/operations_capture_flow
-      reason: operations/capture.py、buffer.py、event.py 通过 renderdoc_api/replay_access（使用 SessionManager/RenderService）与 core_services 回放 API 协作访问录制文件。
+      reason: runtime 的 capture/buffer/event 操作通过 renderdoc API 读取录制与事件，其上层异步 RPC 分发层由 core_services 的 session_manager/capture_queries/replay_facts 等服务消费。
+    - path: runtime/operations_remote_io
+      reason: remote/export/vfs 远程 IO 操作通过 core_services 的 artifact_publisher、event_graph 等无头服务输出渲染产物并访问事件树结构。
+    - path: runtime/shader_debug_patching
+      reason: runtime/shader_debug_patching.shader_patches 的二进制补丁编辑计划复用 core_services.patch_engine 逻辑实现会话级着色器替换持久化。
     - path: runtime/operations_replay_pipeline
-      reason: operations/pipeline.py 调用 rdc_tool.core.pipeline_service.PIPELINE_SECTIONS，是 pipeline 运行时调度器 → RenderDoc 核心流水线服务的调用点。
+      reason: rd.replay / rd.pipeline / rd.perf 三组操作的底层实现直接调用 core_services 中的 render_service、pipeline_service、perf_service 以完成会话级回放访问。
+    - path: runtime/operations_resource_types
+      reason: texture/mesh/resource 操作的网格纹理数据读取依赖 core_services 中 mesh_data.py、texture_view.py、replay_read.py 等回放只读服务。
 kk_module_id: 30410d9a-956e-4c00-8228-0f2247dc5a2c
 kk_cards:
     architecture_design:

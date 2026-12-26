@@ -1,14 +1,16 @@
-﻿# 工具目录与 `rd.*` 操作分类
+# 工具目录与 `rd.*` 操作分类
 
 <cite>
 **本文引用的文件**   
 - [rdc_tool/operation_definitions.py](file://rdc_tool/operation_definitions.py)
+- [rdc_tool/operation_arguments.py](file://rdc_tool/operation_arguments.py)
 - [rdc_tool/runtime_catalog.py](file://rdc_tool/runtime_catalog.py)
 - [spec/tool_catalog.json](file://spec/tool_catalog.json)
 - [spec/build_catalog.py](file://spec/build_catalog.py)
 - [scripts/generate_tool_reference.py](file://scripts/generate_tool_reference.py)
 - [docs/tools.md](file://docs/tools.md)
 - [docs/tool-reference.md](file://docs/tool-reference.md)
+- [rdc_tool/runtime/operations/export.py](file://rdc_tool/runtime/operations/export.py)
 </cite>
 
 ## 目录
@@ -18,45 +20,54 @@
 4. [Catalog 构建流程](#catalog-构建流程)
 5. [分组概览](#分组概览)
 6. [代表性操作说明](#代表性操作说明)
-7. [用户阅读路径：`tools list`、`tools search`、`tools describe`](#用户阅读路径)
-8. [维护者扩展指南](#维护者扩展指南)
-9. [依赖关系与一致性校验](#依赖关系与一致性校验)
-10. [故障排查](#故障排查)
-11. [结论](#结论)
+7. [参数准备与可选参数的丢弃规则](#参数准备与可选参数的丢弃规则)
+8. [用户阅读路径：`tools list`、`tools search`、`tools describe`](#用户阅读路径)
+9. [维护者扩展指南](#维护者扩展指南)
+10. [依赖关系与一致性校验](#依赖关系与一致性校验)
+11. [故障排查](#故障排查)
+12. [结论](#结论)
 
 ## 简介
 RDC-Tool 的公开工具 API 是 `rd.*` 操作集合。这些操作并非零散实现，而是以结构化 JSON Schema 形式集中声明于单个模块中；运行时 catalog、文档和用户命令都从该定义派生出来。对于维护者，这个模型保证了“一个来源、多份产物”的一致性；对于普通用户，它提供了稳定、可检索的操作语义。
 
+此外，内部操作在相互组合调用时还会经过一次公共的参数预处理阶段：调用方把 `{session_id, ...}` 这样的完整字典传给 `dispatch`，由预处理层剔除值为 `None` 的键，从而避免把未显式赋值的可选参数以 `null` 形式继续向下游传递。
+
 ## 项目结构与职责边界
-RDC-Tool 围绕“操作定义 → catalog 产物 → 用户界面/文档”这条主线组织：
+RDC-Tool 围绕“操作定义 → 参数预处理 → catalog 产物 → 用户界面/文档”这条主线组织：
 
 ```mermaid
 flowchart TD
     Ops["rdc_tool/operation_definitions.py<br/>OPERATIONS 列表"] --> Catalog["rdc_tool/runtime_catalog.py<br/>catalog_payload() + fingerprint"]
+    Cat["runtime/catalog<br/>load / describe / validate"] --> Pre["operation_arguments.omit_none<br/>剔除 None 值"]
+    Pre --> Impl["runtime/operations/*.py<br/>dispatch(action, args)"]
     Catalog --> Spec["spec/tool_catalog.json<br/>schema_version/source_path/fingerprint/groups/tools"]
-    Spec --> Docs["docs/tool-reference.md<br/>生成式分组表与参数摘要"]
+    Catalog --> Docs["docs/tool-reference.md<br/>生成式分组表与参数摘要"]
     Ops --> Scripts["scripts/generate_tool_reference.py"]
-    Catalog --> Scripts
-    Docs --> Users["用户: tools list/search/describe"]
-    Spec --> Users
+    Spec --> Users["用户: tools list/search/describe"]
+    Docs --> Users
 ```
 
 **图表来源**
 - [rdc_tool/operation_definitions.py](file://rdc_tool/operation_definitions.py)
+- [rdc_tool/operation_arguments.py](file://rdc_tool/operation_arguments.py)
 - [rdc_tool/runtime_catalog.py](file://rdc_tool/runtime_catalog.py)
 - [spec/build_catalog.py](file://spec/build_catalog.py)
 - [scripts/generate_tool_reference.py](file://scripts/generate_tool_reference.py)
 - [docs/tool-reference.md](file://docs/tool-reference.md)
+- [rdc_tool/runtime/operations/export.py](file://rdc_tool/runtime/operations/export.py)
 
 本仓库中的关键边界是：
 - `operation_definitions.py`：所有 `rd.*` 操作的定义真源。
+- `operation_arguments.py`：内部操作组合场景下的参数预处理器，提供 `omit_none()`。
 - `runtime_catalog.py`：加载 OPERATIONS、构造 payload、计算 SHA-256 fingerprint、验证参数 schema。
+- `runtime/operations/*.py`：每个 namespace 暴露 `dispatch(action, args)`，负责把已处理好的 args 路由到底层能力。
 - `spec/tool_catalog.json`：由 build 脚本生成的持久化 catalog。
 - `scripts/generate_tool_reference.py`：从 catalog payload 生成可读参考文档。
 - `docs/tool-reference.md` 与 `docs/tools.md`：面向用户的导航入口。
 
 **章节来源**
 - [rdc_tool/operation_definitions.py:1-10](file://rdc_tool/operation_definitions.py#L1-L10)
+- [rdc_tool/operation_arguments.py:1-10](file://rdc_tool/operation_arguments.py#L1-L10)
 - [rdc_tool/runtime_catalog.py:1-99](file://rdc_tool/runtime_catalog.py#L1-L99)
 - [spec/build_catalog.py:1-25](file://spec/build_catalog.py#L1-L25)
 - [docs/tools.md:1-38](file://docs/tools.md#L1-L38)
@@ -259,7 +270,6 @@ catalog 和生成的参考文档将 129 个 `rd.*` 操作划分成 18 个分组�
 
 **章节来源**
 - [spec/tool_catalog.json:1-50](file://spec/tool_catalog.json#L1-L50)
-- [specs/tool_catalog.json:2908-3142](file://spec/tool_catalog.json#L2908-L3142)
 
 ### 3.8，Shader 探查、反射与替换
 | 操作名 | 作用 |
@@ -302,7 +312,6 @@ catalog 和生成的参考文档将 129 个 `rd.*` 操作划分成 18 个分组�
 
 **章节来源**
 - [spec/tool_catalog.json:3143-3383](file://spec/tool_catalog.json#L3143-L3383)
-- [spec/tool_catalog.json:8323-...](file://spec/tool_catalog.json#L8323)
 
 ### 3.11，导出、报告与可复现打包
 | 操作名 | 作用 |
@@ -314,8 +323,11 @@ catalog 和生成的参考文档将 129 个 `rd.*` 操作划分成 18 个分组�
 | `rd.export.shader_bundle` | 导出 shader bundle |
 | `rd.export.cbuffer_dump` | 导出常量缓冲 dump |
 
+其中 `rd.export.screenshot` 内部会通过 `ommit_none()` 把 `render_overlay` 调用中的未赋值可选参数剔除，详见下一节。
+
 **章节来源**
 - [spec/tool_catalog.json:2290-2824](file://spec/tool_catalog.json#L2290-L2824)
+- [rdc_tool/runtime/operations/export.py:10-150](file://rdc_tool/runtime/operations/export.py#L10-L150)
 
 ### 3.12，远程连接与自动化抓帧
 | 操作名 | 作用 |
@@ -384,6 +396,45 @@ catalog 和生成的参考文档将 129 个 `rd.*` 操作划分成 18 个分组�
 - [spec/tool_catalog.json:7852-8000](file://spec/tool_catalog.json#L7852-L8000)
 - [docs/tools.md:14-32](file://docs/tools.md#L14-L32)
 
+## 参数准备与可选参数的丢弃规则
+除 `rd.*` 的对外 schema 之外，内部操作之间还有第二层约定：**调用方不需要自行判断某可选参数是否需要传 `None`**。这一职责被收拢进 `rdc_tool/operation_arguments.omit_none()`，它对内部跨 namespace 的组合调用生效。
+
+### 规则
+- **输入形参**：`omit_none(args: dict[str, Any]) -> dict[str, Any]`。
+- **剔除策略**：遍历 `args.items()`，仅保留值不为 Python `None` 的键。
+- **保 true/false 不变**：`False`、`0`、空字符串等 falsy 值会被保留，因为 `value is not None` 只对 `None` 返回假。这意味着显式传入 `false` 不会被吞掉，而“完全没赋值因而为 None”的键会被移除。
+- **返回新字典**：不会就地修改传入的 `args`。
+
+### 为什么这样设计
+很多 `rd.<namespace>.<op>` 的 `input_schema` 都会把若干辅助字段标为 optional（不写 required），但底层的实际接收函数未必能正确处理 `null`。如果调用方始终透传整个 args 字典，就可能在“既想调用，又确实没有填该可选参数”时，把 `null` 送到期望只接收空值或根本不存在的键的位置。`omit_none()` 让调用方可以安全地传一个包含全部候选字段的 dict，而未赋值者会自动消失。
+
+当前在仓库中的落地方式是 `rd.export` 内部转发：`rd.export.screenshot` 组装好包含 `session_id`、`texture_id`、`event_id`、`overlay`、`output_path`、`file_format`、`include_alpha` 等的字典后，先用 `omit_none()` 过滤，再把干净的结果交给 `texture_ops.dispatch("render_overlay", ...)`。这代表该行为是**跨 namespace 组合调用的公共预处理惯例**，而不是 `rd.export` 私有特性。
+
+### 对用户和维护者的影响
+
+| 场景 | 行为 |
+|---|---|
+| 调用方未提供某个 schema 中 optional 的字段 | 调用层不产生该键，底層调用自然不感知 |
+| 调用方显式传入 `false` / `0` / `""` | 键仍然保留，底层必须能够处理这些 truthy 以外的值 |
+| 调用方显式传入 `null` / Python `None` | 键会被剔除，等价于“省略该参数” |
+| `input_schema` 声明为 optional，但底层接收函数并未兼容 `null` | 使用 `omit_none()` 可以避免把 `null` 传递下去，这是推荐做法 |
+| 底层函数自身做了防御性检查（如 `if size is None:`） | 即使没有 `omit_none()`，也能接受缺失或 `null`，两者互为冗余保护 |
+
+### 在各命名空间的实践要点
+
+- **buffer**：`dispatch` 自身对 `size`、`pattern_value` 等字段做了 `is None` 分支检查，因此可选字段缺失或为空都能向下兼容；新增操作若复用相同模式，可在缺少合适默认值时改用 `omit_none()` 确保键不存在。
+- **event**：`dispatch` 接收的是完整 args 字典；若未来要组合转发，应明确哪些 key 允许遗漏并使用 `omit_none()`。
+- **export**：当前已经使用 `omit_none()` 把 `render_overlay` 的转发参数做清理，是规范示例。
+- **macro**：专家级宏通常由上游拼装大量可选关键字参数，应沿用同一约定。
+- **pipeline / resource / shader / util**：它们各自 expose 独立的 `dispatch(action, args)`，在互相调用时可同样采用 `operation_arguments.omit_none()`，使 schema 中的 optional 语义与底层实现保持一致。
+
+### 补充说明
+不要把“省略可选参数”等同于“底层必然使用默认值”。`omit_none()` 只是移除 key；真正决定默认值的仍然是下游调度函数本身的默认参数或内部分支。因此维护者在为新操作添加新的可选字段时，必须在 `operation_definitions.py` 的 schema 和底层 `dispatch` 里同步给出一致的处理逻辑。
+
+**章节来源**
+- [rdc_tool/operation_arguments.py:1-10](file://rdc_tool/operation_arguments.py#L1-L10)
+- [rdc_tool/runtime/operations/export.py:145-155](file://rdc_tool/runtime/operations/export.py#L145-L155)
+
 ## 用户阅读路径
 普通用户不必直接从 Python 源码开始了解工具，推荐路径如下：
 
@@ -425,6 +476,7 @@ catalog 和生成的参考文档将 129 个 `rd.*` 操作划分成 18 个分组�
 注意：
 - 不要在用户可见的 schema 中使用未来规划术语；catalog 已是正式工件。
 - 如果新操作引入新的 execution budget 策略，应在定义处引用 `execution_budget` 并提供合理上限，避免阻塞长任务。
+- 如果新操作在内部转发到其他 `rd.*` 子操作，请使用 `omit_none()` 处理可选字段，避免把未赋值的 `None` 透传到下游。
 
 ### 添加新分组
 1. 为该操作分配一个新的 `group` 字符串。
@@ -446,24 +498,29 @@ catalog 和生成的参考文档将 129 个 `rd.*` 操作划分成 18 个分组�
 ```mermaid
 graph TB
     OP["operational_definitions.py<br/>OPERATIONS"]
+    OA["operation_arguments.py<br/>omit_none()"]
     RC["runtime_catalog.py<br/>describe_operation / validate_operation_arguments"]
     SP["spec/tool_catalog.json<br/>fingerprint + groups + tools"]
     DOC["tool-reference.md<br/>分组表格"]
 
     OP --> RC
+    OP --> OA
     RC --> SP
     RC --> DOC
     SP --> DOC
+    OA --> OPS["runtime/operations/*.py<br/>内部组合转发"]
 ```
 
 - `OPERATIONS` 不允许重复 name：`_index()` 会抛出 `RuntimeError("Duplicate public operation definition")`。
 - 运行时使用 `OPERATION_INDEX` 快速查找操作定义，并在此校验传入 arguments。
 - `validate_operation_arguments()` 会把错误位置形如 `<name>.property[index].field` 传给调用方，有利于精确排查 schema。
 - catalog 的 `groups` 计数和 `tool_count` 反映的是当前 OPERATIONS 的实际数量与分组分布。
+- 内部 `dispatch` 之间的调用链通过 `operation_arguments.omit_none()` 保证可选字段不会以 `null` 泄露到下游。
 
 **章节来源**
 - [rdc_tool/runtime_catalog.py:17-25](file://rdc_tool/runtime_catalog.py#L17-L25)
 - [rdc_tool/runtime_catalog.py:48-99](file://rdc_tool/runtime_catalog.py#L48-L99)
+- [rdc_tool/operation_arguments.py:1-10](file://rdc_tool/operation_arguments.py#L1-L10)
 
 ## 故障排查
 
@@ -500,6 +557,18 @@ graph TB
 **章节来源**
 - [rdc_tool/operation_definitions.py:14-73](file://rdc_tool/operation_definitions.py#L14-L73)
 
+### 内部调用把未赋值的可选参数传成了 `null`
+现象：外部 schema 允许 optional，但底层函数不接受 `null`，导致无效字段报错或静默退化为非预期默认值。
+
+排查方向：
+- 确认转发层是否在 `omit_none()` 之后才调用底层 `dispatch`。
+- 区分“未传”（Python `None`）与“显式传 false”，前者会被剔除，后者保留。
+- 如果下游需要真正的默认值，请在转发函数的参数默认值或内部分支上显式处理，不要把“留空”等同于“使用默认值”。
+
+**章节来源**
+- [rdc_tool/operation_arguments.py:8-10](file://rdc_tool/operation_arguments.py#L8-L10)
+- [rdc_tool/runtime/operations/export.py:145-155](file://rdc_tool/runtime/operations/export.py#L145-L155)
+
 ### catalog fingerprint 不匹配
 可能原因：
 - 更新了 `OPERATIONS` 但没有重新生成 `spec/tool_catalog.json`。
@@ -529,4 +598,6 @@ graph TB
 ## 结论
 RDC-Tool 的工具体系以 `rdc_tool/operation_definitions.py` 为唯一真源，通过 `runtime_catalog.py` 生成带 fingerprint 的 stable catalog，再由 `spec/tool_catalog.json` 与 `docs/tool-reference.md` 向用户开放。18 个分组覆盖从环境管理、捕获回放、事件导航、pipeline/resource/shader 探查到像素级调试、性能测量、远程 target、context snapshot、VFS 和导出工作流。
 
-对维护者而言，新增或修改 `rd.*` 操作的核心原则是：**修改定义、重建 catalog、刷新文档、保持 fingerprint 与 schema 一致**。对用户而言，应先通过 `tools list`、`tools search`、`tools describe` 和生成的 `tool-reference.md` 理解操作契约，再用 `rdc-tool call` 稳定地调用它们。
+在公开契约之上，内部操作组合通过 `operation_arguments.omit_none()` 形成统一的可选参数预处理约定：`None` 被视为“未赋值”并从参与调用的参数字典中被剔除，而显式的 `false`、`0`、空串等 falsy 值被原样保留。这样既能调用“需要可选参数但不显式赋值”的操作，也不会把显式 `false` 误当作空值丢弃。`rd.export.screenshot` 是当前规范的实现样例，其他 namespace 在向子操作转发时应遵循相同的做法。
+
+对维护者而言，新增或修改 `rd.*` 操作的核心原则是：**修改定义、重建 catalog、刷新文档、保持 fingerprint 与 schema 一致；内部转发一律使用 `omit_none()` 处理可选参数**。对用户而言，应先通过 `tools list`、`tools search`、`tools describe` 和生成的 `tool-reference.md` 理解操作契约，再用 `rdc-tool call` 稳定地调用它们。

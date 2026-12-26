@@ -8,16 +8,12 @@ scope:
 source_files: []
 depends_on: []
 related_to:
-    - path: configuration_lifecycle
-      reason: bootstrap_and_runtime_support 提供远程引导、本地 Python 绑定准备，与 runtime_requirements_policies 共同承担运行时依赖解析——前者负责 ADB/RenderDoc 包发现，后者做路径/超时策略。
-    - path: tests
-      reason: tests/fakes/android_device.py 注入 rdc_tool.core.session_manager.SessionManager 以模拟远程设备，测试端与被测后端通过同接口协作。
+    - path: runtime/remote_connection
+      reason: bootstrap_and_runtime_support.remote_bootstrap.py 执行 ADB 部署与端口转发，被 runtime/remote_connection 的 Android/ADB 会话生命周期逻辑调用。
     - path: identity_process_hosting
-      reason: bootstrap 调用 host_tools.resolve_host_tool() 与 android_apk_identity.read_apk_identity()，将宿主的 ADB/工具路径与 APK 构建证据关联到远程引导产物中。
-    - path: runtime_requirements_policies
-      reason: bootstrap_and_runtime_support 通过 runtime_paths.android_binaries_root()/binaries_root() 定位 RenderDoc Python 绑定与安装布局，是运行时路径的权威消费者。
-    - path: logging_progress_utility
-      reason: bootstrap_and_runtime_support 使用 progress.progress_with_budget() / timeout_policy.cooperative_no_progress_s() 统一上报 Android ADB 部署进度并遵循超时策略。
+      reason: bootstrap_and_runtime_support.python_runtime 解析打包 Python 解释器路径，与 identity_process_hosting.host_tools 共同发现原生运行时与宿主工具链。
+    - path: app_layer
+      reason: app_layer.cli.py 作为 rdc-tool CLI 入口，调用 bootstrap_and_runtime_support 初始化运行时、configuration_lifecycle.runtime_catalog 装载操作定义。
 kk_module_id: 18d44c01-520e-4de6-a3f8-6c323a61fed2
 kk_ordinal: 5
 kk_cards:

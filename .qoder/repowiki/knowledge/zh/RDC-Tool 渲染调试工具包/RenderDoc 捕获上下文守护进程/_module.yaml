@@ -5,11 +5,7 @@ scope:
     - rdc_tool/daemon/
 source_files: []
 depends_on: []
-related_to:
-    - path: logging_progress_utility
-      reason: logging_progress_utility.models.Session/Capture/Pipeline Pydantic 模型被 daemon.state、cli、core/services 共享，是进程间会话状态交换的统一数据结构。
-    - path: app_layer
-      reason: CLI 通过 rdc_tool.daemon.client.ensure_daemon / attach_client 向守护进程发请求（如 ensure_context、execute_operation），形成 rdc-tool ↔ 守护进程的业务工作流。
+related_to: []
 kk_module_id: c4935449-8978-4a9a-9aa6-1bacc24695fc
 kk_ordinal: 1
 kk_cards:

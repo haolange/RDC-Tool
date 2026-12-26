@@ -5,9 +5,7 @@ scope:
     - rdc_tool/runtime/
 source_files: []
 depends_on: []
-related_to:
-    - path: configuration_lifecycle
-      reason: 运行时框架在初始化时读取 catalog_payload() 和 JSONL 上下文记录以定位操作定义与会话持久化状态，构成 CLI → 配置 → 运行时的业务链。
+related_to: []
 kk_module_id: 133de1bf-21dd-4afe-a2ad-919f87488161
 kk_ordinal: 3
 kk_cards:
