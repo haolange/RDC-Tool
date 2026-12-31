@@ -273,7 +273,7 @@ OPERATIONS = [
   {'name': 'system.set_log_level',
   'description': '设置内部日志等级，便于定位 CLI runtime 与 RenderDoc 侧错误。',
   'parameter_raw': "level (string): level (str): 'trace'|'debug'|'info'|'warn'|'error'",
-  'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['level'],
   'prerequisites': [],

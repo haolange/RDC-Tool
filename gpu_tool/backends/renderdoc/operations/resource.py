@@ -8,6 +8,7 @@ from gpu_tool import coerce
 from gpu_tool.backends.renderdoc import live_state, replay_access, texture_naming
 from gpu_tool.core import envelope
 from gpu_tool.native.renderdoc import renderdoc_api
+from gpu_tool.native.renderdoc.native_values import enum_label
 
 
 @replay_access._guard_rejection
@@ -232,7 +233,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             usage.append(
                 {
                     **event_info,
-                    "usage": str(getattr(entry, "usage", "")),
+                    "usage": enum_label(entry.usage),
                     **usage_access(renderdoc_api._get_rd(), entry.usage),
                 },
             )

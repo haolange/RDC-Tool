@@ -28,7 +28,7 @@ OPERATIONS = [
                       'rasterization<br>source (string, optional): 数据来源，例如 gpu_timestamp、pipeline_statistics、nvperf、gpuperfapi、'
                       'vk_khr_performance_query、perfetto<br>query (string, optional): 匹配名称、原生类别与说明<br>offset / limit '
                       '(integer, optional): 分页，默认 0 / 200',
-     'returns_raw': 'ok (bool)<br>data (dict): {metrics, pagination, unusable_sources}；每项指标为 {metric_id, name, unified, category, '
+     'returns_raw': 'ok (bool)<br>data (dict): {session_id 或 device_id, metrics, pagination, unusable_sources}；每项指标为 {metric_id, name, unified, category, '
                     'unit, source, native_category, mapping}。unified 是跨厂商统一名称；mapping 为 equivalent（各家定义相同）、approximate'
                     '（只在类别上可比）、native_only（只对该厂商有意义）。unusable_sources 列出识别到 GPU 但没能启用的厂商计数库及原因，'
                     '解锁步骤见 device.get_capabilities。<br>artifacts (list)<br>error (dict|null): 本机 GPU 的指标只有打开捕获后才知道，此时返回 '
@@ -77,7 +77,7 @@ OPERATIONS = [
      'parameter_raw': 'session_id (string): 已打开的回放<br>metric_ids (array): metric_id 或 unified 名称<br>event_range (object, optional): '
                       '{start_event_id, end_event_id}，默认整帧<br>samples (integer, optional): 默认 1；要比较两次测量时至少 2<br>'
                       'warmup (integer, optional): 默认 0',
-     'returns_raw': 'ok (bool)<br>data (dict): {conditions, measurements, restored_event_id, replay_state_restored}；'
+     'returns_raw': 'ok (bool)<br>data (dict): {session_id, conditions, measurements, restored_event_id, replay_state_restored}；'
                     + _CONDITIONS +
                     '每项 measurement 为 {metric, scope: event, method, passes, summary, events:[{event_id, samples}]}，数值用原生单位；'
                     '百分比或比率在该事件上无定义时为 null。passes 是采集所需的回放遍数，厂商库不报告时为 unknown。'
@@ -103,7 +103,7 @@ OPERATIONS = [
      'parameter_raw': 'session_id (string): 已打开的回放<br>event_range (object, optional): {start_event_id, end_event_id}，默认整帧<br>'
                       'samples (integer, optional): 默认 1；要比较两次测量时至少 2<br>warmup (integer, optional): 默认 0<br>'
                       'max_events (integer, optional): 默认 200；结果要交给 metric.compare 时不能少于实际测量的事件数',
-     'returns_raw': 'ok (bool)<br>data (dict): 与 metric.sample 相同，只含 gpu_duration 一项指标（单位秒），events 按耗时降序并截到 '
+     'returns_raw': 'ok (bool)<br>data (dict): {session_id, conditions, measurements, restored_event_id, replay_state_restored}，与 metric.sample 相同，只含 gpu_duration 一项指标（单位秒），events 按耗时降序并截到 '
                     'max_events，summary 仍覆盖全部事件。事件在 GPU 上会重叠执行，耗时之和不是整帧耗时；整帧用 '
                     'metric.get_frame_timing。<br>artifacts (list)<br>error (dict|null): 驱动没有 GPU timestamp 时返回 '
                     'event_timing_unavailable<br>meta (dict)',
@@ -124,7 +124,7 @@ OPERATIONS = [
     {'name': 'metric.get_frame_timing',
      'description': '用原生 GPU timestamp 测量整帧回放的耗时。',
      'parameter_raw': 'session_id (string): 已打开的回放<br>samples (integer, optional): 默认 3<br>warmup (integer, optional): 默认 1',
-     'returns_raw': 'ok (bool)<br>data (dict): {conditions, measurements, restored_event_id, replay_state_restored}；'
+     'returns_raw': 'ok (bool)<br>data (dict): {session_id, conditions, measurements, restored_event_id, replay_state_restored}；'
                     + _CONDITIONS +
                     'measurements 只有一项 {metric: frame_gpu_duration, scope: frame, method: whole_replay_timestamps, range, samples}，单位秒。'
                     '范围是单队列完整回放：不含初始内容恢复，含回放自身的调度间隙，不是原应用的帧时间。<br>artifacts (list)<br>'

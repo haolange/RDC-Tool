@@ -6,9 +6,7 @@ OPERATIONS = [
   'parameter_raw': 'target_context_id (string, optional): target_context_id (str, '
                    'optional)<br>context_id (string, optional): context_id (str, optional): '
                    'current daemon context when omitted',
-  'returns_raw': 'ok (bool)<br>data (dict): {context_id, backend, runtime, remote, focus, notes, '
-                 'current_session_id, sessions, recovery, limits, updated_at_ms}<br>artifacts '
-                 '(list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, optional)',
+  'returns_raw': 'ok (bool)<br>data (dict): {context_id, backend, runtime, remote, focus, notes, current_session_id, sessions, recovery, limits, updated_at_ms, last_artifacts, preview, device_transfers}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, optional)',
   'param_names': ['target_context_id', 'context_id'],
   'prerequisites': [],
   'input_schema': {'type': 'object',
@@ -30,9 +28,7 @@ OPERATIONS = [
   'description': 'Close the preview window for the selected context.',
   'parameter_raw': 'context_id (string, optional): context_id (str, optional): current daemon '
                    'context when omitted',
-  'returns_raw': 'ok (bool)<br>data (dict): {context_id, '
-                 'preview{enabled,state,view_mode,bound_session_id,bound_capture_file_id,bound_event_id,backend,recovered_from_session_id,rebind_count,last_error,display,updated_at_ms}}<br>artifacts '
-                 '(list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, optional)',
+  'returns_raw': 'ok (bool)<br>data (dict): {context_id, preview{enabled,state,view_mode,bound_session_id,bound_capture_file_id,bound_event_id,backend,recovered_from_session_id,rebind_count,last_error,display,updated_at_ms}, current_session_id, runtime}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, optional)',
   'param_names': ['context_id'],
   'prerequisites': [],
   'input_schema': {'type': 'object',
@@ -50,10 +46,7 @@ OPERATIONS = [
   'description': 'Create or initialize an isolated CLI daemon context namespace.',
   'parameter_raw': 'new_context_id (string): new_context_id (str)<br>context_id (string, '
                    'optional): context_id (str, optional): current daemon context when omitted',
-  'returns_raw': 'ok (bool)<br>data (dict): {context_id, backend, runtime, remote, focus, notes, '
-                 'last_artifacts, current_session_id, sessions, recovery, limits, '
-                 'updated_at_ms}<br>artifacts (list)<br>error (dict|null)<br>meta '
-                 '(dict)<br>projections (dict, optional)',
+  'returns_raw': 'ok (bool)<br>data (dict): {context_id, backend, runtime, remote, focus, notes, last_artifacts, current_session_id, sessions, recovery, limits, updated_at_ms, preview, device_transfers}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, optional)',
   'param_names': ['new_context_id', 'context_id'],
   'prerequisites': [],
   'input_schema': {'type': 'object',
@@ -73,18 +66,7 @@ OPERATIONS = [
   {'name': 'session.get_context',
   'description': '读取当前 context 快照与持久化状态索引，返回 runtime、remote、focus、session 表、恢复信息、最近操作与限制配置。',
   'parameter_raw': 'context_id (string, optional): Must identify the current daemon context. session_id (string, optional): Same-context replay session.',
-  'returns_raw': 'ok (bool)<br>data (dict): {context_id, backend, session_locator, runtime, '
-                 'remote, focus, notes, last_artifacts, '
-                 'preview{enabled,state,view_mode,bound_session_id,bound_capture_file_id,bound_event_id,backend,recovered_from_session_id,rebind_count,last_error,display{output_slot,texture_id,texture_format,framebuffer_extent,viewport_rect,scissor_rect,effective_region_rect,region_marker_mode,window_rect,fit_mode,screen_cap_ratio},updated_at_ms}, '
-                 'current_session_id, sessions, recovery, limits, active_operation, process_identity, '
-                 'recent_operations, updated_at_ms, remote_capability_matrix, '
-                 'remote_context_locality, remote_handle_origin_context, '
-                 'remote_handle_reuse_policy}; remote_capability_matrix is state-first for '
-                 'get_context and may report not_currently_probed for live shader/debug/replace '
-                 'capability probes; process_identity reports actual daemon/worker pid and OS '
-                 'start_generation when available, otherwise an explicit unavailable reason. '
-                 'Equal logical IDs do not establish process continuity.<br>artifacts (list)<br>error (dict|null)<br>meta '
-                 '(dict)<br>projections (dict, optional)',
+  'returns_raw': 'ok (bool)<br>data (dict): {context_id, backend, session_locator, runtime, remote, focus, notes, last_artifacts, preview{enabled,state,view_mode,bound_session_id,bound_capture_file_id,bound_event_id,backend,recovered_from_session_id,rebind_count,last_error,display{output_slot,texture_id,texture_format,framebuffer_extent,viewport_rect,scissor_rect,effective_region_rect,region_marker_mode,window_rect,fit_mode,screen_cap_ratio},updated_at_ms}, current_session_id, sessions, recovery, limits, active_operation, process_identity, recent_operations, updated_at_ms, remote_capability_matrix, remote_context_locality, remote_handle_origin_context, remote_handle_reuse_policy, device_transfers}; remote_capability_matrix is state-first for get_context and may report not_currently_probed for live shader/debug/replace capability probes; process_identity reports actual daemon/worker pid and OS start_generation when available, otherwise an explicit unavailable reason. Equal logical IDs do not establish process continuity.<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, optional)',
   'param_names': ['context_id'],
   'prerequisites': [],
   'input_schema': {'type': 'object',
@@ -102,7 +84,7 @@ OPERATIONS = [
   'description': 'Read the complete discrete action event index of the selected live context '
                  'without changing its event. Events include parent_chain and nullable marker_path. An explicit session_id must belong to the same daemon context.',
   'parameter_raw': 'context_id (string, optional): Must identify the current daemon context.',
-  'returns_raw': 'ok (bool)<br>data (dict): {data, error}<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {context_id, session_id, events, complete}. events[]: {event_id, name, parent_chain, marker_path}; draw parameters and flags are in event.get_action_tree<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['context_id', 'session_id'],
   'prerequisites': [{'requires': 'session_id',
@@ -171,13 +153,7 @@ OPERATIONS = [
                    'cannot combine with event_id or target<br>target (object, optional): See '
                    'input_schema for constraints.<br>context_id (string, optional): Must identify '
                    'the current daemon context.',
-  'returns_raw': 'ok (bool)<br>data (dict): {context_id, session_id, revision, event_id, image_event_id, '
-                 'image_path, target, targets, image_error, remote_display{status: presented|unavailable|'
-                 'unsupported|not_applicable, event_id, texture_id, sequence, reason}}. Presented requires '
-                 'successful native GPU presentation and a fresh positive sequence. No-color output '
-                 'is unavailable with a successful clear sequence when the surface was cleared; '
-                 'failures never reuse a prior receipt.<br>artifacts (list)<br>error (dict|null)<br>meta (dict)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
+  'returns_raw': 'ok (bool)<br>data (dict): {context_id, session_id, revision, event_id, image_event_id, image_path, target, targets, image_error, remote_display{status: presented|unavailable|unsupported|not_applicable, event_id, texture_id, sequence, reason}, modification_state, display_parameters, is_final_output, final_output_error, width, height}. Presented requires successful native GPU presentation and a fresh positive sequence. No-color output is unavailable with a successful clear sequence when the surface was cleared; failures never reuse a prior receipt.<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['out_path', 'event_id', 'final_output', 'target', 'context_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['capture.open_replay'],
@@ -243,10 +219,7 @@ OPERATIONS = [
   'parameter_raw': 'session_id (string, optional): session_id (str, 可选): 若给定则在恢复完成后校验该 session '
                    '是否已恢复为 live<br>context_id (string, optional): Must identify the current daemon '
                    'context.',
-  'returns_raw': 'ok (bool)<br>data (dict): {context_id, runtime, remote, focus, '
-                 'current_session_id, sessions, recovery, limits, recent_operations, '
-                 'updated_at_ms}<br>artifacts (list)<br>error (dict|null)<br>meta '
-                 '(dict)<br>projections (dict, 可选)',
+  'returns_raw': 'ok (bool)<br>data (dict): {context_id, runtime, remote, focus, current_session_id, sessions, recovery, limits, recent_operations, updated_at_ms, backend, notes, last_artifacts, preview, device_transfers}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id', 'context_id'],
   'prerequisites': [],
   'input_schema': {'type': 'object',
@@ -266,10 +239,7 @@ OPERATIONS = [
   'description': '切换当前 context 的 current session 指针，而不销毁其他已持有的 session。',
   'parameter_raw': 'session_id (string): session_id (str)<br>context_id (string, optional): Must '
                    'identify the current daemon context.',
-  'returns_raw': 'ok (bool)<br>data (dict): {context_id, runtime, remote, focus, '
-                 'current_session_id, sessions, recovery, limits, recent_operations, '
-                 'updated_at_ms}<br>artifacts (list)<br>error (dict|null)<br>meta '
-                 '(dict)<br>projections (dict, 可选)',
+  'returns_raw': 'ok (bool)<br>data (dict): {context_id, runtime, remote, focus, current_session_id, sessions, recovery, limits, recent_operations, updated_at_ms, backend, notes, last_artifacts, preview, device_transfers}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id', 'context_id'],
   'prerequisites': [],
   'input_schema': {'type': 'object',
@@ -290,9 +260,7 @@ OPERATIONS = [
   'parameter_raw': 'key (string): key (str)<br>value (any, optional): value (json, 可选): 传 null '
                    '表示清除对应 user-owned 字段<br>context_id (string, optional): Must identify the '
                    'current daemon context.',
-  'returns_raw': 'ok (bool)<br>data (dict): {context_id, runtime, remote, focus, notes, '
-                 'last_artifacts, updated_at_ms}<br>artifacts (list)<br>error (dict|null)<br>meta '
-                 '(dict)<br>projections (dict, 可选)',
+  'returns_raw': 'ok (bool)<br>data (dict): {context_id, runtime, remote, focus, notes, last_artifacts, updated_at_ms, backend, preview, device_transfers}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['key', 'value', 'context_id'],
   'prerequisites': [],
   'input_schema': {'type': 'object',

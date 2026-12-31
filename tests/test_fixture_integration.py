@@ -31,6 +31,8 @@ MANIFEST = json.loads((FIXTURES / "fixtures.json").read_text(encoding="utf-8"))[
 class Installation:
     def __init__(self, root: Path, state: Path) -> None:
         self.root, self.state = root, state
+        catalog = json.loads((root / "spec" / "tool_catalog.json").read_text(encoding="utf-8"))
+        self.returns = {tool["name"]: tool["returns_raw"] for tool in catalog["tools"]}
 
     def run(self, *args: str, timeout: int = 600) -> dict:
         env = {**os.environ, "GPU_TOOL_INTERMEDIATE_ROOT": str(self.state)}
@@ -42,7 +44,11 @@ class Installation:
         return json.loads(completed.stdout[start:end + 1])
 
     def call(self, context: str, operation: str, **arguments: object) -> dict:
-        return self.run("--daemon-context", context, "call", operation, "--args-json", json.dumps(arguments))
+        payload = self.run("--daemon-context", context, "call", operation, "--args-json", json.dumps(arguments))
+        if payload["ok"]:
+            documented = set(re.findall(r"\w+", self.returns[operation], re.ASCII))
+            assert not set(payload["data"]) - documented, f"{operation}: returns_raw leaves out fields of data"
+        return payload
 
 
 @pytest.fixture(scope="module")

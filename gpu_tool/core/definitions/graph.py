@@ -27,7 +27,7 @@ OPERATIONS = [
   'description': '返回 Pass 与资源版本之间的依赖图：谁产生、谁消费、哪些输出没有人读。',
   'parameter_raw': 'session_id (string)<br>offset / limit (integer, optional): 按 Pass 分页，边归属其消费者所在页，默认 0 / 100'
                    f'<br>max_state_events (integer, optional): {_STATE_EVENTS}',
-  'returns_raw': 'ok (bool)<br>data (dict): {granularity, passes, edges, inputs_from_before_frame, unread_outputs, resources, totals, '
+  'returns_raw': 'ok (bool)<br>data (dict): {session_id, granularity, passes, edges, inputs_from_before_frame, unread_outputs, resources, totals, '
                  'pagination, unresolved_accesses}。edges[] 为 {from, to, resource_id, version, kind, usages, certainty}，from/to 是 '
                  'event.list_passes 的 index；kind=read 是读取，load 是 load op 载入，persist 表示后一次写入可能只覆盖了一部分、旧内容可能仍在。'
                  'inputs_from_before_frame 是帧开始前就有、帧内又会被改写的内容（例如 TAA history）。unread_outputs 是帧内无人读取的版本：'
@@ -51,7 +51,7 @@ OPERATIONS = [
   'parameter_raw': 'session_id (string)<br>resource_id (string, optional)<br>granularity (string, optional): resource（默认）或 '
                    'subresource；后者逐 mip/slice 计算，需要 resource_id<br>offset / limit (integer, optional): 对生命周期列表或 '
                    f'subresource 分页，默认 0 / 100（subresource 为 64）<br>max_state_events (integer, optional): {_STATE_EVENTS}',
-  'returns_raw': 'ok (bool)<br>data (dict): 无 resource_id：{lifetimes, pagination}，每项含 version_count、first_pass、last_pass、'
+  'returns_raw': 'ok (bool)<br>data (dict): 都含 session_id、granularity、unresolved_accesses。无 resource_id：{lifetimes, pagination}，每项含 version_count、first_pass、last_pass、'
                  'read_before_first_write、producers、last_outcome；有 resource_id：{resource, versions} 或 {resource, subresources, '
                  'pagination, accesses_covering_all_subresources_by_default}。版本 0 是帧开始前的内容。'
                  'previous_content 说明写入时旧内容的去向：replaced（先被清除或丢弃）、loaded（load op 载入）、may_persist（可能只覆盖了一部分）。'
@@ -80,7 +80,7 @@ OPERATIONS = [
                    'pixel (object, optional): {x, y, mip?, slice?, sample?}，用 pixel history 把第一步限定到真正写入该像素的事件<br>'
                    'max_depth (integer, optional): 默认 8<br>max_nodes (integer, optional): 默认 200<br>'
                    f'max_state_events (integer, optional): {_STATE_EVENTS}',
-  'returns_raw': 'ok (bool)<br>data (dict): {root, nodes, edges, frontier, resources, pixel_writer_events, unresolved_accesses}。'
+  'returns_raw': 'ok (bool)<br>data (dict): {session_id, root, nodes, edges, frontier, resources, pixel_writer_events, unresolved_accesses}。'
                  '节点是资源版本（resource_id@version），边从来源指向结果。只计入写出该版本的事件自己的输入，同一 Pass 内无关的 draw 不会混入。'
                  'frontier 列出追踪停止的位置：before_frame（帧开始前的内容，如静态贴图、上一帧结果）、cpu_write、untracked_inputs（加速结构构建）、'
                  'max_depth、max_nodes。像素级限定只作用于起点，更早的来源仍按整个资源计算。'

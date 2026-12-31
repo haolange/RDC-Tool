@@ -4,7 +4,7 @@ OPERATIONS = [
   {'name': 'capture.close_file',
   'description': '关闭捕获文件句柄。',
   'parameter_raw': 'capture_file_id (string): capture_file_id (str)',
-  'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['capture_file_id'],
   'prerequisites': [{'requires': 'capture_file_id',
@@ -23,7 +23,7 @@ OPERATIONS = [
   {'name': 'capture.close_replay',
   'description': '关闭一个 Replay Session，释放回放 driver 与缓存资源。',
   'parameter_raw': 'session_id (string, optional): session_id (str)',
-  'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id'],
   'prerequisites': [{'requires': 'session_id',
@@ -61,8 +61,7 @@ OPERATIONS = [
   'description': '打开一个 .rdc 捕获文件并返回文件句柄（不自动创建 Replay）。',
   'parameter_raw': 'file_path (string): file_path (str): 捕获文件的绝对/可访问路径<br>read_only (boolean, '
                    'optional): read_only (bool, 可选, 默认 true): 是否以只读方式打开',
-  'returns_raw': 'ok (bool)<br>data (dict): {capture_file_id, driver}<br>artifacts (list)<br>error '
-                 '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
+  'returns_raw': 'ok (bool)<br>data (dict): {capture_file_id, driver, context_id}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['file_path', 'read_only'],
   'prerequisites': [],
   'input_schema': {'type': 'object',
@@ -83,19 +82,7 @@ OPERATIONS = [
   'parameter_raw': 'capture_file_id (string): capture_file_id (str)<br>options (object, optional): '
                    '{remote_id} 在该远端回放；{device_id} 在本机指定的 GPU 上回放（见 device.list）。两者只能给一个；都不给时由 '
                    'RenderDoc 选择与捕获最接近的本机 GPU',
-  'returns_raw': 'ok (bool)<br>data (dict): {session_id, capture_file_id, frame_count, '
-                 'active_event_id, recovery_status, reused_session?}<br>artifacts '
-                 '(list)<br>error (dict|null): remote handle errors remain explicit; same-context '
-                 'live sessions for the same capture are reused with reused_session=true, unless '
-                 'device_id asks for another GPU than theirs: that returns replay_device_conflict, and the capture must be '
-                 'opened again with capture.open_file for a second replay. device_id together with remote_id returns validation_error, an '
-                 'unknown device_id returns device_not_found. Stale '
-                 'same-capture sessions are cleaned before reopen; cleanup failure returns '
-                 'stale_session_requires_restart with recovery steps. A local replay whose capture API '
-                 "this host's runtime cannot replay returns `local_replay_unsupported` (category "
-                 'runtime when no preservation proof is available; details capture_api, host_target, recovery_hint) before any replay is '
-                 'created.<br>meta '
-                 '(dict)<br>projections (dict, 可选)',
+  'returns_raw': "ok (bool)<br>data (dict): {session_id, capture_file_id, frame_count, active_event_id, recovery_status, reused_session?, context_id}<br>artifacts (list)<br>error (dict|null): remote handle errors remain explicit; same-context live sessions for the same capture are reused with reused_session=true, unless device_id asks for another GPU than theirs: that returns replay_device_conflict, and the capture must be opened again with capture.open_file for a second replay. device_id together with remote_id returns validation_error, an unknown device_id returns device_not_found. Stale same-capture sessions are cleaned before reopen; cleanup failure returns stale_session_requires_restart with recovery steps. A local replay whose capture API this host's runtime cannot replay returns `local_replay_unsupported` (category runtime when no preservation proof is available; details capture_api, host_target, recovery_hint) before any replay is created.<br>meta (dict)<br>projections (dict, 可选)",
   'param_names': ['capture_file_id', 'options'],
   'prerequisites': [{'requires': 'capture_file_id',
                      'via_tools': ['capture.open_file'],
@@ -127,8 +114,7 @@ OPERATIONS = [
   'parameter_raw': 'session_id (string): session_id (str)<br>severity_min (string, optional): '
                    "severity_min (str, 可选, 默认 'info')<br>include_suggestions (boolean, optional): "
                    'include_suggestions (bool, 可选, 默认 true)',
-  'returns_raw': 'ok (bool)<br>data (dict): {issues}<br>artifacts (list)<br>error '
-                 '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
+  'returns_raw': 'ok (bool)<br>data (dict): {issues, suggestions}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id', 'severity_min', 'include_suggestions'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['capture.open_file', 'capture.open_replay'],

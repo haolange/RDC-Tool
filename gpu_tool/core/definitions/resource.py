@@ -5,7 +5,7 @@ OPERATIONS = [
   'description': '估算资源占用内存，按格式/维度推算，用于快速筛选大资源。',
   'parameter_raw': 'session_id (string): session_id (str)<br>resource_id (string): resource_id '
                    '(str)',
-  'returns_raw': 'ok (bool)<br>data (dict): {estimated_bytes, breakdown}<br>artifacts '
+  'returns_raw': 'ok (bool)<br>data (dict): {memory: {bytes, human}}<br>artifacts '
                  '(list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id', 'resource_id'],
   'prerequisites': [{'requires': 'session_id',
@@ -111,7 +111,7 @@ OPERATIONS = [
   'description': '为资源设置一个本地别名，仅影响后续输出/报告，不修改捕获内容。',
   'parameter_raw': 'session_id (string): session_id (str)<br>resource_id (string): resource_id '
                    "(str)<br>alias (string): alias (str): 例如 'GBufferA'/'MainColor' 等",
-  'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id', 'resource_id', 'alias'],
   'prerequisites': [{'requires': 'session_id',

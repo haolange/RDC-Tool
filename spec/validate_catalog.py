@@ -54,6 +54,8 @@ def _iter_readability_errors(payload: dict[str, Any]) -> list[str]:
             issues.append("tool entry is not an object")
             continue
         name = str(item.get("name") or "").strip()
+        if "tool-specific payload" in str(item.get("returns_raw")):
+            issues.append(f"{name}: returns_raw must name the fields of data")
         for field in ("group", "description", "parameter_raw", "returns_raw"):
             text = str(item.get(field) or "")
             if _PLACEHOLDER_RE.search(text) or any(fragment in text for fragment in _MOJIBAKE_FRAGMENTS):

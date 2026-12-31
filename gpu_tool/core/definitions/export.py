@@ -6,8 +6,7 @@ OPERATIONS = [
   'parameter_raw': 'session_id (string): session_id (str)<br>buffer_id (string): buffer_id '
                    '(str)<br>output_path (string): output_path (str)<br>offset (integer, '
                    'optional): offset (int, 可选, 默认 0)<br>size (integer, optional): size (int, 可选)',
-  'returns_raw': 'ok (bool)<br>data (dict): {saved_path}<br>artifacts (list)<br>error '
-                 '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
+  'returns_raw': 'ok (bool)<br>data (dict): {saved_path, byte_size}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id', 'buffer_id', 'output_path', 'offset', 'size'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['capture.open_file', 'capture.open_replay'],
@@ -112,21 +111,7 @@ OPERATIONS = [
                    "'png')<br>include_alpha (boolean, optional): include_alpha (bool, 可选, 默认 "
                    'true)<br>overlay (string, optional): overlay (str, 可选): '
                    "'None'|'Drawcall'|'Wireframe'|'Overdraw'",
-  'returns_raw': 'ok (bool)<br>data (dict): single export returns {artifact_path, saved_path, '
-                 'image_path, meta, resolved_event_id, selected_formats, requested_formats, '
-                 'recommended_formats, name_info, texture_format, chosen_output_slot, texture_id, '
-                 'target_source, binding_truth_level, visual_truth_level, evidence_truth_level, '
-                 'summary_degraded_reasons}; multi-format export returns {exports, saved_paths, '
-                 'image_paths, resolved_event_id, selected_formats, requested_formats, '
-                 'recommended_formats, name_info, texture_format, chosen_output_slot, texture_id, '
-                 'target_source, binding_truth_level, visual_truth_level, evidence_truth_level, '
-                 'summary_degraded_reasons}<br>artifacts (list)<br>error (dict|null): '
-                 'target-resolution failure restores the prior event where possible and reports '
-                 'failure_stage, replay_state_restored, restored_event_id and '
-                 'artifact_write_attempted in error.details; missing or failed restoration '
-                 'does not prove replay safety<br>meta '
-                 '(dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
+  'returns_raw': 'ok (bool)<br>data (dict): single export returns {artifact_path, saved_path, image_path, resolved_event_id, selected_formats, requested_formats, recommended_formats, name_info, texture_format, chosen_output_slot, texture_id, target_source, binding_truth_level, visual_truth_level, evidence_truth_level, summary_degraded_reasons, width, height, texture_width, texture_height, requested_event_id, present_event_id, present_action_name, present_usage, requested_semantic, fallback_reason, swapchain_error, summary_degraded}; multi-format export returns {exports, saved_paths, image_paths, resolved_event_id, selected_formats, requested_formats, recommended_formats, name_info, texture_format, chosen_output_slot, texture_id, target_source, binding_truth_level, visual_truth_level, evidence_truth_level, summary_degraded_reasons}<br>artifacts (list)<br>error (dict|null): target-resolution failure restores the prior event where possible and reports failure_stage, replay_state_restored, restored_event_id and artifact_write_attempted in error.details; missing or failed restoration does not prove replay safety<br>meta (dict)<br>projections (dict, 可选)<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'target',
                   'event_id',
@@ -227,7 +212,7 @@ OPERATIONS = [
                    'unavailable<br>channels (string, optional): 显示通道；原生导出须省略'
                    '<br>remap (object, optional): 显示映射；原生导出须省略'
                    '<br>flip_y (boolean, optional): 显示翻转；原生导出须省略，显式 false 也触发显示渲染',
-  'returns_raw': 'ok (bool)<br>data (dict): {artifact_path, saved_path, meta, selected_formats, '
+  'returns_raw': 'ok (bool)<br>data (dict): {artifact_path, saved_path, selected_formats, '
                  'requested_formats, recommended_formats, name_info, texture_format}; native PNG/JPG '
                  'meta includes export_method=SaveTexture and image_width/image_height read from the saved file; multi-format '
                  'export returns {exports, saved_paths, selected_formats, requested_formats, '

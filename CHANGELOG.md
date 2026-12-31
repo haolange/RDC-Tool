@@ -26,6 +26,9 @@
 - 新增 `nvidia.collect_gpu_trace`、`android.list_gpu_data_sources`、`android.collect_perfetto`、`arm.collect_streamline`、`arm.report_streamline`、`apple.inspect_gputrace`、`apple.collect_performance` 与 `artifact.read_table`。
 - `device.list`、`device.get_capabilities`、`metric.list` 与 `metric.describe` 覆盖 Android 设备与 Mac 的 GPU；AMD 与 Intel 的硬件 counter 归入统一分类，标为 `approximate`。
 - 新增主机布局 `darwin-arm64`，只启动 `tools` worker。平台层把 Linux 与 macOS 的差异分到 `_linux.py` 与 `_darwin.py`；Unix socket 文件名缩短，以适应 macOS 较长的 `TMPDIR`。
+- 操作定义的 `returns_raw` 按真实回放逐个核对：补全漏写的字段，改正 `session.get_replay_events`、`resource.estimate_memory`、`texture.get_pixel_value` 等与实际不符的说明。`pipeline.get_state` 写明每个 `sections` 对应的字段。fixture 集成测试检查每次成功返回的字段都有说明。
+- 原生枚举一律输出名称：primitive topology、shader `encoding`、`resource.get_usage` 的 `usage`、`capture.get_api_properties` 的 `pipeline_type` 与 `local_renderer` 此前是数字文本。`mesh.get_post_transform_data` 只保留 `topology`，删除 `topology_name`。`pipeline.get_index_buffer` 的 `format` 原本就是步长，改名 `stride` 并返回整数。
+- 修复 `vfs.tree` 展开 `/` 或 `/pipeline` 时以 `invalid_shader_stage` 失败：`/pipeline/shaders` 的子项路径多了一层 `shaders`。
 - 新增 `scripts/probe_native_tools.py`：录下厂商工具的真实帮助与输出并脱敏。
 - `check_identity` 改为全仓白名单检查：除历史记录、`.qoder/` 与 `binaries/` 外，出现旧产品名或旧操作名即失败。
 

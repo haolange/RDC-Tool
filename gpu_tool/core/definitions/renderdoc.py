@@ -70,7 +70,7 @@ OPERATIONS = [
   {'name': 'renderdoc.delete_capture',
   'description': '删除远程服务器上的 capture（谨慎使用）。',
   'parameter_raw': 'remote_id (string): remote_id (str)<br>capture_id (integer): capture_id (int)',
-  'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {detail: {deleted_capture_id}}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['remote_id', 'capture_id'],
   'prerequisites': [{'requires': 'remote_id',
@@ -93,7 +93,7 @@ OPERATIONS = [
   {'name': 'renderdoc.disconnect',
   'description': '断开远程连接。',
   'parameter_raw': 'remote_id (string): remote_id (str)',
-  'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {detail: {connected}}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['remote_id'],
   'prerequisites': [{'requires': 'remote_id',

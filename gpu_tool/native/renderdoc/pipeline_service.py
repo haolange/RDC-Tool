@@ -6,7 +6,7 @@ import logging
 from typing import Any, Dict, List, Optional, Protocol, Tuple, runtime_checkable
 
 from gpu_tool import native_calls
-from gpu_tool.native.renderdoc.native_values import native_value
+from gpu_tool.native.renderdoc.native_values import enum_label, native_value
 
 from gpu_tool.models import (
     ArtifactRef,
@@ -187,12 +187,6 @@ def _get_api_specific_state(controller: Any, rd_api: Any) -> Any:
 # ---------------------------------------------------------------------------
 
 
-def _enum_label(value: Any) -> str:
-    """Expose RenderDoc enum semantics without guessing at unknown numeric values."""
-    projected = native_value(value)
-    return projected if isinstance(projected, str) else f"unknown({projected})"
-
-
 def _extract_blend_state(api_state: Any, api: GraphicsAPI) -> List[BlendState]:
     """Internal helper."""
     blends: List[BlendState] = []
@@ -212,14 +206,14 @@ def _extract_blend_state(api_state: Any, api: GraphicsAPI) -> List[BlendState]:
         for b in raw_blends:
             blends.append(BlendState(
                 enabled=bool(b.enabled),
-                src_color=_enum_label(b.colorBlend.source),
-                dst_color=_enum_label(b.colorBlend.destination),
-                color_op=_enum_label(b.colorBlend.operation),
-                src_alpha=_enum_label(b.alphaBlend.source),
-                dst_alpha=_enum_label(b.alphaBlend.destination),
-                alpha_op=_enum_label(b.alphaBlend.operation),
+                src_color=enum_label(b.colorBlend.source),
+                dst_color=enum_label(b.colorBlend.destination),
+                color_op=enum_label(b.colorBlend.operation),
+                src_alpha=enum_label(b.alphaBlend.source),
+                dst_alpha=enum_label(b.alphaBlend.destination),
+                alpha_op=enum_label(b.alphaBlend.operation),
                 write_mask=int(b.writeMask) if hasattr(b, "writeMask") else None,
-                logic_op=_enum_label(b.logicOperation) if hasattr(b, "logicOperation") else None,
+                logic_op=enum_label(b.logicOperation) if hasattr(b, "logicOperation") else None,
                 logic_op_enabled=bool(b.logicOperationEnabled) if hasattr(b, "logicOperationEnabled") else None,
             ))
     except (AttributeError, TypeError) as exc:
@@ -248,7 +242,7 @@ def _extract_depth_stencil(api_state: Any, api: GraphicsAPI) -> DepthStencilStat
     else:
         raise ValueError("Unsupported graphics API depth/stencil state")
     return DepthStencilState(depth_test_enabled=bool(depth_enable), depth_write_enabled=bool(depth_write),
-        depth_func=_enum_label(depth_function), stencil_enabled=bool(stencil_enable),
+        depth_func=enum_label(depth_function), stencil_enabled=bool(stencil_enable),
         front=native_value(raw.frontFace), back=native_value(raw.backFace), details=native_value(raw))
 
 
@@ -393,9 +387,9 @@ def _extract_topology(api_state: Any, api: GraphicsAPI) -> str:
     """Internal helper."""
     try:
         if api in (GraphicsAPI.D3D11, GraphicsAPI.D3D12, GraphicsAPI.VULKAN):
-            return str(api_state.inputAssembly.topology)
+            return enum_label(api_state.inputAssembly.topology)
         if api == GraphicsAPI.OPENGL:
-            return str(api_state.vertexInput.topology)
+            return enum_label(api_state.vertexInput.topology)
     except (AttributeError, TypeError) as exc:
         logger.debug("_extract_topology: %s", exc)
     return ""
@@ -571,7 +565,7 @@ class PipelineService:
                     if hasattr(refl, "entryPoint"):
                         entry_point = str(refl.entryPoint)
                     if hasattr(refl, "encoding"):
-                        encoding = str(refl.encoding)
+                        encoding = enum_label(refl.encoding)
 
                 from gpu_tool.native.renderdoc.replay_facts import shader_content_hash
                 shaders.append(ShaderInfo(

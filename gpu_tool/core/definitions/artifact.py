@@ -38,7 +38,7 @@ OPERATIONS = [
                    '(string): image_b_path (str): 第二张图片的文件路径<br>metrics (array, optional): metrics '
                    "(list[str], 可选): 需要计算的指标列表，例如 ['psnr', 'ssim', 'max_abs', "
                    "'mse']; unsupported metrics fail before file reads<br>output_path (string, optional): output_path (str, 可选): 差异图的输出路径",
-  'returns_raw': 'ok (bool)<br>data (dict): {metrics, diff_image_path}<br>artifacts '
+  'returns_raw': 'ok (bool)<br>data (dict): {metrics: {identical, source_size, region, mse, max_abs, psnr, psnr_status, ssim (when requested), diff_path (with output_path)}}<br>artifacts '
                  '(list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['image_a_path', 'image_b_path', 'metrics', 'output_path', 'region'],
   'prerequisites': [],

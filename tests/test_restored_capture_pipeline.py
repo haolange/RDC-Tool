@@ -6,7 +6,7 @@ import pytest
 from gpu_tool.models import GraphicsAPI, ShaderStage
 from gpu_tool.native.renderdoc import pipeline_service as pipeline
 from gpu_tool.native.renderdoc.capture_queries import query_calls, read_thumbnail
-from gpu_tool.native.renderdoc.native_values import native_value
+from gpu_tool.native.renderdoc.native_values import enum_label, native_value
 
 
 def test_all_viewports_and_scissors_preserve_enabled_and_index():
@@ -59,7 +59,7 @@ def test_native_blend_and_depth_enums_keep_their_names():
     assert result.color_op == 'Add' and result.logic_op == 'Add'
     depth = pipeline._extract_depth_stencil(state, GraphicsAPI.VULKAN)
     assert depth.depth_func == 'GreaterEqual'
-    assert pipeline._enum_label(6) == 'unknown(6)'
+    assert enum_label(6) == 'unknown(6)'
 
 
 def test_stencil_front_and_back_masks_operations_and_reference_are_retained():

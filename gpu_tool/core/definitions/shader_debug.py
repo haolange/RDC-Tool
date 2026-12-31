@@ -5,7 +5,7 @@ OPERATIONS = [
   'description': '清除所有断点。',
   'parameter_raw': 'session_id (string): session_id (str)<br>shader_debug_id (string): '
                    'shader_debug_id (str), current owning replay only; stale/foreign handles fail before native effects',
-  'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id', 'shader_debug_id'],
   'prerequisites': [{'requires': 'session_id',
@@ -73,7 +73,7 @@ OPERATIONS = [
   'description': '结束并释放 shader debug session。',
   'parameter_raw': 'session_id (string): session_id (str)<br>shader_debug_id (string): '
                    'shader_debug_id (str)',
-  'returns_raw': 'ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id', 'shader_debug_id'],
   'prerequisites': [{'requires': 'session_id',

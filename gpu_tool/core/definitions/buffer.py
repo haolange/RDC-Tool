@@ -11,9 +11,9 @@ OPERATIONS = [
                    'current/requested event; reads restore the original replay event.<br>event_id '
                    '(integer): Current-state event to read; mutually exclusive with '
                    'capture_initial.',
-  'returns_raw': 'data: resource identity, byte_size, state, resolved_event_id, restored_event_id, '
+  'returns_raw': 'data: buffer_id, byte_size, state, resolved_event_id, restored_event_id, '
                  'replay_state_restored=true, initial_provenance; base64 when requested (1 MiB '
-                 'limit, no automatic artifact), otherwise explicit output/artifact. Initial '
+                 'limit, no automatic artifact), otherwise artifact_path. Initial '
                  'provenance unavailable, failed/incomplete read and restoration failure are '
                  'distinct errors. Restoration failure requires closing and reopening the session.'
                  '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',

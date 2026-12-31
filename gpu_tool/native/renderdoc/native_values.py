@@ -8,6 +8,12 @@ from types import GetSetDescriptorType, MemberDescriptorType
 from typing import Any
 
 
+def enum_label(value: Any) -> str:
+    """Expose RenderDoc enum semantics without guessing at unknown numeric values."""
+    projected = native_value(value)
+    return projected if isinstance(projected, str) else f"unknown({projected})"
+
+
 def native_value(value: Any, *, depth: int = 0) -> Any:
     """Read declared value properties; fail instead of silently dropping data."""
     if depth > 24:

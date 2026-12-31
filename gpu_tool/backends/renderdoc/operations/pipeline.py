@@ -13,6 +13,7 @@ from gpu_tool.core import envelope
 from gpu_tool.errors import CoreError
 from gpu_tool.models import PipelineSnapshot, ShaderStage
 from gpu_tool.native.renderdoc import action_index, renderdoc_api, shader_values
+from gpu_tool.native.renderdoc.native_values import enum_label
 from gpu_tool.native.renderdoc.pipeline_service import PIPELINE_SECTIONS
 
 
@@ -33,7 +34,8 @@ def _parse_state_path(path: str) -> List[PathStep]:
     """Parse `field(.field|[index]|[key=value])*` whose root is a PipelineSnapshot field."""
     root = _ROOT_FIELD.match(path)
     if root is None or root.group(0) not in PipelineSnapshot.model_fields:
-        raise ValueError(f"State path must start with a pipeline_state field: {path!r}")
+        raise ValueError(f"State path must start with a pipeline_state field: {path!r}; "
+                         f"fields: {', '.join(PipelineSnapshot.model_fields)}")
     steps: List[PathStep] = [("field", root.group(0))]
     position = root.end()
     while position < len(path):
@@ -306,7 +308,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             index_buffer = {
                 "resource_id": str(getattr(ib, "resourceId", "")),
                 "offset": int(getattr(ib, "byteOffset", 0)),
-                "format": str(getattr(ib, "byteStride", "")),
+                "stride": int(getattr(ib, "byteStride", 0)),
             }
         except Exception as exc:
             return envelope.failure(f"Index buffer read failed: {exc}", code="pipeline_read_failed")
@@ -356,7 +358,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             "stage": stage.upper(),
             "shader_id": str(shader_id),
             "entry": str(getattr(reflection, "entryPoint", "")) if reflection else "",
-            "encoding": str(getattr(reflection, "encoding", "")) if reflection else "",
+            "encoding": enum_label(reflection.encoding) if reflection else "",
         }
         return _pipeline_ok(shader=shader)
     return envelope.failure(f"Unsupported pipeline action: {action}", code="runtime_error")

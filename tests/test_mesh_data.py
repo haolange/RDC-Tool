@@ -163,7 +163,7 @@ def test_post_transform_runtime_routes_only_vulkan_vs_to_proven_layout(monkeypat
     import asyncio
     from gpu_tool.native.renderdoc import replay_facts
     sig = vulkan_output_signature()
-    mesh = NS(vertexResourceId='post-vs-buffer', vertexByteOffset=0, vertexByteSize=64, vertexByteStride=64)
+    mesh = NS(topology='TriangleList', vertexResourceId='post-vs-buffer', vertexByteOffset=0, vertexByteSize=64, vertexByteStride=64)
     pipe = NS(GetShaderReflection=lambda _: NS(outputSignature=sig))
     controller = NS(GetPostVSData=lambda *_: mesh, GetBufferData=lambda *_: bytes(64),
                     GetPipelineState=lambda: pipe, GetAPIProperties=lambda: NS(pipelineType=3))
@@ -186,7 +186,7 @@ def test_post_transform_runtime_routes_only_vulkan_vs_to_proven_layout(monkeypat
 
 
 def post_transform_window_fixture():
-    mesh = NS(vertexResourceId='internal-vb', vertexByteOffset=24, vertexByteSize=(1 << 64)-1,
+    mesh = NS(topology='TriangleList', vertexResourceId='internal-vb', vertexByteOffset=24, vertexByteSize=(1 << 64)-1,
               vertexByteStride=32, indexResourceId='internal-ib', indexByteOffset=12,
               indexByteSize=(1 << 64)-1, indexByteStride=2, numIndices=100000,
               baseVertex=-5, allowRestart=False, restartIndex=0xffffffff)

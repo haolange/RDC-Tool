@@ -10,11 +10,7 @@ OPERATIONS = [
                    '可选, 默认 0)<br>stride (integer, optional): stride (int, 可选, 默认 1)<br>event_id '
                    '(integer, optional): Replay event; omitted uses the owning session current '
                    'event.',
-  'returns_raw': 'data: {stats: {min,max,mean,nan_count,inf_count,channels}, '
-                 'resolved_event_id,texture_id,target_metadata}. Channel min/max exclude '
-                 'non-finite samples; all-nonfinite channels have null min/max. Unsupported '
-                 'packed/compressed formats fail explicitly.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
+  'returns_raw': 'data: {stats: {min,max,mean,nan_count,inf_count,channels}, resolved_event_id,texture_id,target_metadata, binding_truth_level, evidence_truth_level, summary_degraded_reasons}. Channel min/max exclude non-finite samples; all-nonfinite channels have null min/max. Unsupported packed/compressed formats fail explicitly.<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id', 'texture_id', 'mip', 'slice', 'sample', 'stride', 'event_id'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['capture.open_file', 'capture.open_replay'],
@@ -115,9 +111,9 @@ OPERATIONS = [
                    'frame-initial contents or current/requested event; reads restore the original '
                    'replay event.<br>representation (string): Numeric NPZ or original packed raw '
                    'bytes (.bin); raw supports depth/compressed formats without numeric decoding.',
-  'returns_raw': 'data: resource identity, byte_size, state, resolved_event_id, restored_event_id, '
+  'returns_raw': 'data: texture_id, stats, content_kind, container_format, target_metadata, byte_size, state, resolved_event_id, restored_event_id, '
                  'replay_state_restored=true, initial_provenance; base64 when requested (1 MiB '
-                 'limit, no automatic artifact), otherwise explicit output/artifact. Initial '
+                 'limit, no automatic artifact), otherwise artifact_path and saved_path. Initial '
                  'provenance unavailable, failed/incomplete read and restoration failure are '
                  'distinct errors. Restoration failure requires closing and reopening the session.'
                  '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
@@ -193,7 +189,7 @@ OPERATIONS = [
                    '(object, optional): range (dict, 可选): 包含 {min, max} (如果缺省则自动计算)<br>event_id '
                    '(integer, optional): Replay event; omitted uses the owning session current '
                    'event.<br>sample (integer, optional): See input_schema for constraints.',
-  'returns_raw': 'ok (bool)<br>data (dict): {histogram, bin_edges}<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {histogram: {<channel>: {bins, edges}}, resolved_event_id}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
                  '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
@@ -247,23 +243,7 @@ OPERATIONS = [
                    '默认 true)<br>target (object, optional): See input_schema for '
                    'constraints.<br>event_id (integer, optional): Replay event; omitted uses the '
                    'owning session current event.',
-  'returns_raw': 'ok (bool)<br>data (dict): {history, history_bindings, history_bindings_status, '
-                 'resolved_event_id, texture_id, target_metadata, binding_truth_level, evidence_truth_level}. '
-                 'When include_shaders is true, history_bindings contains shader and output-target '
-                 'bindings or an explicit error per writer event; top-level binding truth applies to '
-                 'resolved_event_id. Each history item preserves native validity, format-aware '
-                 'color_rgba, depth and stencil. TYPELESS uses the unique view bound at the requested '
-                 'event; without one, value_interpretation=raw_unsigned_integer and interpretation_note '
-                 'explicitly marks the raw values. Non-finite channels are null and listed in '
-                 'non_finite_channels; missing or invalid values are explicit. pre_mod is unavailable '
-                 'for non-first fragments. shader_out is native fragment output, not shader input; '
-                 'depth is ModificationValue.depth. Validity does not prove bit-exact FragCoord.z, '
-                 'invocation correspondence, or a numerical error bound; reconstructed depth-test '
-                 'flags and quantization do not supply that bound. Vulkan images used as both input '
-                 'and output attachments without input-attachment usage at any capture event return '
-                 'pixel_history_unsupported_input_attachment after replay position restoration.<br>'
-                 'artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
+  'returns_raw': 'ok (bool)<br>data (dict): {history, history_bindings, history_bindings_status, resolved_event_id, texture_id, target_metadata, binding_truth_level, evidence_truth_level, view_format, summary_degraded_reasons}. When include_shaders is true, history_bindings contains shader and output-target bindings or an explicit error per writer event; top-level binding truth applies to resolved_event_id. Each history item preserves native validity, format-aware color_rgba, depth and stencil. TYPELESS uses the unique view bound at the requested event; without one, value_interpretation=raw_unsigned_integer and interpretation_note explicitly marks the raw values. Non-finite channels are null and listed in non_finite_channels; missing or invalid values are explicit. pre_mod is unavailable for non-first fragments. shader_out is native fragment output, not shader input; depth is ModificationValue.depth. Validity does not prove bit-exact FragCoord.z, invocation correspondence, or a numerical error bound; reconstructed depth-test flags and quantization do not supply that bound. Vulkan images used as both input and output attachments without input-attachment usage at any capture event return pixel_history_unsupported_input_attachment after replay position restoration.<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'x',
@@ -320,9 +300,7 @@ OPERATIONS = [
                    "(string, optional): as_type (str, 可选, 默认 'float'): 返回值类型，可选 'float', 'uint', "
                    "'int'<br>event_id (integer, optional): Replay event from the action tree; IDs may be sparse; omitted uses the owning "
                    'session current event.',
-  'returns_raw': 'ok (bool)<br>data (dict): {value}<br>artifacts (list)<br>error '
-                 '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
+  'returns_raw': 'ok (bool)<br>data (dict): {pixel: {x, y, event_id, texture_id, r, g, b, a, value_type, has_nan, has_inf, r_uint, g_uint, b_uint, a_uint}, resolved_event_id, texture_id, target_metadata, binding_truth_level, evidence_truth_level, summary_degraded_reasons}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'x',
@@ -373,14 +351,7 @@ OPERATIONS = [
                    '(integer, optional): stride (int, 可选, 默认 1): 采样步长，大于 1 可降低处理成本<br>as_type '
                    "(string, optional): as_type (str, 可选, 默认 'float')<br>event_id (integer, "
                    'optional): Replay event; omitted uses the owning session current event.',
-  'returns_raw': 'ok (bool)<br>data (dict): {values, values_status, inline_value_limit, values_path, stats, resolved_event_id, texture_id, target_metadata}<br>'
-                 'values 为 stride/as_type 后完整嵌套数值数组，最多256标量；values_status=complete；超限为values=null/omitted_limit，不截断或伪造空列表。'
-                 '完整同数组仍导出NPZ到values_path。stats反映同一采样数组，含shape/dtype/stride、总体与逐rgba通道有限值min/max/mean和nan/inf_count；'
-                 'TYPELESS 按查询事件绑定的唯一 view 格式解码；没有唯一 view 时保留原始无符号整数并在 stats 标注，忽略 as_type。'
-                 '确定性解码失败在恢复原事件后返回 texture_readback_decode_failed。'
-                 '通道指解码数组分量，不证明纹理存在物理alpha。非有限值使用NaN/Infinity/-Infinity字符串，不转成0。<br>artifacts (list)<br>error '
-                 '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
+  'returns_raw': 'ok (bool)<br>data (dict): {values, values_status, inline_value_limit, values_path, stats, resolved_event_id, texture_id, target_metadata, binding_truth_level, evidence_truth_level, summary_degraded_reasons}<br>values 为 stride/as_type 后完整嵌套数值数组，最多256标量；values_status=complete；超限为values=null/omitted_limit，不截断或伪造空列表。完整同数组仍导出NPZ到values_path。stats反映同一采样数组，含shape/dtype/stride、总体与逐rgba通道有限值min/max/mean和nan/inf_count；TYPELESS 按查询事件绑定的唯一 view 格式解码；没有唯一 view 时保留原始无符号整数并在 stats 标注，忽略 as_type。确定性解码失败在恢复原事件后返回 texture_readback_decode_failed。通道指解码数组分量，不证明纹理存在物理alpha。非有限值使用NaN/Infinity/-Infinity字符串，不转成0。<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'rect',
@@ -437,9 +408,7 @@ OPERATIONS = [
                    'constraints.<br>flip_y (boolean, optional): See input_schema for '
                    'constraints.<br>include_alpha (boolean, optional): See input_schema for '
                    'constraints.',
-  'returns_raw': 'ok (bool)<br>data (dict): {image_path, image_mapping}. image_mapping reports native source_size, effective_scale, image-space content_rect and flip_y, or an unavailable reason when dimensions are missing.<br>artifacts (list)<br>error '
-                 '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
+  'returns_raw': 'ok (bool)<br>data (dict): {image_path, image_mapping, artifact_path, saved_path, name_info, texture_format, resolved_event_id, texture_id, target_source, binding_truth_level, visual_truth_level, evidence_truth_level, summary_degraded_reasons}. image_mapping reports native source_size, effective_scale, image-space content_rect and flip_y, or an unavailable reason when dimensions are missing.<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'texture_id',
                   'overlay',

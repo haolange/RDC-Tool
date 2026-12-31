@@ -260,7 +260,7 @@ async def _vfs_draws_node(parts: List[str], path: str, args: Dict[str, Any]) -> 
                         str(shader.get("stage", "")).lower(),
                         f"/draws/{event_id}/pipeline/shaders/{str(shader.get('stage', '')).lower()}",
                         kind="object",
-                        title=str(shader.get("entry", "") or shader.get("stage", "")),
+                        title=str(shader.get("entry_point", "") or shader.get("stage", "")),
                         requires_session=True,
                         canonical_tools=["pipeline.get_shader"],
                     )
@@ -285,7 +285,7 @@ async def _vfs_draws_node(parts: List[str], path: str, args: Dict[str, Any]) -> 
                     str(shader.get("stage", "")).lower(),
                     f"/draws/{event_id}/shaders/{str(shader.get('stage', '')).lower()}",
                     kind="object",
-                    title=str(shader.get("entry", "") or shader.get("stage", "")),
+                    title=str(shader.get("entry_point", "") or shader.get("stage", "")),
                     requires_session=True,
                     canonical_tools=["pipeline.get_shader"],
                 )
@@ -393,52 +393,47 @@ async def _vfs_resource_like_node(parts: List[str], path: str, args: Dict[str, A
     raise ValueError(f"Unsupported VFS path: {_vfs_normalize_path(path)}")
 
 
-async def _vfs_pipeline_like_node(parts: List[str], path: str, args: Dict[str, Any], *, event_id: Optional[int] = None) -> Dict[str, Any]:
+async def _vfs_pipeline_like_node(parts: List[str], path: str, args: Dict[str, Any]) -> Dict[str, Any]:
     session_id = _vfs_require_session_id(path, args)
     call_args: Dict[str, Any] = {"session_id": session_id}
-    if event_id is not None:
-        call_args["event_id"] = int(event_id)
     state_payload = await _vfs_call("pipeline.get_state", call_args)
     state = state_payload.get("pipeline_state", {})
-    title_suffix = f" at event {event_id}" if event_id is not None else ""
-    base_path = _vfs_normalize_path(path)
 
-    if len(parts) == 1 or (event_id is not None and len(parts) == 3):
+    if len(parts) == 1:
         entries = [
-            _vfs_entry("summary", f"{base_path}/summary", kind="object", title="Pipeline summary", requires_session=True, canonical_tools=["pipeline.get_state"]),
-            _vfs_entry("shaders", f"{base_path}/shaders", title="Bound shaders", requires_session=True, canonical_tools=["pipeline.get_state", "pipeline.get_shader"]),
+            _vfs_entry("summary", "/pipeline/summary", kind="object", title="Pipeline summary", requires_session=True, canonical_tools=["pipeline.get_state"]),
+            _vfs_entry("shaders", "/pipeline/shaders", title="Bound shaders", requires_session=True, canonical_tools=["pipeline.get_state", "pipeline.get_shader"]),
         ]
-        return _vfs_node(base_path, kind="object", title=f"Pipeline{title_suffix}", requires_session=True, canonical_tools=["pipeline.get_state"], data=state, entries=entries)
+        return _vfs_node(path, kind="object", title="Pipeline", requires_session=True, canonical_tools=["pipeline.get_state"], data=state, entries=entries)
 
-    tail_index = 1 if event_id is None else 3
-    tail = parts[tail_index]
+    tail = parts[1]
     if tail == "summary":
         summary_payload = await _vfs_call("pipeline.get_state", call_args)
-        return _vfs_node(path, kind="object", title=f"Pipeline summary{title_suffix}", requires_session=True, canonical_tools=["pipeline.get_state"], data=summary_payload.get("pipeline_state", {}))
+        return _vfs_node(path, kind="object", title="Pipeline summary", requires_session=True, canonical_tools=["pipeline.get_state"], data=summary_payload.get("pipeline_state", {}))
     if tail == "shaders":
         shaders = list(state.get("shaders", []) or []) if isinstance(state, dict) else []
-        if len(parts) == tail_index + 1:
+        if len(parts) == 2:
             entries = [
                 _vfs_entry(
                     str(shader.get("stage", "")).lower(),
-                    f"{base_path}/shaders/{str(shader.get('stage', '')).lower()}",
+                    f"/pipeline/shaders/{str(shader.get('stage', '')).lower()}",
                     kind="object",
-                    title=str(shader.get("entry", "") or shader.get("stage", "")),
+                    title=str(shader.get("entry_point", "") or shader.get("stage", "")),
                     requires_session=True,
                     canonical_tools=["pipeline.get_shader"],
                 )
                 for shader in shaders
                 if shader.get("stage")
             ]
-            return _vfs_node(path, kind="directory", title=f"Pipeline shaders{title_suffix}", requires_session=True, canonical_tools=["pipeline.get_state", "pipeline.get_shader"], data={"shaders": shaders}, entries=entries)
-        stage = str(parts[tail_index + 1]).lower()
+            return _vfs_node(path, kind="directory", title="Pipeline shaders", requires_session=True, canonical_tools=["pipeline.get_state", "pipeline.get_shader"], data={"shaders": shaders}, entries=entries)
+        stage = str(parts[2]).lower()
         try:
             shader_payload = await _vfs_call("pipeline.get_shader", {**call_args, "stage": stage})
         except CoreError as exc:
             if exc.code == "shader_not_bound":
-                return _vfs_unavailable_shader_node(path, stage=stage, title=f"{stage.upper()} shader{title_suffix}", exc=exc)
+                return _vfs_unavailable_shader_node(path, stage=stage, title=f"{stage.upper()} shader", exc=exc)
             raise
-        return _vfs_node(path, kind="object", title=f"{stage.upper()} shader{title_suffix}", requires_session=True, canonical_tools=["pipeline.get_shader"], data=shader_payload.get("shader", {}))
+        return _vfs_node(path, kind="object", title=f"{stage.upper()} shader", requires_session=True, canonical_tools=["pipeline.get_shader"], data=shader_payload.get("shader", {}))
 
     raise ValueError(f"Unsupported VFS path: {_vfs_normalize_path(path)}")
 

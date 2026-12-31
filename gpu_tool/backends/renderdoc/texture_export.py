@@ -15,6 +15,7 @@ from gpu_tool.backends.renderdoc import artifact_payloads, context_records, live
 from gpu_tool.core import envelope, worker_state
 from gpu_tool.errors import CoreError
 from gpu_tool.native.renderdoc import renderdoc_api
+from gpu_tool.native.renderdoc.native_values import enum_label
 
 
 def _texture_export_channels(channels_value: Any) -> Dict[str, bool]:
@@ -442,8 +443,7 @@ def _mesh_format_payload(mesh: Any) -> Dict[str, Any]:
         "index_byte_size": int(getattr(mesh, "indexByteSize", 0) or 0),
         "index_byte_stride": int(getattr(mesh, "indexByteStride", 0) or 0),
         "num_indices": int(getattr(mesh, "numIndices", 0) or 0),
-        "topology": str(getattr(mesh, "topology", "") or ""),
-        "topology_name": getattr(getattr(mesh, "topology", None), "name", None),
+        "topology": enum_label(mesh.topology),
         "base_vertex": int(mesh.baseVertex) if hasattr(mesh, "baseVertex") else None,
         "allow_restart": getattr(mesh, "allowRestart", None),
         "restart_index": getattr(mesh, "restartIndex", None),

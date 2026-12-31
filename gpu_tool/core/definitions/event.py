@@ -67,7 +67,7 @@ OPERATIONS = [
                    'constraints.<br>include_drawcalls (boolean, optional): See input_schema for '
                    'constraints.<br>projection (object, optional): See input_schema for '
                    'constraints.',
-  'returns_raw': 'ok (bool)<br>data (dict): {root, pagination}<br>artifacts (list)<br>error '
+  'returns_raw': 'ok (bool)<br>data (dict): {root, pagination}. A node: {event_id, name, flags{is_draw, is_dispatch, is_marker, is_copy, is_resolve, is_clear, is_pass_boundary}, num_indices, num_vertices, num_instances, depth, outputs[8], children}; its marker name is the name of the is_marker node above it<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)'
                  '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
@@ -301,12 +301,7 @@ OPERATIONS = [
                    'max_nodes<br>object_path (array): child indices within one '
                    'chunk<br>child_offset (integer): resume direct children<br>value_offset '
                    '(integer): resume string characters',
-  'returns_raw': 'data: typed calls, total, offset, next_offset, node_budget_exhausted. Exactly '
-                 'one event_id/chunk_indices; child and character omissions explicit. Buffers '
-                 'referenced without automatic export. Invalid event/chunk and missing structured '
-                 'data fail. Each node includes object_path; continue a single chunk using '
-                 'next_child_offset or next_value_offset.'
-                 '<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
+  'returns_raw': 'data: {scope, calls, total, offset, next_offset, node_budget_exhausted}. Exactly one event_id/chunk_indices; child and character omissions explicit. Buffers referenced without automatic export. Invalid event/chunk and missing structured data fail. Each node includes object_path; continue a single chunk using next_child_offset or next_value_offset.<br>Missing-event rejection includes failure_stage=validate_event, effects_attempted=false and context_preserved=true with category validation only when no native effects were attempted and the entry replay, event, replacements and affected records are unchanged; otherwise category runtime and no such proof. event_not_found names the nearest valid events before and after and the last event id; an API-call event id inside an action resolves to that action and is reported as resolved_from_event_id and event_resolutions.',
   'param_names': ['session_id',
                   'event_id',
                   'chunk_indices',

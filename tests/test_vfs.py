@@ -196,3 +196,24 @@ def test_vfs_tree_draws_defers_action_details(monkeypatch) -> None:
         "unavailable_reason": "vfs_tree_summary_mode",
     }
     assert child.get("children", []) == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("path", ["/pipeline", "/shaders"])
+def test_vfs_tree_descends_into_bound_shaders(monkeypatch, path) -> None:
+    async def _fake_dispatch(tool_name: str, args: dict[str, object], **_: object) -> dict[str, object]:
+        if tool_name == "pipeline.get_state":
+            data = {"pipeline_state": {"shaders": [{"stage": "ps", "entry_point": "main_ps"}]}}
+        else:
+            assert (tool_name, args["stage"]) == ("pipeline.get_shader", "ps")
+            data = {"shader": {"stage": "PS"}}
+        return {"ok": True, "data": data, "error": {}, "meta": {}}
+
+    monkeypatch.setattr(worker, "dispatch_operation", _fake_dispatch)
+    payload = asyncio.run(vfs_ops.dispatch("tree", {"path": path, "session_id": "sess_demo", "depth": 2}))
+
+    shaders = payload.data["tree"]
+    if path == "/pipeline":
+        shaders = next(child for child in shaders["children"] if child["path"] == "/pipeline/shaders")
+    assert shaders["entries"][0]["title"] == "main_ps"
+    assert [child["path"] for child in shaders["children"]] == ["/pipeline/shaders/ps"]

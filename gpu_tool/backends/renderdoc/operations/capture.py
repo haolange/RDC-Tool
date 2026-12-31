@@ -25,6 +25,7 @@ from gpu_tool.core import context_store, envelope, oplog, worker_state
 from gpu_tool.errors import CoreError
 from gpu_tool.models import _new_id
 from gpu_tool.native.renderdoc import action_index, renderdoc_api
+from gpu_tool.native.renderdoc.native_values import enum_label
 
 
 _REPLAY_FACTS = ("set_frame", "get_frame_info", "get_api_properties")
@@ -73,8 +74,8 @@ async def _read_replay(action: str, session_id: str, args: Dict[str, Any]) -> en
     if action == "get_api_properties":
         props = await renderdoc_api._offload(controller.GetAPIProperties)
         api_properties = {
-            "pipeline_type": str(getattr(props, "pipelineType", "")),
-            "local_renderer": str(getattr(props, "localRenderer", "")),
+            "pipeline_type": enum_label(props.pipelineType),
+            "local_renderer": enum_label(props.localRenderer),
             "shader_debugging": bool(getattr(props, "shaderDebugging", False)),
         }
         return envelope.success(api_properties=api_properties)
