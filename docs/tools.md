@@ -37,4 +37,6 @@ JSON 是稳定协议。TSV 只是列表/导航输出的表格投影；嵌套的 
 
 `pipeline.get_state` 是统一的状态查询：用 `detail=summary|full` 和可选的 `sections` 选择 shader、输出目标、拓扑、viewport/scissor、blend、depth/stencil 或绑定。`event.get_action_tree` 负责有界的树浏览与表格投影；`session.get_replay_events` 是供嵌入式导航使用的完整轻量事件索引。`resource.list_all(kind=all|texture|buffer)` 负责资源发现。纹理统计类操作读入内存，不生成 artifact；只有 `get_data`、导出与显式保存证据才会写盘。
 
+性能数据先看 `device.get_capabilities`：它说明这个 GPU 能提供什么、缺什么以及怎样解锁。逐事件数值用 `metric.sample`，两次测量用 `metric.compare`，需要时间线或厂商硬件数据用 `trace.collect` 与 `trace.query`；没有统一操作的厂商能力用对应的厂商 namespace 或 `native.run`。
+
 简单的单行参数可以用 `--args-json`。多行 shader 源码、Windows 路径、内嵌引号或任何复杂 JSON，请把对象写进 UTF-8 文件后用 `--args-file`；`--args-json` 解析失败时，CLI 错误会提示改用这种方式。

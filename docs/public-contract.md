@@ -101,7 +101,7 @@ CLI 等待操作结果时不设总截止时间：daemon 记录的 `(pid, birth)`
 
 `metric.sample`、`metric.get_event_durations` 与 `metric.get_frame_timing` 返回同一种结构：`conditions` 说明在什么条件下测的，`measurements` 是逐事件或整帧的数值。数值保留原生单位；读不到的条件写 `unknown`，例如 RenderDoc 不提供时钟状态。
 
-- 指标用 `metric_id`（`renderdoc:<counter id>`）或 `unified` 名称引用。图形 API 自己定义的指标在各家 GPU 上含义相同，`mapping` 为 `equivalent`；厂商硬件 counter 为 `native_only`，名称相似也不表示可以跨厂商比较。
+- 指标用 `metric_id`（`renderdoc:<counter id>`，Android 设备上为 `perfetto:<counter id>`）或 `unified` 名称引用。图形 API 自己定义的指标在各家 GPU 上含义相同，`mapping` 为 `equivalent`；厂商硬件 counter 为 `native_only`，只有分类能确定时为 `approximate`；名称相似也不表示可以跨厂商比较。
 - `source` 是真实的数据来源（`gpu_timestamp`、`pipeline_statistics`、`occlusion_query`、`gpuperfapi`、`nvperf`、`vk_khr_performance_query` 等）。API 统计从不冒充硬件 counter。
 - `metric.compare` 只比较测量条件相同的两组结果。backend、设备、驱动、API、预热次数、采集方式或 pass 数已知且不同时返回 `measurement_conditions_differ`；两侧都读不到的条件列入 `unverified_conditions`。捕获与 shader 替换是被比较的对象，不算条件，差异写在 `workloads`。
 - 判定依据是差值的 95% 置信区间，每侧至少 2 次采样，否则为 `undetermined`。提供 `restored`（撤销改动后再测）时，它与 `baseline` 的差作为机器漂移，变化必须超出漂移才算数。逐事件结果各自按 95% 判定，事件很多时会有少量偶然越界，应结合 `total` 或增加采样确认。
@@ -196,6 +196,26 @@ SPIR-V 精度 patch 的目标是 ID 操作数：`variables` 接受 `%7` 或 ID �
 ## 图像比较
 
 图像文件差异比较解码后的归一化 RGBA 值，按所选指标 `mse`、`max_abs`、`psnr`、`ssim` 计算（默认前三项）。未知或空的指标选择明确失败，不会静默省略请求的指标。完全相同时 PSNR 为 JSON null 并附 `psnr_status=infinite`。SSIM 使用有效的 11x11 Gaussian 窗口、sigma 1.5、总体协方差、数据范围 1，取 RGBA 各通道得分的均值；请求 SSIM 时任一维度小于 11 像素的图像失败。不缩放、不对齐图像。差异 PNG 是不透明 RGB，alpha 差异以灰度可视化，而非输出透明度。差异分数描述变化，不说明是否修复了渲染。参考：Wang et al., https://www.cns.nyu.edu/pub/eero/wang03-reprint.pdf。
+
+Android 设备同样出现在 `device.list`（`android:<serial>`），`metric.list`、`metric.describe` 与 `device.get_capabilities` 接受它的 `device_id`，不需要回放。
+
+## Trace
+
+`trace.collect` 记录，`trace.load` 读入别处录制的 Perfetto trace 或 Nsight 导出，`trace.query` 汇总；三种来源的查询结果结构相同。
+
+| 来源 | 记录什么 | 可用分组 |
+|---|---|---|
+| `renderdoc` | 回放中逐事件的耗时与指标，没有时间线 | `event`、`pass`、`span` |
+| `perfetto` | Android 驱动的 render stage 与 counter。`session_id` 方式记录 GPU Tool 反复回放的捕获，`device_id` 方式记录设备当时的工作 | `span`、`interval`；驱动给出标签时有 `event`、`pass` |
+| `nsight` | 独立回放进程或应用的 GPU Trace 导出表格，没有时间线 | `event`、`pass`、`span` |
+
+- 实际可用的分组以返回的 `groupings` 为准，请求其他分组返回 `trace_grouping_unavailable`。
+- 工作只凭 `EID:<n>` 标签对应到捕获事件。没有标签的部分不归给任何事件，原因列在 `gaps`。
+- counter 按采样换算：`coverage` 是有采样覆盖的时间比例，`undersampled` 表示这组工作短于采样间隔，此时数值只是估计。
+- `nsight` 回放的是原始捕获，会话中有 shader 替换时返回 `replacements_not_traced`。
+- 厂商输出不是已知结构时返回 `unrecognized_format`，`details.raw_files` 给出保留的原始文件；表格可用 `artifact.read_table` 查看。
+
+厂商操作（`nvidia.*`、`android.*`、`arm.*`、`apple.*`）保留厂商自己的参数与名称。effect `external_tool` 表示操作按调用方给出的程序、应用或参数启动外部程序，调用方应先得到用户同意；命令固定的采集与报告不带它。
 
 `artifact.diff_images` 可选在两张尺寸相同的源图中比较显式像素 `region`（`x`、`y`、`width`、`height`）。空、畸形或越界的矩形被拒绝而不是裁剪。指标报告原始 `source_size` 与有效 `region`；导出的差异图尺寸等于区域尺寸。SSIM 的 11 像素下限作用于所选区域。省略 region 时测量整图。这支持分别测量目标区与对照区，不改变输入图像或回放身份。
 

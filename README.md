@@ -1,8 +1,8 @@
 ﻿# GPU Tool
 
-面向 Agent 与人工使用的 RenderDoc `.rdc` 回放 CLI。
+面向 Agent 与人工使用的 GPU 调试与性能分析工具：回放 RenderDoc `.rdc` 捕获并做整帧分析，同时接入 NVIDIA、AMD、Intel、Android、ARM 与 Apple 的性能数据和厂商工具。提供 CLI 与 Python SDK。
 
-**平台：** 已发布 Windows x64 本地回放与 Android 远端回放。Linux x64 是已支持的主机布局（运行目录 `binaries/linux/x64`，launcher `bin/gpu-tool`），正式产物随下一轮同源构建提供，目前没有发布 Linux 包。原生 preview 窗口只在 Windows 上提供；无窗口观察 `session.observe` 在所有主机可用。**RenderDoc 基线：** 见 [发布基线](docs/release-baseline.md)。
+**平台：** 已发布 Windows x64 本地回放与 Android 远端回放。Linux x64 是已支持的主机布局（运行目录 `binaries/linux/x64`，launcher `bin/gpu-tool`），正式产物随下一轮同源构建提供，目前没有发布 Linux 包。Apple 芯片的 macOS（`darwin-arm64`）只能使用不需要 RenderDoc 的能力，如 Metal、Streamline 与 Android 工具，同样尚未发布。原生 preview 窗口只在 Windows 上提供；无窗口观察 `session.observe` 在所有主机可用。**RenderDoc 基线：** 见 [发布基线](docs/release-baseline.md)。
 
 发行包按主机构建，命名为 `gpu-tool-<version>-<host_target>.zip`，目前发布的是 `windows-x64`。从 [Releases](https://github.com/haolange/GPU-Tool/releases) 下载并解压，运行 `install.cmd`，打开新终端后执行：
 
@@ -40,7 +40,7 @@ gpu-tool completion powershell
 bash bin/gpu-tool --json doctor
 ```
 
-`bin/gpu-tool.cmd`（Windows）与 `bin/gpu-tool`（Linux x86_64 运行捆绑的 python3.14；MSYS/Cygwin 运行 Windows 捆绑 Python）都按自身位置确定安装根目录，可在任意工作目录运行。launcher 没有私有 CLI 参数，只把参数原样交给同安装的捆绑 Python 与 `cli/run_cli.py`；缺少捆绑 Python 时直接失败，不回退到系统 Python。
+`bin/gpu-tool.cmd`（Windows）与 `bin/gpu-tool`（Linux x86_64 与 macOS arm64 运行捆绑的 python3.14；MSYS/Cygwin 运行 Windows 捆绑 Python）都按自身位置确定安装根目录，可在任意工作目录运行。launcher 没有私有 CLI 参数，只把参数原样交给同安装的捆绑 Python 与 `cli/run_cli.py`；缺少捆绑 Python 时直接失败，不回退到系统 Python。
 
 ## Smoke
 

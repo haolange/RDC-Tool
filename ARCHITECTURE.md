@@ -92,8 +92,19 @@ Pass、资源版本、来源追溯、Capture Diff 与 shader 指纹是确定性�
 ### 度量与设备
 
 - `core/metrics.py` 与 `core/devices.py` 是所有 backend 共用的模型：指标带来源与跨厂商映射，测量带条件，能力带状态、原因和解锁步骤。读不到的字段一律为 `unknown`，不推测。
+- Android 设备经 adb 读取，不需要 root，也不需要打开回放：驱动向 Perfetto 注册了什么数据源，就报告什么指标。
 - `native/renderdoc/counters.py` 与 `gpus.py` 只表达 RenderDoc 自己的 counter 与 GPU；`backends/renderdoc/metrics.py` 与 `devices.py` 把它们翻译成共用模型。厂商计数库由 RenderDoc 加载，`source` 标明真实来源。
 - 判断差异是否超过噪声由 `computation/measurement.py` 完成，只接收普通数据，因此任何 backend 的测量都用同一套条件校验与统计。
+
+### 统一 trace
+
+`trace.*` 把不同来源的记录变成同一种数据再查询：
+
+- `computation/trace.py` 是共用模型。`Span` 是一段 GPU 工作，可以带捕获事件、pass、时间与自身指标；`Series` 是按时间采样的 counter。按事件、pass、片段或时间段汇总只在这里实现一次，不认识任何来源。
+- 每个来源只负责翻译：RenderDoc 的逐事件测量在 `backends/renderdoc/traces.py`，Android 驱动的 Perfetto 记录在 `backends/android/traces.py`，Nsight 的导出表格在 `backends/nvidia/traces.py`。`core/traces.py` 负责保存、读取与登记产物。
+- 工作对应到捕获事件只凭 `EID:<n>` 标签。来源没有标签时保留驱动自己的 render pass 与时间线，不按顺序或名称猜测。缺了什么写入 `gaps`。
+- 格式没有公开文档的厂商输出不做推断：Nsight 表格只使用带标签的行与写明单位的列，列名原样保留；认不出时返回 `unrecognized_format` 并保留原始文件。
+- 厂商独有的参数与结果留在 `nvidia.*`、`android.*`、`arm.*`、`apple.*`，它们的原始输出可以交给 `trace.load`。Streamline 与 Metal 的输出目前没有可靠的事件或时间对应，因此不接入 `trace.*`。
 
 ### 操作结果
 

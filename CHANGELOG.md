@@ -21,6 +21,11 @@
 - 删除 `capture.get_driver_info`：它把 API 枚举当作设备名，驱动版本恒为空。GPU 身份改由 `device.get_capabilities` 提供。`capture.open_replay` 不再返回恒为空的 `api_properties`。
 - 操作定义新增 `backends`，catalog 随之公布每个操作由哪些 backend 实现。
 - 依赖 fork 修复（`haolange/renderdoc@fb7885f`）：同一进程同时打开两个 Vulkan 捕获时，先打开的捕获此前读不到任何 descriptor。未包含该提交的原生库上，`graph.diff_captures` 会把 Vulkan 绑定误报为差异。
+- 新增 `trace.collect`、`trace.load` 与 `trace.query`：RenderDoc、Perfetto 与 Nsight 三种来源共用一种结果结构。工作只凭 `EID:<n>` 标签对应到捕获事件。
+- 新增 `nvidia.collect_gpu_trace`、`android.list_gpu_data_sources`、`android.collect_perfetto`、`arm.collect_streamline`、`arm.report_streamline`、`apple.inspect_gputrace`、`apple.collect_performance` 与 `artifact.read_table`。
+- `device.list`、`device.get_capabilities`、`metric.list` 与 `metric.describe` 覆盖 Android 设备与 Mac 的 GPU；AMD 与 Intel 的硬件 counter 归入统一分类，标为 `approximate`。
+- 新增主机布局 `darwin-arm64`，只启动 `tools` worker。平台层把 Linux 与 macOS 的差异分到 `_linux.py` 与 `_darwin.py`；Unix socket 文件名缩短，以适应 macOS 较长的 `TMPDIR`。
+- 新增 `scripts/probe_native_tools.py`：录下厂商工具的真实帮助与输出并脱敏。
 - `check_identity` 改为全仓白名单检查：除历史记录、`.qoder/` 与 `binaries/` 外，出现旧产品名或旧操作名即失败。
 
 ## 1.3.1 — 2026-12-26

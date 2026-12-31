@@ -19,6 +19,8 @@
 
 每个 capture 只能在与录制驱动兼容的设备上回放：前两个由 NVIDIA Vulkan 驱动录制，标为 `nvidia-vulkan`；`vkcube_lavapipe.rdc` 录自 Mesa lavapipe，标为 `software-vulkan`，已在 lavapipe 与 Windows SwiftShader 上回放，其他 Vulkan 实现可能因内存要求不同而拒绝。`multipass_*.rdc` 同样录自 lavapipe、标为 `software-vulkan`，目前只在 lavapipe 上回放过。`fixtures.json` 是机器可读清单，测试按 `device`、大小与哈希选择输入。新增 capture 时同时更新本表与 `fixtures.json`；复制第三方资产时还要更新 `THIRD_PARTY_NOTICES.md`。
 
+`perfetto/` 是 Android GPU trace 的样本：`labelled.pftrace`（驱动给出 `EID:<n>` 标签与多级 render stage）、`indexed.pftrace`（通过 interned 描述引用 stage 与 counter）和 `service_state.pb`（设备报告的数据源）。它们不来自真机，由 [`perfetto/generate.py`](perfetto/generate.py) 用 PyPI 包 `perfetto` 中的官方 protobuf 类写出，用来核对本库自己的最小解析器；数值是任意选定的。修改时在装有 `perfetto` 与 `protobuf` 的 Python 中运行该脚本。
+
 规则：
 
 - 只允许来源与许可证明确的小型公开 capture。

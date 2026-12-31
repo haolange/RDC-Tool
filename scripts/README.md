@@ -38,4 +38,12 @@ bash scripts/smoke_cli.sh --rdc "C:/path/sample.rdc" --context cli-smoke
 
 `smoke_cli.sh` 直接调用 `bin/gpu-tool` 执行 doctor、工具发现，以及传入 `--rdc` 时的 capture/session 链路，日志写入 `intermediate/logs/smoke_cli.log`。`preview_geometry_smoke.py` 经公开 launcher 验证 preview 窗口几何，preview 行为变化时与 CLI 文档同步。需要可清理的独立输出根时，先设置 `GPU_TOOL_INTERMEDIATE_ROOT`。
 
+## 厂商工具探针
+
+`probe_native_tools.py` 在有真实硬件的机器上录下厂商工具的版本、帮助与真实输出，用来核对 [未验证假设](../docs/tool-convergence-tasks.md) 并制作测试 fixture。它只经公开操作工作，失败也作为答案写入 `report.json`；本机用户名、主机名、路径、包名与设备序列号会被替换，交出前仍应人工看一遍：
+
+```bash
+bin/gpu-tool run scripts/probe_native_tools.py --output probe --capture frame.rdc
+```
+
 正式发布要求干净的已提交检出；发行清单与 SBOM 记录完整的 `source_revision`，门禁按 HEAD 核对该提交与每个随包源码文件。

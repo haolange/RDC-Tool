@@ -8,6 +8,9 @@
 - 性能测量附带设备、驱动、采样与来源等条件，`metric.compare` 判断两次测量的差异是否超过噪声。`metric.get_event_durations` 的单位改为秒，`metric.sample` 的参数改为 `metric_ids`。
 - 可以列出本机 GPU、查看每个 GPU 能提供哪些观测能力及解锁方法，并指定捕获在哪个 GPU 上回放。
 - 新增 Python SDK 与 `gpu-tool run <script.py>`：一个脚本连续执行多个操作，shader 替换实验自动还原并比较改动前后的测量，见 [Python SDK](python-sdk.md)。
+- 新增统一 Trace：RenderDoc 回放、Android 驱动的 Perfetto 数据与 Nsight GPU Trace 用同一组操作记录，按事件、pass 或时间段查询。Android 设备不需要 root。
+- 新增各厂商自己的采集操作：Nsight GPU Trace、Perfetto、Streamline 与 Metal 命令行工具。
+- 支持 Apple 芯片的 macOS（`darwin-arm64`）：可以使用 Metal、Streamline 与 Android 工具；RenderDoc 没有 macOS 版本，需要回放的操作返回 `backend_unavailable`。
 - 可以直接运行本机安装的厂商工具（Nsight Graphics、Metal 命令行工具、Streamline、adb）：`gpu-tool native <tool> -- <参数>` 用于手工操作，`native.run` 用于自动化并登记产物。
 - 同时打开两个 Vulkan 捕获时，先打开的捕获不再丢失绑定信息（需要随 2.0.0 重建的原生库）。
 - 没有 RenderDoc 运行库的主机可以使用不需要回放的操作，其余操作返回 `backend_unavailable`。
