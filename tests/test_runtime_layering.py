@@ -15,7 +15,7 @@ from gpu_tool.core.operations import session, system
 
 ROOT = Path(__file__).resolve().parents[1] / "gpu_tool"
 # From the public surface down. Whatever is not listed is a base module that anything may use.
-LAYERS = [{"cli", "cli_batch", "sdk"}, {"daemon"}, {"backends"}, {"native"}, {"host"}, {"core"}]
+LAYERS = [{"cli", "cli_batch", "cli_run", "sdk"}, {"daemon"}, {"backends"}, {"native"}, {"host"}, {"core"}]
 BASE = len(LAYERS)
 # The replay services restore and probe each other; this is the one cycle allowed.
 REPLAY_SERVICES = {"replay_access", "session_recovery", "shader_patches", "truth_matrix", "visual_target"}

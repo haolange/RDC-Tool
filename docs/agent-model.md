@@ -1,6 +1,6 @@
 ﻿# Agent 模型
 
-Agent 把 `gpu-tool` 当作纯 CLI 使用，经 shell 工具调用 `gpu-tool` 命令。命令入口是安装内的 launcher：Windows 为 `bin/gpu-tool.cmd`；`bin/gpu-tool` 在 Linux x86_64 上使用捆绑的 `python3.14`，在 MSYS/Cygwin 下使用 Windows 捆绑 Python。缺少捆绑 Python 时 launcher 直接失败，不回退到系统 Python。GPU Agent 的配对方式见 [agent-integration.md](agent-integration.md)。
+Agent 经 shell 工具调用 `gpu-tool` 命令；批量读取与 shader 实验可写成 [Python SDK](python-sdk.md) 脚本，同样经 `gpu-tool run` 调用。命令入口是安装内的 launcher：Windows 为 `bin/gpu-tool.cmd`；`bin/gpu-tool` 在 Linux x86_64 上使用捆绑的 `python3.14`，在 MSYS/Cygwin 下使用 Windows 捆绑 Python。缺少捆绑 Python 时 launcher 直接失败，不回退到系统 Python。GPU Agent 的配对方式见 [agent-integration.md](agent-integration.md)。
 
 ## 就绪与 context
 

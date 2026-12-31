@@ -9,17 +9,16 @@ import logging
 import os
 import re
 import sys
-import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from gpu_tool import __version__ as TOOL_VERSION, timeout_policy
+from gpu_tool.cli_run import run_script
 from gpu_tool.core import operation_arguments
 from gpu_tool.core.assert_service import AssertService
 from gpu_tool.core.catalog import SOURCE_PATH, catalog_payload, describe_operation, load_tool_catalog
-from gpu_tool.core.contracts import SCHEMA_VERSION, canonical_error, canonical_success
+from gpu_tool.core.contracts import SCHEMA_VERSION, canonical_error, canonical_exception, canonical_success
 from gpu_tool.daemon.client import (
-    DaemonExecInterrupted,
     attach_client,
     cancel_request,
     cleanup_stale_daemon_states,
@@ -27,6 +26,8 @@ from gpu_tool.daemon.client import (
     daemon_request,
     detach_client,
     ensure_daemon,
+    ensure_daemon_state,
+    execute_operation,
     heartbeat_client,
     read_context_status,
     stop_daemon,
@@ -70,20 +71,6 @@ def _print_json(payload: Dict[str, Any]) -> None:
 
 def _write_stdout(text: str) -> None:
     safe_stream_write(text + "\n", sys.stdout)
-
-
-def _exception_error_payload(result_kind: str, exc: Exception, *, transport: str = "cli") -> Dict[str, Any]:
-    code = str(getattr(exc, "code", "") or "runtime_error")
-    category = str(getattr(exc, "category", "") or "runtime")
-    details = getattr(exc, "details", {})
-    return canonical_error(
-        result_kind=result_kind,
-        code=code,
-        category=category,
-        message=str(exc),
-        details=details if isinstance(details, dict) else {},
-        transport=transport,
-    )
 
 
 def _parse_json_object(raw: str, *, source: str) -> Dict[str, Any]:
@@ -188,20 +175,7 @@ def _extract(payload: Dict[str, Any], key: str, default: Any = None) -> Any:
 _cli_owner_pid: Optional[int] = None
 
 
-def _ensure_daemon_state(context: str) -> Dict[str, Any]:
-    ok, message, state = ensure_daemon(context=context, owner_pid=_cli_owner_pid)
-    if not ok:
-        raise RuntimeError(message)
-    if not state:
-        raise RuntimeError("daemon did not return state")
-    return state
-
-
 _REQUEST_ID_RE = re.compile(r"[A-Za-z0-9._:-]{1,128}")
-
-
-def _new_request_id() -> str:
-    return f"req_{uuid.uuid4().hex[:16]}"
 
 
 def _write_progress_frame(frame: Dict[str, Any]) -> None:
@@ -220,34 +194,9 @@ def _daemon_exec(
     no_progress_ms: Optional[int] = None,
     on_frame: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> Dict[str, Any]:
-    state = _ensure_daemon_state(context)
-    try:
-        resp = daemon_request(
-            "exec",
-            params={"operation": operation, "args": args, "transport": "cli", "remote": remote,
-                    "request_id": request_id or _new_request_id(),
-                    "no_progress_ms": timeout_policy.DEFAULT_NO_PROGRESS_MS if no_progress_ms is None else no_progress_ms,
-                    "stream": on_frame is not None},
-            context=context,
-            state=state,
-            on_frame=on_frame,
-        )
-    except DaemonExecInterrupted as exc:
-        return canonical_error(result_kind=operation, code=exc.code, category=exc.category, message=str(exc),
-                               details=exc.details, transport="cli")
-    if not bool(resp.get("ok")):
-        # The daemon refused the request itself (budget, duplicate id): the
-        # operation never ran, and its result kind is still the operation.
-        err = resp.get("error") if isinstance(resp.get("error"), dict) else {}
-        return canonical_error(result_kind=operation, code=str(err.get("code") or "daemon_error"),
-                               category=str(err.get("category") or "runtime"),
-                               message=str(err.get("message") or "daemon rejected the request"),
-                               details=err.get("details") if isinstance(err.get("details"), dict) else {},
-                               transport="cli")
-    result = resp.get("result")
-    if not isinstance(result, dict):
-        raise RuntimeError("daemon returned invalid result payload")
-    return result
+    """One CLI request: the shared request path, as the process that owns this command line."""
+    return execute_operation(operation, args, transport="cli", context=context, remote=remote, request_id=request_id,
+                             no_progress_ms=no_progress_ms, on_frame=on_frame, owner_pid=_cli_owner_pid)
 
 
 def _daemon_status_payload(context: str) -> Dict[str, Any]:
@@ -297,7 +246,7 @@ def _daemon_status_payload(context: str) -> Dict[str, Any]:
 def _default_session_id(cli_value: Optional[str], context: str = "default") -> str:
     if cli_value:
         return str(cli_value)
-    state = _ensure_daemon_state(context)
+    state = ensure_daemon_state(context, owner_pid=_cli_owner_pid)
     resp = daemon_request("get_state", params={}, context=context, state=state)
     if bool(resp.get("ok")):
         daemon_state = resp.get("result", {}).get("state", {})
@@ -707,7 +656,7 @@ def _safe_capture_open_context_snapshot(context: str) -> Dict[str, Any]:
     try:
         payload = _daemon_exec("session.get_context", {}, context=context)
     except Exception as exc:  # noqa: BLE001
-        nested = _exception_error_payload("session.get_context", exc, transport="cli")
+        nested = canonical_exception("session.get_context", exc, transport="cli")
         return {"ok": False, "error": nested.get("error"), "meta": nested.get("meta", {})}
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
     return {"ok": bool(payload.get("ok")), "data": data, "error": payload.get("error"), "meta": payload.get("meta", {})}
@@ -775,7 +724,7 @@ def _capture_open_error_payload(
         code, category, message = _extract_error_triplet(source_payload)
         source_details = dict((source_payload.get("error") or {}).get("details") or {})
     elif source_exception is not None:
-        nested = _exception_error_payload("gpu_tool.capture.open", source_exception, transport="cli")
+        nested = canonical_exception("gpu_tool.capture.open", source_exception, transport="cli")
         code, category, message = _extract_error_triplet(nested)
         source_details = dict((nested.get("error") or {}).get("details") or {})
     else:
@@ -784,7 +733,7 @@ def _capture_open_error_payload(
     try:
         daemon_status = _daemon_status_payload(context)
     except Exception as exc:  # noqa: BLE001
-        daemon_status = _exception_error_payload("gpu_tool.daemon.status", exc, transport="cli")
+        daemon_status = canonical_exception("gpu_tool.daemon.status", exc, transport="cli")
     daemon_state = daemon_status.get("data", {}).get("state", {}) if isinstance(daemon_status.get("data"), dict) else {}
     context_snapshot = _safe_capture_open_context_snapshot(context)
     details = {
@@ -1142,7 +1091,7 @@ async def _cmd_capture_open(args: argparse.Namespace) -> int:
 
 def _cmd_capture_status(args: argparse.Namespace) -> int:
     context = str(args.daemon_context)
-    state = _ensure_daemon_state(context)
+    state = ensure_daemon_state(context, owner_pid=_cli_owner_pid)
     daemon_state_resp = daemon_request("get_state", params={}, context=context, state=state)
     daemon_state = daemon_state_resp.get("result", {}).get("state", {}) if isinstance(daemon_state_resp, dict) else {}
     snapshot_payload = _daemon_exec("session.get_context", {}, context=context)
@@ -1347,11 +1296,21 @@ async def _cmd_assert_image(args: argparse.Namespace) -> int:
     return EXIT_OK if outcome.passed else EXIT_ASSERT_FAIL
 
 
+class _DaemonContext(argparse.Action):
+    """Remember that a context was chosen: `run` hands only an explicit one to the script."""
+
+    def __call__(self, parser, namespace, values, option_string=None):  # type: ignore[no-untyped-def]
+        namespace.daemon_context = values
+        namespace.daemon_context_given = True
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="gpu-tool", description="GPU Tool daemon-backed CLI")
     parser.add_argument("--version", action="version", version=f"gpu-tool {TOOL_VERSION}")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON output.")
-    parser.add_argument("--daemon-context", default="default", help="Daemon state namespace (default: default)")
+    parser.add_argument("--daemon-context", default="default", action=_DaemonContext,
+                        help="Daemon state namespace (default: default)")
+    parser.set_defaults(daemon_context_given=False)
     parser.add_argument("--owner-pid", type=int, default=None, help="Host process PID used for daemon auto-stop")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -1443,6 +1402,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_batch.add_argument("source")
     p_batch.add_argument("--remote", action="store_true")
     add_execution_budget_args(p_batch)
+
+    p_run = sub.add_parser("run", help="Run a Python script that uses gpu_tool.sdk with this installation's Python")
+    p_run.add_argument("script")
+    p_run.add_argument("script_args", nargs=argparse.REMAINDER, help="Arguments passed to the script")
 
     p_capture = sub.add_parser("capture", help="Capture session helpers")
     s_capture = p_capture.add_subparsers(dest="capture_cmd", required=True)
@@ -1678,7 +1641,7 @@ async def _main_async(args: argparse.Namespace) -> int:
             try:
                 receipt = cancel_request(context=ctx, request_id=str(args.request_id))
             except Exception as exc:  # noqa: BLE001
-                _print_json(_exception_error_payload("gpu_tool.daemon.cancel", exc))
+                _print_json(canonical_exception("gpu_tool.daemon.cancel", exc, transport="cli"))
                 return EXIT_RUNTIME_ERR
             _print_json(canonical_success(result_kind="gpu_tool.daemon.cancel", data=receipt, transport="cli"))
             return EXIT_OK
@@ -1768,10 +1731,14 @@ def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
     logging.getLogger().setLevel(getattr(logging, os.environ.get("GPU_TOOL_LOG_LEVEL", "WARNING").upper(), logging.WARNING))
+    if args.command == "run":
+        # Outside the event loop and the CLI's error envelope: the script owns this process from here.
+        context = str(args.daemon_context) if args.daemon_context_given else None
+        raise SystemExit(run_script(args.script, args.script_args, daemon_context=context))
     try:
         code = asyncio.run(_main_async(args))
     except Exception as exc:  # noqa: BLE001
-        _print_json(_exception_error_payload("gpu_tool.cli", exc, transport="cli"))
+        _print_json(canonical_exception("gpu_tool.cli", exc, transport="cli"))
         code = EXIT_RUNTIME_ERR
     finally:
         global _cli_owner_pid

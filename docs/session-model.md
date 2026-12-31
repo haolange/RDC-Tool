@@ -4,7 +4,7 @@
 
 ## 进程模型
 
-CLI → daemon（每个 `--daemon-context` 一个）→ `renderdoc` 与 `tools` 两个 worker。CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求；daemon 拥有该 context 的状态文件、IPC endpoint、owner 锁与各个 worker，并按操作名选择 worker。`renderdoc` worker 加载 RenderDoc 并持有回放会话；`tools` worker 不加载任何厂商库，执行产物、context 记录与配置操作。worker 在第一次需要时启动，执行 `<领域>.<动作>` 操作并返回 canonical 结果信封。
+CLI 或 [Python SDK](python-sdk.md) → daemon（每个 `--daemon-context` 一个）→ `renderdoc` 与 `tools` 两个 worker。CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求；daemon 拥有该 context 的状态文件、IPC endpoint、owner 锁与各个 worker，并按操作名选择 worker。`renderdoc` worker 加载 RenderDoc 并持有回放会话；`tools` worker 不加载任何厂商库，执行产物、context 记录与配置操作。worker 在第一次需要时启动，执行 `<领域>.<动作>` 操作并返回 canonical 结果信封。
 
 本机没有 RenderDoc 绑定时，`tools` worker 照常工作，需要 RenderDoc 的操作返回 `backend_unavailable`，不启动进程。两个 worker 共享持久化的 context 状态：一个写入后，另一个在下一次操作开始时读入。`system.set_config` 的修改同样经状态文件到达两个 worker，清除 context 时恢复为环境默认值。
 

@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from gpu_tool import cli
+from gpu_tool.core.contracts import canonical_exception
 from gpu_tool.daemon import client
 from gpu_tool.platform import locks
 
@@ -78,7 +79,7 @@ def test_timeout_never_enters_startup_or_unlocks(monkeypatch, fake_clock):
         client.ensure_daemon(context='busy')
     assert fake_clock[0] == pytest.approx(.125)
     assert set(backend.calls) == {'try'}
-    payload = cli._exception_error_payload('gpu_tool.cli', caught.value)
+    payload = canonical_exception('gpu_tool.cli', caught.value, transport='cli')
     assert payload['error']['code'] == 'daemon_start_lock_timeout'
     assert caught.value.details['waiting_for'] == 'file_lock'
     assert caught.value.details['elapsed_seconds'] == pytest.approx(.125)

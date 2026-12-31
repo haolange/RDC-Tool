@@ -1,6 +1,6 @@
 ﻿# gpu-tool-native Agent Playbook
 
-本 playbook 是 Agent 使用 `gpu-tool` 的 canonical gpu-tool-native SOP。它刻意保持为普通仓库文档，而不是某个宿主专属的 skill 文件。运行时契约保持 CLI-only、JSON 优先。
+本 playbook 是 Agent 使用 `gpu-tool` 的 canonical gpu-tool-native SOP。它刻意保持为普通仓库文档，而不是某个宿主专属的 skill 文件。运行时契约以 CLI 与 JSON 优先；脚本化场景见 [Python SDK](python-sdk.md)。
 
 ## 适用范围
 

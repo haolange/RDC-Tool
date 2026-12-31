@@ -2,6 +2,7 @@
 
 ## 2.0.0 — 未发布
 
+- 新增 Python SDK `gpu_tool.sdk`（[用法](docs/python-sdk.md)）：按操作定义生成的 `gpu.<namespace>.<action>`、结构化异常、进度回调、可取消的调用，以及保证还原并核验的 shader 替换实验 `gpu.experiment`。新增命令 `gpu-tool run <script.py>` 用捆绑 Python 运行脚本，新增环境变量 `GPU_TOOL_CONTEXT`。CLI、batch 与 SDK 共用 `daemon/client.py` 的同一请求路径，CLI 行为不变。
 - 产品由 RDC-Tool 改名为 GPU Tool：命令 `gpu-tool`、包 `gpu_tool`、环境变量 `GPU_TOOL_*`、安装脚本 `gpu_tool_install.ps1`。不提供旧命令、旧包名或旧变量的别名。
 - 操作名改为 `<领域>.<动作>`，不再带 `rd.` 前缀，旧名一律无效。归并的 namespace：`rd.replay`、`rd.diag` 并入 `capture`；`rd.macro` 并入 `pipeline`（`scan_pipeline_state` → `pipeline.scan_state`）；`rd.perf` → `metric`（`enumerate_counters`/`describe_counter`/`sample_counters` → `list`/`describe`/`sample`）；`rd.remote` → `renderdoc`；`rd.debug` 与 `rd.shader.debug_start`/`get_debug_state` → `shader_debug`（`start`/`get_state`）；`rd.core` → `system`；`rd.util` → `artifact`（`list_artifacts`/`cleanup_artifacts` → `list`/`cleanup`）。
 - 操作分组由 namespace 唯一决定（`core/definitions` 的 `NAMESPACE_TITLES`），不再逐个手写。

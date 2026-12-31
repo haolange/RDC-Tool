@@ -11,6 +11,7 @@ from gpu_tool.backends.renderdoc.operations import renderdoc as renderdoc_ops
 from gpu_tool.context_snapshot import clear_context_snapshot, save_context_snapshot
 from gpu_tool.core import oplog, worker_state
 from gpu_tool.core.definitions import OPERATIONS
+from gpu_tool.daemon import client as daemon_client
 from gpu_tool.native.renderdoc import remote_bootstrap, renderdoc_api
 from gpu_tool.native.renderdoc.remote_bootstrap import AndroidBootstrapResult
 
@@ -74,8 +75,8 @@ def test_cli_exec_sends_the_request_budget_without_a_total_deadline(monkeypatch)
         captured.update(method=method, **kwargs)
         return {"ok": True, "result": {"ok": True}}
 
-    monkeypatch.setattr(cli, "daemon_request", _fake_daemon_request)
-    monkeypatch.setattr(cli, "_ensure_daemon_state", lambda context: {"context_id": context})
+    monkeypatch.setattr(daemon_client, "daemon_request", _fake_daemon_request)
+    monkeypatch.setattr(daemon_client, "ensure_daemon_state", lambda context, **kwargs: {"context_id": context})
 
     payload = cli._daemon_exec("renderdoc.connect", {"host": "127.0.0.1"}, context="ctx-demo",
                                request_id="req-owned", no_progress_ms=45000)
@@ -97,7 +98,7 @@ def test_cli_exec_sends_the_request_budget_without_a_total_deadline(monkeypatch)
                                          (["--request-id", "has space"], "invalid_request_id")])
 def test_cli_call_rejects_invalid_execution_options_before_contacting_the_daemon(monkeypatch, capsys, flags, code):
     import json
-    monkeypatch.setattr(cli, "_ensure_daemon_state", lambda context: pytest.fail("daemon contacted"))
+    monkeypatch.setattr(daemon_client, "ensure_daemon_state", lambda context, **kwargs: pytest.fail("daemon contacted"))
     args = cli._build_parser().parse_args(["call", "system.get_version", *flags])
     assert asyncio.run(cli._cmd_call(args)) == cli.EXIT_RUNTIME_ERR
     payload = json.loads(capsys.readouterr().out)

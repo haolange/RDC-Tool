@@ -202,8 +202,8 @@ def test_cli_progress_stream_writes_frames_to_stderr_and_the_envelope_to_stdout(
         on_frame({"kind": "heartbeat", "request_id": "req-cli", "ts_ms": 2, "state": "running"})
         return {"ok": True, "result": envelope}
 
-    monkeypatch.setattr(cli, "daemon_request", request)
-    monkeypatch.setattr(cli, "_ensure_daemon_state", lambda context: dict(STATE))
+    monkeypatch.setattr(daemon_client, "daemon_request", request)
+    monkeypatch.setattr(daemon_client, "ensure_daemon_state", lambda context, **kwargs: dict(STATE))
     args = cli._build_parser().parse_args(["call", "system.get_version", "--request-id", "req-cli",
                                            "--no-progress-ms", "60000", "--progress-stream"])
     assert asyncio.run(cli._cmd_call(args)) == cli.EXIT_OK

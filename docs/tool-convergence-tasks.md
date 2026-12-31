@@ -12,7 +12,7 @@
 | B1 改名与重新分层 | B0 | 通过 | 改名完成；分层由层级测试守护；`renderdoc` 与 `tools` 两个 worker 在候选上真实验证：分别终止一个，另一个的进程与会话不变，丢失的回放可关闭后重开 |
 | B2 确定性计算 | B1 | 待验证 | Pass、Render Graph、资源版本、来源追溯、Capture Diff、Shader 指纹。Vulkan 在候选上真实验证：样例全部资源的版本与源码逐项一致，6 个错误变体各自只报出注入的差异，前后当前事件不变。D3D 的 load/store 名称、UAV 方向与指纹只用文本样本测试，需在 Windows 用真实 D3D11/D3D12 捕获核对 |
 | B3 度量、设备与实验 | B1 | 待验证 | 测量条件、`metric.compare`、`device.*`、指定 GPU 回放、GPUPerfAPI/NvPerf 探测。lavapipe 上真实验证：能力矩阵逐项读取，timing 与管线统计可用，硬件 counter 明确为 unsupported；shader 替换实验的 invocation 数按预期变化，还原后与基线一致。NVIDIA、AMD、Intel 的 counter 枚举与多 GPU 选择需在真机核对 |
-| B4 Python SDK 与 Native Access | B1 | 待执行 | `gpu_tool/sdk`、`gpu-tool run`、`native.*`、回放 workload |
+| B4 Python SDK 与 Native Access | B1 | 执行中 | `gpu_tool/sdk` 与 `gpu-tool run` 完成：真实回放中异常与 Ctrl-C 后都已还原。剩余 `native.*` 与回放 workload |
 | B5 厂商 backend 与统一 Trace | B4 | 待执行 | Perfetto（Adreno/Mali）、Streamline、Nsight、Apple |
 | B6 RenderDoc fork EID label | B0 | 待验证 | Vulkan/D3D12 回放按 EID 发 label，默认关闭。Vulkan 在 lavapipe 上用 API dump 确认 label 与 EID 一一对应；D3D12 只完成源码，需在 Windows 编译与核对 |
 | B9 收口与交接 | 以上全部 | 待执行 | 全量门禁、文档同步、清理与本地交接 |

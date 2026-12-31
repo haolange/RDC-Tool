@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool import cli
+from gpu_tool.core.contracts import canonical_exception
 from gpu_tool.daemon import client
 from gpu_tool import daemon_state
 from gpu_tool.daemon_ownership import DaemonOwnerUnavailable, owner_is_busy
@@ -121,7 +121,7 @@ def test_live_process_owner_blocks_start_and_clear_without_readable_state(monkey
         for operation in (lambda: client.ensure_daemon(context='isolated-owner'), lambda: client.clear_context('isolated-owner')):
             with pytest.raises(DaemonOwnerUnavailable) as caught:
                 operation()
-            payload = cli._exception_error_payload('gpu_tool.cli', caught.value)
+            payload = canonical_exception('gpu_tool.cli', caught.value, transport='cli')
             assert payload['error']['code'] == 'daemon_owner_unavailable'
             assert 'token' not in caught.value.details
         assert proc.poll() is None

@@ -1,6 +1,6 @@
 ﻿# Agent 集成
 
-Agent 通过自己的 shell 工具调用 `gpu-tool`，面向用户的公开命令只有 `gpu-tool`。`gpu-tool` 是 CLI-only 的，集成面就是 shell 命令与 canonical JSON envelope。
+Agent 通过自己的 shell 工具调用 `gpu-tool`，面向用户的公开命令只有 `gpu-tool`。集成面是 shell 命令与 canonical JSON envelope；需要大量读取、按结果分支或做 shader 实验时，Agent 写 [Python SDK](python-sdk.md) 脚本并用 `gpu-tool run` 执行。
 
 推荐的探测命令：
 

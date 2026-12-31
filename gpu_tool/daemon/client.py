@@ -6,6 +6,7 @@ import os
 import secrets
 import subprocess
 import time
+import uuid
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Optional, Tuple
@@ -13,6 +14,7 @@ from typing import Any, Callable, Dict, Iterable, Optional, Tuple
 from gpu_tool import timeout_policy
 from gpu_tool.backends.workers import WORKERS
 from gpu_tool.context_snapshot import clear_context_snapshot, context_snapshot_path, normalize_context_id
+from gpu_tool.core.contracts import canonical_error
 from gpu_tool.daemon import context_status
 from gpu_tool.daemon_state import (
     DEFAULT_IDLE_TIMEOUT_S,
@@ -348,6 +350,67 @@ def daemon_request(
     if not isinstance(response, dict):
         raise RuntimeError(f"Invalid daemon response: {type(response).__name__}")
     return response
+
+
+def ensure_daemon_state(context: str, *, owner_pid: Optional[int] = None) -> Dict[str, Any]:
+    """The state of the context's live daemon, starting one if there is none."""
+    ok, message, state = ensure_daemon(context=context, owner_pid=owner_pid)
+    if not ok:
+        raise RuntimeError(message)
+    if not state:
+        raise RuntimeError("daemon did not return state")
+    return state
+
+
+def new_request_id() -> str:
+    return f"req_{uuid.uuid4().hex[:16]}"
+
+
+def execute_operation(
+    operation: str,
+    args: Dict[str, Any],
+    *,
+    transport: str,
+    context: str = "default",
+    remote: bool = False,
+    request_id: Optional[str] = None,
+    no_progress_ms: Optional[int] = None,
+    on_frame: Optional[Callable[[Dict[str, Any]], None]] = None,
+    owner_pid: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Run one operation in the context's daemon and return its canonical envelope.
+
+    A daemon that cannot be started or reached raises; everything that happens
+    to a request once it is sent is reported in the envelope.
+    """
+    state = ensure_daemon_state(context, owner_pid=owner_pid)
+    try:
+        resp = daemon_request(
+            "exec",
+            params={"operation": operation, "args": args, "transport": transport, "remote": remote,
+                    "request_id": request_id or new_request_id(),
+                    "no_progress_ms": timeout_policy.DEFAULT_NO_PROGRESS_MS if no_progress_ms is None else no_progress_ms,
+                    "stream": on_frame is not None},
+            context=context,
+            state=state,
+            on_frame=on_frame,
+        )
+    except DaemonExecInterrupted as exc:
+        return canonical_error(result_kind=operation, code=exc.code, category=exc.category, message=str(exc),
+                               details=exc.details, transport=transport)
+    if not bool(resp.get("ok")):
+        # The daemon refused the request itself (budget, duplicate id): the
+        # operation never ran, and its result kind is still the operation.
+        err = resp.get("error") if isinstance(resp.get("error"), dict) else {}
+        return canonical_error(result_kind=operation, code=str(err.get("code") or "daemon_error"),
+                               category=str(err.get("category") or "runtime"),
+                               message=str(err.get("message") or "daemon rejected the request"),
+                               details=err.get("details") if isinstance(err.get("details"), dict) else {},
+                               transport=transport)
+    result = resp.get("result")
+    if not isinstance(result, dict):
+        raise RuntimeError("daemon returned invalid result payload")
+    return result
 
 
 def read_context_status(context: Optional[str] = "default") -> Dict[str, Any]:

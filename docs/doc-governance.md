@@ -4,7 +4,7 @@
 
 ## 写法
 
-- 本库是 CLI-only。文档描述 shell 入口 `gpu-tool` 与 canonical JSON 行为；用户文档只写 CLI 命令，Python 启动细节只出现在维护者章节。
+- 本库是 CLI + Python SDK。文档描述 shell 入口 `gpu-tool`、canonical JSON 行为与 `gpu_tool.sdk`（[python-sdk.md](python-sdk.md)）；Python 启动细节只出现在维护者章节。
 - 全部文档用简洁直接的简体中文叙述；技术术语、标识符、命令、操作名（`<领域>.<动作>`）、错误码、路径与 JSON 字段保留英文。
 - 每个 `.md` 以 UTF-8 BOM 开头。`scripts/check_markdown_health.py` 检查编码、BOM、乱码、本地链接与必需文档。
 - 不写开发机绝对路径；示例使用占位路径，如 `C:/path/sample.rdc`、`intermediate/<task>/...`。

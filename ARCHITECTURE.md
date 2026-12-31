@@ -13,13 +13,13 @@ GPU 数据来自多家厂商，接入层次各不相同：RenderDoc 只有动态
 ## 进程模型
 
 ```
-gpu-tool（CLI 进程，短命）
+gpu-tool（CLI 进程，短命；`gpu-tool run` 与 SDK 脚本进程存活到脚本结束）
   └─ daemon（每个 --daemon-context 一个，长驻；持有 owner lock 与 state 文件）
        ├─ renderdoc worker（加载 RenderDoc 原生库与 Python binding，持有回放会话）
        └─ tools worker（不加载任何厂商库：产物、context 记录、配置与外部工具）
 ```
 
-- CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求，不加载 RenderDoc。
+- CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求，不加载 RenderDoc。Python SDK 是同样的客户端：CLI、batch 与 SDK 都经 `daemon/client.py` 的 `execute_operation` 发请求。
 - daemon 拥有一个 context：它的 state 文件、IPC endpoint、owner lock 与各个 worker。worker 在第一次需要时启动，随 daemon 退出而退出。
 - 哪个操作由哪个 worker 执行是静态的：操作定义的 `backends` 列出能实现它的 backend（为空表示不依赖任何 backend），`gpu_tool/backends/workers.py` 据此选择 worker。本机没有 RenderDoc 绑定时，不需要回放的操作仍由 `tools` worker 执行，其余在启动任何进程之前返回 `backend_unavailable`。
 - 一个 context 同一时刻只执行一个操作，与它落在哪个 worker 无关：两个采集同时进行会互相污染测量。
@@ -39,7 +39,7 @@ import 只能沿下表自上而下，`tests/test_runtime_layering.py` 逐模块�
 
 | 层 | 模块 | 职责 | 不允许 |
 |---|---|---|---|
-| Public | `bin/gpu-tool*`、`cli/run_cli.py`、`gpu_tool/cli.py`、`gpu_tool/cli_batch.py` | 选择同安装的 Python，解析命令，输出 canonical JSON | 业务逻辑 |
+| Public | `bin/gpu-tool*`、`cli/run_cli.py`、`gpu_tool/cli.py`、`gpu_tool/cli_batch.py`、`gpu_tool/cli_run.py`、`gpu_tool/sdk/` | 选择同安装的 Python，解析命令与运行脚本；CLI 输出 canonical JSON，SDK 把同一信封变为返回值与异常 | 业务逻辑；引用 `backends/`、`native/`、`host/` |
 | Daemon | `gpu_tool/daemon/` | context 所有权、IPC 服务、执行锁、看门狗与取消、worker 的启动和回收 | 除 `backends/workers.py` 声明外的任何厂商知识 |
 | Backend | `gpu_tool/backends/` | 把操作翻译成原生调用，发布能力；每个 worker 的 runtime 与路由表也在这里 | 直接启动进程或加载动态库 |
 | Native Access | `gpu_tool/native/<vendor>/` | 厂商原生语义：绑定访问、会话句柄、协议与文件格式 | 引用 `core/` 的统一模型 |

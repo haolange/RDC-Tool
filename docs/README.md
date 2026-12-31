@@ -1,8 +1,9 @@
 ﻿# gpu-tool 文档
 
-这些文档描述 CLI-only 的 `gpu-tool` 运行时。
+这些文档描述 `gpu-tool` 运行时：命令行与 Python SDK 两个公开入口。
 
 - [快速上手](quickstart.md)
+- [Python SDK](python-sdk.md)
 - [安装](install.md)
 - [配置](configuration.md)
 - [Agent 集成](agent-integration.md)

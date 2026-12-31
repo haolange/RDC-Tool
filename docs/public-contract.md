@@ -4,7 +4,9 @@
 
 ## 入口
 
-公开命令只有 `gpu-tool`。发行包另带平台 launcher（`bin/gpu-tool.cmd`、`bin/gpu-tool`）与“同安装捆绑 Python + `cli/run_cli.py`”入口，用于安装诊断、维护与 GPU Agent 集成。`gpu-tool version --json` 报告工具版本、`schema_version`、主机目标、安装根目录、入口路径与兼容性元数据；安装根目录由 `gpu_tool` 包所在位置决定。
+公开入口是命令 `gpu-tool` 与 Python 包 `gpu_tool.sdk`；公开命令只有 `gpu-tool`。发行包另带平台 launcher（`bin/gpu-tool.cmd`、`bin/gpu-tool`）与“同安装捆绑 Python + `cli/run_cli.py`”入口，用于安装诊断、维护与 GPU Agent 集成。`gpu-tool version --json` 报告工具版本、`schema_version`、主机目标、安装根目录、入口路径与兼容性元数据；安装根目录由 `gpu_tool` 包所在位置决定。
+
+`gpu_tool.sdk` 与 CLI 经同一请求路径发给同一个 context daemon，操作集、参数、结果与错误码相同；`meta.transport` 为 `sdk`。失败以 `OperationError` 抛出，字段即信封的 `error`，`validation`、`not_found`、`capability` 各有子类。脚本用 `gpu-tool run <script.py> [参数...]` 在本安装的捆绑 Python 中运行，退出码即脚本的退出码；脚本无法读取时返回 `gpu_tool.run` 的 `script_not_found`（`category=validation`，退出码 1）。用法与实验保证见 [python-sdk.md](python-sdk.md)。
 
 ## 结果信封
 
@@ -23,7 +25,7 @@ canonical JSON 不输出非标准裸数值 `NaN`、`Infinity`、`-Infinity`。�
 
 ## Context 命名空间
 
-`--daemon-context <id>` 选择一个隔离的运行时命名空间（省略时为 `default`）。它不是所有权声明或任务交接机制；调用方在自己的编排层选择和管理 context id。context、daemon 与 worker 的生命周期见 [session-model.md](session-model.md)。
+`--daemon-context <id>` 选择一个隔离的运行时命名空间（省略时为 `default`）。它不是所有权声明或任务交接机制；调用方在自己的编排层选择和管理 context id。context、daemon 与 worker 的生命周期见 [session-model.md](session-model.md)。SDK 用 `connect(context=...)` 选择命名空间，省略时取 `GPU_TOOL_CONTEXT`，否则 `default`。
 
 ## 进程身份
 

@@ -16,6 +16,8 @@ gpu-tool --json doctor
 
 ## 入口
 
+公开入口是命令 `gpu-tool` 与 [Python SDK](docs/python-sdk.md)（脚本经 `gpu-tool run` 用捆绑 Python 运行）。
+
 当前源码版本为 **2.0.0**（Windows x64 发行候选），包含更新的回放、Android 远端与 CLI 契约、自包含工具链和源码提交号溯源，详见 [发布说明](docs/release-notes.md)。GPU Agent 用户在 设置 → Tools 中选择解压出的 `gpu-tool` 目录即可，独立安装和修改 PATH 都是可选的；配对方式见 [Agent 集成](docs/agent-integration.md)。
 
 ```bat

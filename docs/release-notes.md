@@ -7,6 +7,7 @@
 - 新增整帧分析：Pass 与资源依赖图、资源版本、错误像素的来源追溯、两个捕获的差异对比、shader 指纹。结论标明证据强度，不移动当前事件。
 - 性能测量附带设备、驱动、采样与来源等条件，`metric.compare` 判断两次测量的差异是否超过噪声。`metric.get_event_durations` 的单位改为秒，`metric.sample` 的参数改为 `metric_ids`。
 - 可以列出本机 GPU、查看每个 GPU 能提供哪些观测能力及解锁方法，并指定捕获在哪个 GPU 上回放。
+- 新增 Python SDK 与 `gpu-tool run <script.py>`：一个脚本连续执行多个操作，shader 替换实验自动还原并比较改动前后的测量，见 [Python SDK](python-sdk.md)。
 - 同时打开两个 Vulkan 捕获时，先打开的捕获不再丢失绑定信息（需要随 2.0.0 重建的原生库）。
 - 没有 RenderDoc 运行库的主机可以使用不需要回放的操作，其余操作返回 `backend_unavailable`。
 - 回放 worker 意外退出后，可以用 `capture.close_replay` 或 `context clear` 正常收尾并重新打开 capture。

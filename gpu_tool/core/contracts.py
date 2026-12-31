@@ -153,6 +153,19 @@ def canonical_error(
     return payload
 
 
+def canonical_exception(result_kind: str, exc: Exception, *, transport: str) -> Dict[str, Any]:
+    """The error envelope of an exception raised outside an operation, keeping the code and category it carries."""
+    details = getattr(exc, "details", {})
+    return canonical_error(
+        result_kind=result_kind,
+        code=str(getattr(exc, "code", "") or "runtime_error"),
+        category=str(getattr(exc, "category", "") or "runtime"),
+        message=str(exc),
+        details=details if isinstance(details, dict) else {},
+        transport=transport,
+    )
+
+
 _PATH_KEYS = {
     "artifact_path",
     "saved_path",

@@ -284,3 +284,50 @@ def test_frame_timing_is_a_whole_replay_and_never_a_sum_of_events(replays: Repla
     durations = [row["samples"][0] for row in slowest["events"]]
     assert durations == sorted(durations, reverse=True) and len(durations) == 3 < slowest["summary"]["measured_events"]
     assert replays.event(good) == before
+
+
+_SDK_SCRIPT = """
+import json, sys
+from gpu_tool import sdk
+
+GLSL = "#version 450\\nlayout(location = 0) out vec4 color;\\nvoid main() { color = vec4(1.0, 0.0, 0.0, 1.0); }\\n"
+with sdk.connect() as gpu:
+    capture = gpu.capture.open_file(file_path=sys.argv[1])["capture_file_id"]
+    session = gpu.capture.open_replay(capture_file_id=capture)["session_id"]
+    gpu.event.set_active(session_id=session, event_id=31)
+    try:
+        with gpu.experiment(session) as experiment:
+            status = experiment.replace(stage="ps", event_id=56, source_text=GLSL, source_encoding="glsl",
+                                        entry="main", target="ps_6_0")["status"]
+            during = len(gpu.shader.list_replacements(session_id=session)["replacements"])
+            raise ZeroDivisionError("a measurement that fails")
+    except ZeroDivisionError:
+        pass
+    pixels = lambda: gpu.metric.sample(session_id=session, metric_ids=["pixel_invocations"], samples=2,
+                                       event_range={"start_event_id": 56, "end_event_id": 56})
+    with gpu.experiment(session, measure=pixels) as measured:
+        measured.replace(stage="ps", event_id=56, source_text=GLSL, source_encoding="glsl", entry="main", target="ps_6_0")
+        measured.measure()
+    compared = measured.comparisons[0]["comparisons"][0]["events"][0]
+    print(json.dumps({"status": status, "during": during, "verdict": compared["verdict"], "drift": compared["drift"],
+                      "after": gpu.shader.list_replacements(session_id=session)["replacements"],
+                      "event": gpu.event.get_active(session_id=session)["active_event_id"]}))
+    gpu.capture.close_replay(session_id=session)
+    gpu.capture.close_file(capture_file_id=capture)
+"""
+
+
+def test_a_script_run_by_the_launcher_experiments_and_leaves_the_replay_as_it_was(
+    installation: Installation, request: pytest.FixtureRequest,
+) -> None:
+    if "software-vulkan" not in request.config.getoption("--fixture-devices"):
+        pytest.skip("the multi-pass sample was recorded on a software Vulkan device")
+    context = f"sdk-{uuid.uuid4().hex[:8]}"
+    script = installation.state / f"{context}.py"
+    script.write_text(_SDK_SCRIPT, encoding="utf-8")
+    try:
+        result = installation.run("--daemon-context", context, "run", str(script), str(FIXTURES / "multipass_good.rdc"))
+        assert result == {"status": "applied", "during": 1, "verdict": "within_noise", "drift": 0.0, "after": [], "event": 31}
+    finally:
+        installation.run("--daemon-context", context, "context", "clear", timeout=120)
+        installation.run("--daemon-context", context, "daemon", "stop", timeout=120)
