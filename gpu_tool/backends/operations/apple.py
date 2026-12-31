@@ -25,7 +25,8 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         return envelope.success(trace_path=str(trace), commands=args["commands"], output=text, output_truncated=truncated, **output.written())
     if action == "collect_performance":
         output = OutputDirectory.open(args.get("output_dir"), "apple/performance")
-        records = await offload(metal.collect_performance, args["last"], output.path, timeout_s=timeout_s)
+        await offload(metal.collect_performance, args["last"], output.path, timeout_s=timeout_s)
+        records = metal.performance_records(output.changed())
         overviews = [{"record_path": str(record), "overview": await offload(metal.performance_overview, record, output.path, timeout_s=timeout_s)}
                      for record in records]
         return envelope.success(last=args["last"], records=overviews, **output.written())

@@ -5,6 +5,8 @@ from dataclasses import replace
 
 import pytest
 
+from gpu_tool.backends.renderdoc import frame_facts
+from gpu_tool.backends.renderdoc.frame_facts import FrameFacts
 from gpu_tool.computation import capture_diff, provenance
 from gpu_tool.computation.frame import DERIVED, EXACT, INFERRED, Access, Action, Frame, Resource
 from gpu_tool.computation.passes import build_passes
@@ -233,6 +235,50 @@ def test_unnamed_captures_align_by_structure_outputs_and_bindings() -> None:
     assert {pair.basis for pair in diff.passes} == {"structure"}
     assert {basis for _, basis in diff.resources.values()} >= {"output"}
     assert not diff.differences
+
+
+def _shared_name(recording: Recording, *names: str) -> Frame:
+    frame = recording.frame()
+    return replace(frame, resources={key: replace(item, name="ubo") if key in names else item for key, item in frame.resources.items()})
+
+
+def test_resources_that_share_a_name_are_not_a_difference() -> None:
+    frames = []
+    for names in (("a", "b"), ("c", "d")):
+        recording = Recording()
+        recording.add("dispatch", *(f"read:{name}" for name in names), "write:out", markers="Cull")
+        recording.add("dispatch", f"read:{names[1]}", "write:out", markers="Light")
+        frames.append(_shared_name(recording, *names))
+    passes = [build_passes(frame) for frame in frames]
+    diff = capture_diff.align_captures(frames[0], passes[0], frames[1], passes[1])
+    capture_diff.find_differences(diff, *frames, {})
+    assert diff.resources == {"out": ("out", "name"), "b": ("d", "usage"), "a": ("c", "first_use")}
+    assert not diff.differences
+
+
+def test_draws_from_another_part_of_the_buffers_differ() -> None:
+    left, right = _bloom_frame(), _bloom_frame()
+    right.actions[1] = replace(right.actions[1], starts=(36, 0, 0, 0))
+    diff, _, _ = _diff(left, right)
+    assert [(item.kind, item.right, item.events) for item in diff.differences] == [("start", [36, 0, 0, 0], [(20, 20)])]
+
+
+def test_depth_reads_are_extended_only_to_the_draws_that_were_sampled_for_them() -> None:
+    recording = Recording()
+    for _ in range(2):
+        recording.add("draw", colors="back", markers="Scene")
+    frame = recording.frame()
+    depth = [Access(event_id, "z", "DepthStencilTarget", "attachment", True, True, INFERRED) for event_id in (10, 20)]
+    facts = FrameFacts(replace(frame, accesses=(*frame.accesses, *depth)), build_passes(frame))
+    events, questions = frame_facts._state_events(facts, None)
+    assert events == [10, 20] and questions == {0: depth}
+    facts.resolved[(10, "z", "DepthStencilTarget")] = (True, False, EXACT)
+    # A later question about another resource reads no depth, so it says nothing about the second draw.
+    assert frame_facts._state_events(facts, {"back"}) == ([], {})
+    frame_facts._extend_sampled_depth(facts, {})
+    assert [access.event_id for access in facts.unresolved()] == [20]
+    frame_facts._extend_sampled_depth(facts, questions)
+    assert not facts.unresolved()
 
 
 def test_actions_grouped_into_other_passes_still_find_their_counterpart() -> None:

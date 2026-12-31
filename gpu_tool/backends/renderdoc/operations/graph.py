@@ -9,13 +9,14 @@ from gpu_tool import coerce, progress
 from gpu_tool.backends.renderdoc import frame_facts, frame_payloads, live_state, pixel_trace, replay_access
 from gpu_tool.backends.renderdoc.frame_facts import FrameFacts
 from gpu_tool.computation import capture_diff, provenance
-from gpu_tool.computation.frame import Frame
+from gpu_tool.computation.frame import Access, Frame
 from gpu_tool.computation.versions import build_edges, build_versions
 from gpu_tool.core import envelope
 from gpu_tool.errors import CoreError
+from gpu_tool.native.renderdoc import renderdoc_api
 
 _COMPUTE_SECTIONS = ["bindings", "push_constants"]
-_GRAPHICS_SECTIONS = [*_COMPUTE_SECTIONS, "blend", "depth_stencil", "rasterizer", "topology", "viewports_scissors"]
+_GRAPHICS_SECTIONS = [*_COMPUTE_SECTIONS, "vertex_input", "blend", "depth_stencil", "rasterizer", "topology", "viewports_scissors"]
 
 
 async def _resolved(session_id: str, args: Mapping[str, Any], resource_ids: Set[str] | None = None,
@@ -186,7 +187,24 @@ async def _comparable_state(session_id: str, event_id: int) -> Dict[str, Any]:
             blend={"targets": [item.model_dump(mode="json") for item in snapshot.blend_states], **snapshot.blend_options},
             depth_stencil=snapshot.depth_stencil.model_dump(mode="json", exclude={"details"}),
             rasterizer=snapshot.rasterizer.get("data"), topology=snapshot.topology,
-            viewports=snapshot.viewports, scissors=snapshot.scissors)
+            viewports=snapshot.viewports, scissors=snapshot.scissors,
+            **await _vertex_fetch(session_id, frame.accesses_by_event.get(event_id, ()), snapshot.vertex_inputs))
+    return state
+
+
+async def _vertex_fetch(session_id: str, accesses: Sequence[Access], attributes: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """How a draw reads its vertices. The buffers themselves are recorded accesses and compared as those."""
+    used = [attribute for attribute in attributes if attribute["used"]]
+    fetched = {access.usage for access in accesses}
+    pipe = await renderdoc_api._offload((await replay_access._get_controller(session_id)).GetPipelineState)
+    state: Dict[str, Any] = {"vertex_attributes": used}
+    if "VertexBuffer" in fetched:
+        buffers, slots = await renderdoc_api._offload(pipe.GetVBuffers), {attribute["vertexBuffer"] for attribute in used}
+        state["vertex_buffers"] = {str(slot): {"offset": int(item.byteOffset), "stride": int(item.byteStride)}
+                                   for slot, item in enumerate(buffers) if slot in slots}
+    if "IndexBuffer" in fetched:
+        index_buffer = await renderdoc_api._offload(pipe.GetIBuffer)
+        state["index_buffer"] = {"offset": int(index_buffer.byteOffset), "stride": int(index_buffer.byteStride)}
     return state
 
 

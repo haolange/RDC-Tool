@@ -38,7 +38,7 @@ def run_script(script: str, script_args: List[str], *, daemon_context: Optional[
     module.__file__ = str(path)
     sys.modules["__main__"] = module
     _hide_launcher_frames(str(path))
-    exec(compile(source, str(path), "exec"), module.__dict__)  # noqa: S102
+    exec(compile(source, str(path), "exec", dont_inherit=True), module.__dict__)  # noqa: S102
     return 0
 
 

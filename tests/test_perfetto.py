@@ -61,7 +61,7 @@ def test_the_older_form_names_queues_and_stages_by_index():
     assert [sample.value for sample in recorded.samples] == [-3.0, -3.0]
 
 
-@pytest.mark.parametrize("content", [b"PK\x03\x04 not a trace", b"\x0a\xff\xff\xff\x7f", b"\x00" * 64])
+@pytest.mark.parametrize("content", [b"", b"PK\x03\x04 not a trace", b"\x0a\xff\xff\xff\x7f", b"\x00" * 64])
 def test_other_files_are_refused_and_named(tmp_path, content):
     (tmp_path / "x.pftrace").write_bytes(content)
     with pytest.raises(CoreError) as refused:

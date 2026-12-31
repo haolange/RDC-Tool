@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Mapping, Tuple
+from typing import Any, Dict, List, Mapping, Tuple
 
 from gpu_tool.core import worker_state
 from gpu_tool.errors import ValidationError
@@ -38,10 +38,13 @@ class OutputDirectory:
         path.mkdir(parents=True, exist_ok=True)
         return cls(path, _files(path))
 
-    def written(self) -> Dict[str, Any]:
+    def changed(self) -> List[Path]:
         """The files that are new or changed since the directory was opened."""
-        changed = [str(path) for path, state in _files(self.path).items() if self._before.get(path) != state]
-        return {"output_dir": str(self.path), "saved_paths": changed[:_LISTED_FILES], "saved_file_count": len(changed)}
+        return [path for path, state in _files(self.path).items() if self._before.get(path) != state]
+
+    def written(self) -> Dict[str, Any]:
+        changed = self.changed()
+        return {"output_dir": str(self.path), "saved_paths": [str(path) for path in changed[:_LISTED_FILES]], "saved_file_count": len(changed)}
 
 
 def _files(root: Path) -> Dict[Path, Tuple[int, int]]:

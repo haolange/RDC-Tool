@@ -88,7 +88,8 @@ OPERATIONS = [
                  '(list)<br>error (dict|null): remote handle errors remain explicit; same-context '
                  'live sessions for the same capture are reused with reused_session=true, unless '
                  'device_id asks for another GPU than theirs: that returns replay_device_conflict, and the capture must be '
-                 'opened again with capture.open_file for a second replay. An unknown device_id returns device_not_found. Stale '
+                 'opened again with capture.open_file for a second replay. device_id together with remote_id returns validation_error, an '
+                 'unknown device_id returns device_not_found. Stale '
                  'same-capture sessions are cleaned before reopen; cleanup failure returns '
                  'stale_session_requires_restart with recovery steps. A local replay whose capture API '
                  "this host's runtime cannot replay returns `local_replay_unsupported` (category "

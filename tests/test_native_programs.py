@@ -175,6 +175,15 @@ def test_native_run_does_not_run_a_server():
     assert not outcome.ok and outcome.code == "native_tool_is_server"
 
 
+@pytest.mark.skipif(host.IS_WINDOWS, reason="a file is executable by its suffix there")
+def test_the_command_line_says_when_the_program_cannot_be_started(executable):
+    executable.chmod(0o644)
+    root = Path(__file__).resolve().parents[1]
+    completed = subprocess.run([sys.executable, str(root / "cli" / "run_cli.py"), "native", "ngfx"],
+                               env={**os.environ, "GPU_TOOL_NGFX_PATH": str(executable)}, capture_output=True, text=True, timeout=60)
+    assert completed.returncode == 1 and json.loads(completed.stdout)["error"]["code"] == "external_tool_not_started"
+
+
 def test_the_command_line_hands_over_the_console(executable):
     env = {**os.environ, "GPU_TOOL_NGFX_PATH": str(executable)}
     root = Path(__file__).resolve().parents[1]

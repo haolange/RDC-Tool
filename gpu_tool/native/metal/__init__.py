@@ -6,7 +6,7 @@ import json
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, List, Sequence, Tuple
+from typing import Any, Iterable, List, Sequence, Tuple
 
 from gpu_tool.errors import CoreError
 from gpu_tool.host.program import read_tail, run_checked
@@ -43,11 +43,15 @@ def inspect_gputrace(trace: Path, commands: Sequence[str], output_dir: Path, *, 
     return read_tail(result.stdout_path, _SHOWN_OUTPUT)
 
 
-def collect_performance(last: str, output_dir: Path, *, timeout_s: float) -> List[Path]:
+def collect_performance(last: str, output_dir: Path, *, timeout_s: float) -> None:
     """Fetch the performance records macOS kept for the given time, for example ``5m``, as .atrc files."""
     run_checked([str(programs.locate("metalperftrace").path), "collect", str(output_dir), "--last", last],
                 name="metalperftrace-collect", output_dir=output_dir, timeout_s=timeout_s)
-    return sorted(output_dir.rglob("*.atrc"))
+
+
+def performance_records(files: Iterable[Path]) -> List[Path]:
+    """The .atrc records these files are or lie in, whether macOS writes one as a file or as a package."""
+    return sorted({item for path in files for item in (path, *path.parents) if item.suffix == ".atrc"})
 
 
 def performance_overview(record: Path, output_dir: Path, *, timeout_s: float) -> Any:

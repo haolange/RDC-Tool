@@ -11,9 +11,9 @@ from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
-from typing import Any, Callable, Dict, Hashable, List, Mapping, Sequence, Tuple, TypeVar
+from typing import Any, Callable, Dict, Hashable, List, Mapping, Sequence, Set, Tuple, TypeVar
 
-from gpu_tool.computation.frame import Action, Frame
+from gpu_tool.computation.frame import Action, Frame, Resource
 from gpu_tool.computation.passes import Pass
 
 Item = TypeVar("Item")
@@ -96,11 +96,11 @@ def align_resources(left: Frame, right: Frame, action_pairs: Sequence[Tuple[Acti
         for value, left_id in left_ids.items():
             if value in right_ids:
                 match(left_id, right_ids[value], basis)
-    # Unnamed resources: the same place in aligned actions, attachments before bindings.
+    # Resources without a name of their own: the same place in aligned actions, attachments before bindings.
     for left_action, right_action in action_pairs:
         for left_id, right_id in zip((*left_action.color_outputs, left_action.depth_output, left_action.destination),
                                      (*right_action.color_outputs, right_action.depth_output, right_action.destination)):
-            if left_id and right_id and _unnamed_alike(left, left_id, right, right_id):
+            if left_id and right_id and _alike(left, left_id, right, right_id):
                 match(left_id, right_id, "output")
     for left_action, right_action in action_pairs:
         left_uses, right_uses = _uses(left, left_action, set(result)), _uses(right, right_action, taken)
@@ -111,25 +111,30 @@ def align_resources(left: Frame, right: Frame, action_pairs: Sequence[Tuple[Acti
     return result
 
 
-def _unnamed_alike(left: Frame, left_id: str, right: Frame, right_id: str) -> bool:
+def _alike(left: Frame, left_id: str, right: Frame, right_id: str) -> bool:
+    """Whether nothing says these are two different resources. Several resources of a frame may share one name."""
     first, second = left.resources.get(left_id), right.resources.get(right_id)
-    return (first is not None and second is not None and not (first.named and second.named)
+    return (first is not None and second is not None and not (first.named and second.named and first.name != second.name)
             and first.kind == second.kind and first.signature == second.signature)
 
 
+def _look(resource: Resource) -> Hashable:
+    return resource.name if resource.named else "", resource.kind, resource.signature
+
+
 def _uses(frame: Frame, action: Action, known: set[str]) -> Dict[Hashable, List[str]]:
-    """Unmatched, unnamed resources of an action by usage and signature."""
+    """Unmatched resources of an action by usage and by what identifies them across captures."""
     result: Dict[Hashable, List[str]] = defaultdict(list)
     for access in frame.accesses_by_event.get(action.event_id, ()):
         resource = frame.resources.get(access.resource_id)
-        if resource is not None and not resource.named and access.resource_id not in known:
-            result[(access.usage, resource.kind, resource.signature)].append(access.resource_id)
+        if resource is not None and access.resource_id not in known:
+            result[(access.usage, _look(resource))].append(access.resource_id)
     return result
 
 
 @dataclass(slots=True)
 class Difference:
-    kind: str  # count, access, shader or state
+    kind: str  # count, start, access, shader or state
     subject: str
     left: Any
     right: Any
@@ -202,6 +207,7 @@ def find_differences(diff: CaptureDiff, left: Frame, right: Frame, states: State
     A state is ``{"shaders": {stage: fingerprint}, "bindings": {slot: {"resource": id, ...}}, <section>: ...}``.
     """
     _align_by_binding(diff, left, right, states)
+    _align_by_first_use(diff, left, right)
     found: Dict[Hashable, Difference] = {}
     mapping = {left_id: right_id for left_id, (right_id, _) in diff.resources.items()}
 
@@ -214,6 +220,8 @@ def find_differences(diff: CaptureDiff, left: Frame, right: Frame, states: State
         if before.size != after.size:
             add("count", "groups" if before.kind == "dispatch" else "vertices_and_instances",
                 list(before.size), list(after.size), owner, pair)
+        if before.starts != after.starts:
+            add("start", "index_vertex_instance", list(before.starts), list(after.starts), owner, pair)
         state = states.get((pair.left, pair.right))
         _compare_accesses(left, right, mapping, pair, bool(state), lambda *entry: add("access", *entry, owner, pair))
         if state is None:
@@ -229,15 +237,32 @@ def find_differences(diff: CaptureDiff, left: Frame, right: Frame, states: State
 
 
 def _align_by_binding(diff: CaptureDiff, left: Frame, right: Frame, states: States) -> None:
-    """Match unnamed resources that aligned actions bind to the same slot."""
+    """Match look-alike resources that aligned actions bind to the same slot."""
     taken = {right_id for right_id, _ in diff.resources.values()}
     for pair, _ in diff.actions:
         before, after = states.get((pair.left, pair.right), ({}, {}))
         for slot, first in before.get("bindings", {}).items():
             left_id, right_id = first["resource"], after.get("bindings", {}).get(slot, {}).get("resource", "")
-            if left_id not in diff.resources and right_id not in taken and _unnamed_alike(left, left_id, right, right_id):
+            if left_id not in diff.resources and right_id not in taken and _alike(left, left_id, right, right_id):
                 diff.resources[left_id] = (right_id, "binding")
                 taken.add(right_id)
+
+
+def _align_by_first_use(diff: CaptureDiff, left: Frame, right: Frame) -> None:
+    """Pair what is left where both frames have the same number of look-alikes: in the order the frames first use them."""
+    def groups(frame: Frame, known: Set[str]) -> Dict[Hashable, List[str]]:
+        result: Dict[Hashable, List[str]] = defaultdict(list)
+        for resource_id in dict.fromkeys(access.resource_id for access in frame.accesses):
+            if resource_id not in known and resource_id in frame.resources:
+                result[_look(frame.resources[resource_id])].append(resource_id)
+        return result
+
+    left_groups = groups(left, set(diff.resources))
+    right_groups = groups(right, {right_id for right_id, _ in diff.resources.values()})
+    for look, left_ids in left_groups.items():
+        right_ids = right_groups.get(look, [])
+        if len(left_ids) == len(right_ids):
+            diff.resources.update((left_id, (right_id, "first_use")) for left_id, right_id in zip(left_ids, right_ids))
 
 
 Add = Callable[[str, Any, Any], None]

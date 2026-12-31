@@ -102,7 +102,7 @@ OPERATIONS = [
      'description': '测量每个事件的 GPU 耗时，最慢的在前。',
      'parameter_raw': 'session_id (string): 已打开的回放<br>event_range (object, optional): {start_event_id, end_event_id}，默认整帧<br>'
                       'samples (integer, optional): 默认 1；要比较两次测量时至少 2<br>warmup (integer, optional): 默认 0<br>'
-                      'max_events (integer, optional): 默认 200',
+                      'max_events (integer, optional): 默认 200；结果要交给 metric.compare 时不能少于实际测量的事件数',
      'returns_raw': 'ok (bool)<br>data (dict): 与 metric.sample 相同，只含 gpu_duration 一项指标（单位秒），events 按耗时降序并截到 '
                     'max_events，summary 仍覆盖全部事件。事件在 GPU 上会重叠执行，耗时之和不是整帧耗时；整帧用 '
                     'metric.get_frame_timing。<br>artifacts (list)<br>error (dict|null): 驱动没有 GPU timestamp 时返回 '

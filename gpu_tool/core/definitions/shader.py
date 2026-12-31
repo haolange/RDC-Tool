@@ -267,7 +267,7 @@ OPERATIONS = [
   'evidence_kind': None,
   'path_inputs': [{'name': 'output_path', 'access': 'write'}]},
   {'name': 'shader.get_fingerprint',
-  'description': '计算某个 draw 或 dispatch 所用 shader 的三级指纹，用于跨捕获、跨版本判断代码是否相同。',
+  'description': '计算某个 draw 或 dispatch 所用 shader 的三级指纹，用于跨捕获、跨版本判断代码是否相同。其他 action 不运行 shader，shaders 为空。',
   'parameter_raw': 'session_id (string)<br>event_id (integer, optional): 默认当前事件<br>stage (string, optional): 只返回该 stage',
   'returns_raw': 'ok (bool)<br>data (dict): {session_id, event_id, shaders:{stage: {shader_id, entry_point, encoding, language, '
                  'byte_size, l0, l1, l2, features, unavailable}}}。l0 是原始字节的 hash；l1 只看代码：名字、id 编号、源码与调试信息、'

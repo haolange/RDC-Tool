@@ -241,26 +241,32 @@ def test_provenance_of_a_bad_pixel_reaches_the_pass_that_made_it(replays: Replay
         trace = replays.ok("graph.trace_provenance", session_id=session_id, resource_id=output, pixel={"x": 200, "y": 174})
         assert replays.event(session_id) == before
         fingerprints = replays.ok("shader.get_fingerprint", session_id=session_id, event_id=46)["shaders"]
+        copied = replays.ok("shader.get_fingerprint", session_id=session_id, event_id=133)["shaders"]
     finally:
         replays.close(session_id)
     producers = {node["node"]: node["producer"] and node["producer"]["pass_name"] for node in trace["nodes"]}
     assert trace["pixel_writer_events"] == [128] and producers[trace["root"]] == "Composite"
     assert "Lighting" in producers.values() and "Shadow" in producers.values()
     assert {item["reason"] for item in trace["frontier"]} == {"before_frame"}
-    assert set(fingerprints) == {"cs"} and fingerprints["cs"]["language"] == "spirv" and not fingerprints["cs"]["unavailable"]
+    assert copied == {} and set(fingerprints) == {"cs"} and fingerprints["cs"]["language"] == "spirv" and not fingerprints["cs"]["unavailable"]
 
 
 def test_the_replay_runs_on_the_requested_gpu_and_reports_what_it_offers(replays: Replays) -> None:
     listed = replays.ok("device.list")["devices"]
     software = next(item for item in listed if item["vendor"] == "software")
     capture = replays.ok("capture.open_file", file_path=str(FIXTURES / "multipass_good.rdc"))["capture_file_id"]
-    session_id = replays.ok("capture.open_replay", capture_file_id=capture, options={"device_id": software["device_id"]})["session_id"]
+    session_id = replays.ok("capture.open_replay", capture_file_id=capture)["session_id"]
     try:
         reported = replays.ok("device.get_capabilities", session_id=session_id)
+        same = replays.ok("capture.open_replay", capture_file_id=capture, options={"device_id": software["device_id"]})
+        other = replays.call("capture.open_replay", capture_file_id=capture, options={"device_id": "host:nvidia:2b85"})
+        both = replays.call("capture.open_replay", capture_file_id=capture, options={"device_id": software["device_id"], "remote_id": "r"})
     finally:
         replays.ok("capture.close_replay", session_id=session_id)
         replays.ok("capture.close_file", capture_file_id=capture)
     assert reported["device"]["name"] == software["name"]
+    assert same["session_id"] == session_id and same["reused_session"]
+    assert (other["error"]["code"], both["error"]["code"]) == ("replay_device_conflict", "validation_error")
     states = {item["name"]: item["state"] for item in reported["capabilities"]}
     assert states["event_timing"] == states["frame_timing"] == states["pipeline_statistics"] == "available"
     assert states["hardware_counters"] == "unsupported"

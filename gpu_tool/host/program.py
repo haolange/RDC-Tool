@@ -38,7 +38,10 @@ def read_tail(path: Path, limit: int) -> tuple[str, bool]:
 
 
 class Program:
-    """One running external program. Leaving the ``with`` block always leaves no process behind."""
+    """One running external program. Leaving the ``with`` block ends it with everything it started, if it still runs.
+
+    What a program that ended by itself left running, such as adb's server or a launched application, is its own decision.
+    """
 
     def __init__(self, command: Sequence[str], *, name: str, output_dir: Path, timeout_s: float,
                  cwd: Path | None = None, env: Mapping[str, str] | None = None, stdin_path: Path | None = None) -> None:
@@ -139,7 +142,11 @@ def run_checked(command: Sequence[str], *, name: str, output_dir: Path, timeout_
 
 def run_foreground(command: Sequence[str]) -> int:
     """Hand this console to the program and return its exit status."""
-    child = subprocess.Popen([str(item) for item in command])
+    try:
+        child = subprocess.Popen([str(item) for item in command])
+    except OSError as exc:
+        raise CoreError(code="external_tool_not_started", category="runtime", message=f"{command[0]} could not be started: {exc}",
+                        details={"command": list(command)}) from exc
     while True:
         try:
             return child.wait()

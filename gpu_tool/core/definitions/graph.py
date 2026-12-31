@@ -115,8 +115,9 @@ OPERATIONS = [
   'returns_raw': 'ok (bool)<br>data (dict): {identical, passes:{aligned, only_left, only_right}, unmatched_actions, '
                  'resources:{aligned_by, changed, only_left, only_right}, differences, pagination, coverage}；left 是 session_id，right 是 '
                  'other_session_id。每个对齐都给出 basis：Pass 为 marker、structure、attachments、order；资源为 name、name_only（同名但规格不同）、'
-                 'output、usage、binding。differences 按基准捕获的执行顺序排列，kind 为 count（顶点、实例或 group 数）、access（资源使用）、'
-                 'shader（equal_at 给出仍相同的指纹级别，见 shader.get_fingerprint）、state（绑定、push constant 和固定管线状态）；同一差异出现在多个事件时合并，events 最多列 16 个。'
+                 'output、usage、binding、first_use（名字与规格相同、数量也相同的资源按首次使用的顺序配对）。differences 按基准捕获的执行顺序排列，'
+                 'kind 为 count（顶点、实例或 group 数）、start（依次为起始 index、base vertex、起始 vertex、起始 instance）、access（资源使用）、'
+                 'shader（equal_at 给出仍相同的指纹级别，见 shader.get_fingerprint）、state（绑定、push constant、顶点输入和固定管线状态）；同一差异出现在多个事件时合并，events 最多列 16 个。'
                  'coverage 给出需要比较状态的 draw/dispatch 数与实际比较数，全部比较过后 identical 才可能为 true，且不比较资源内容：buffer 或贴图数据不同不会出现在这里。'
                  f'最先出现的差异不一定是根因。两个 session 都在{_TAIL}',
   'param_names': ['session_id', 'other_session_id', 'offset', 'limit', 'max_state_events'],

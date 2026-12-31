@@ -179,8 +179,11 @@ def _packets(data: memoryview) -> Iterator[pb.Message]:
 
 
 def read(path: Path) -> GpuTrace:
+    data = path.read_bytes()
+    if not data:
+        raise NotPerfetto(f"{path} is empty")
     try:
-        return decode(path.read_bytes())
+        return decode(data)
     except (pb.MalformedMessage, zlib.error) as exc:
         raise NotPerfetto(f"{path} is not a readable Perfetto trace: {exc}") from exc
 

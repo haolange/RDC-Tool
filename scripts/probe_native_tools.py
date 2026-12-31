@@ -13,16 +13,15 @@ from __future__ import annotations
 import argparse
 import getpass
 import json
-import platform
 import re
 import socket
-import sys
 import time
 from pathlib import Path
 from typing import Any
 
 from gpu_tool import sdk
 from gpu_tool.core import exported_tables
+from gpu_tool.platform import host
 from gpu_tool.runtime_paths import tools_root
 
 # What each program is asked about itself. Only options its vendor documents, or a plain --help.
@@ -183,9 +182,9 @@ def main() -> int:
             probe.nvidia(str(Path(args.capture).resolve()))
         for device_id in android:
             probe.android(device_id, args)
-        if sys.platform == "darwin":
+        if host.host_target().startswith("darwin"):
             probe.apple(args.gputrace and str(Path(args.gputrace).resolve()))
-        report = {"host": {"system": platform.system(), "release": platform.release(), "machine": platform.machine()}, "answers": probe.answers}
+        report = {"host": {"target": host.host_target(), "system_version": host.system_version()}, "answers": probe.answers}
         (output / "report.json").write_text(json.dumps(probe.redactor.value(report), ensure_ascii=False, indent=1), encoding="utf-8")
     failed = sum("error" in item for item in probe.answers)
     print(json.dumps({"output": str(output), "answers": len(probe.answers), "failed": failed}))

@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "source_path": "gpu_tool/core/definitions/",
-  "fingerprint": "61812a96ceac8309997846ad61b6570cc23e8bcc5d5ce57648b9a951229ed2a2",
+  "fingerprint": "edf94308f5ef8c6c3915aa07be20c345669494c22365eefba65208891a24c2bd",
   "tool_count": 149,
   "groups": {
     "捕获与回放 (Capture & Replay)": 10,
@@ -227,7 +227,7 @@
       "name": "capture.open_replay",
       "description": "基于 capture_file_id 创建一个可回放的 Replay Session；若提供 options.remote_id，则必须严格走该 live remote handle 对应的 remote backend，不允许 silent local fallback。",
       "parameter_raw": "capture_file_id (string): capture_file_id (str)<br>options (object, optional): {remote_id} 在该远端回放；{device_id} 在本机指定的 GPU 上回放（见 device.list）。两者只能给一个；都不给时由 RenderDoc 选择与捕获最接近的本机 GPU",
-      "returns_raw": "ok (bool)<br>data (dict): {session_id, capture_file_id, frame_count, active_event_id, recovery_status, reused_session?}<br>artifacts (list)<br>error (dict|null): remote handle errors remain explicit; same-context live sessions for the same capture are reused with reused_session=true, unless device_id asks for another GPU than theirs: that returns replay_device_conflict, and the capture must be opened again with capture.open_file for a second replay. An unknown device_id returns device_not_found. Stale same-capture sessions are cleaned before reopen; cleanup failure returns stale_session_requires_restart with recovery steps. A local replay whose capture API this host's runtime cannot replay returns `local_replay_unsupported` (category runtime when no preservation proof is available; details capture_api, host_target, recovery_hint) before any replay is created.<br>meta (dict)<br>projections (dict, 可选)",
+      "returns_raw": "ok (bool)<br>data (dict): {session_id, capture_file_id, frame_count, active_event_id, recovery_status, reused_session?}<br>artifacts (list)<br>error (dict|null): remote handle errors remain explicit; same-context live sessions for the same capture are reused with reused_session=true, unless device_id asks for another GPU than theirs: that returns replay_device_conflict, and the capture must be opened again with capture.open_file for a second replay. device_id together with remote_id returns validation_error, an unknown device_id returns device_not_found. Stale same-capture sessions are cleaned before reopen; cleanup failure returns stale_session_requires_restart with recovery steps. A local replay whose capture API this host's runtime cannot replay returns `local_replay_unsupported` (category runtime when no preservation proof is available; details capture_api, host_target, recovery_hint) before any replay is created.<br>meta (dict)<br>projections (dict, 可选)",
       "param_names": [
         "capture_file_id",
         "options"
@@ -2160,7 +2160,7 @@
       "name": "graph.diff_captures",
       "description": "对齐两个已打开的捕获并列出结构差异：Pass、action、资源、绑定、shader 和管线状态。",
       "parameter_raw": "session_id (string): 基准捕获<br>other_session_id (string): 对比捕获，须在同一 context 中打开<br>offset / limit (integer, optional): 对 differences 分页，默认 0 / 100<br>max_state_events (integer, optional): 两个捕获合计最多在这么多个事件上读取管线状态，默认 256；每个 Pass 的第一个 action 优先",
-      "returns_raw": "ok (bool)<br>data (dict): {identical, passes:{aligned, only_left, only_right}, unmatched_actions, resources:{aligned_by, changed, only_left, only_right}, differences, pagination, coverage}；left 是 session_id，right 是 other_session_id。每个对齐都给出 basis：Pass 为 marker、structure、attachments、order；资源为 name、name_only（同名但规格不同）、output、usage、binding。differences 按基准捕获的执行顺序排列，kind 为 count（顶点、实例或 group 数）、access（资源使用）、shader（equal_at 给出仍相同的指纹级别，见 shader.get_fingerprint）、state（绑定、push constant 和固定管线状态）；同一差异出现在多个事件时合并，events 最多列 16 个。coverage 给出需要比较状态的 draw/dispatch 数与实际比较数，全部比较过后 identical 才可能为 true，且不比较资源内容：buffer 或贴图数据不同不会出现在这里。最先出现的差异不一定是根因。两个 session 都在读取后恢复原事件。<br>artifacts (list)<br>error (dict|null)<br>meta (dict)",
+      "returns_raw": "ok (bool)<br>data (dict): {identical, passes:{aligned, only_left, only_right}, unmatched_actions, resources:{aligned_by, changed, only_left, only_right}, differences, pagination, coverage}；left 是 session_id，right 是 other_session_id。每个对齐都给出 basis：Pass 为 marker、structure、attachments、order；资源为 name、name_only（同名但规格不同）、output、usage、binding、first_use（名字与规格相同、数量也相同的资源按首次使用的顺序配对）。differences 按基准捕获的执行顺序排列，kind 为 count（顶点、实例或 group 数）、start（依次为起始 index、base vertex、起始 vertex、起始 instance）、access（资源使用）、shader（equal_at 给出仍相同的指纹级别，见 shader.get_fingerprint）、state（绑定、push constant、顶点输入和固定管线状态）；同一差异出现在多个事件时合并，events 最多列 16 个。coverage 给出需要比较状态的 draw/dispatch 数与实际比较数，全部比较过后 identical 才可能为 true，且不比较资源内容：buffer 或贴图数据不同不会出现在这里。最先出现的差异不一定是根因。两个 session 都在读取后恢复原事件。<br>artifacts (list)<br>error (dict|null)<br>meta (dict)",
       "param_names": [
         "session_id",
         "other_session_id",
@@ -3274,7 +3274,7 @@
     },
     {
       "name": "shader.get_fingerprint",
-      "description": "计算某个 draw 或 dispatch 所用 shader 的三级指纹，用于跨捕获、跨版本判断代码是否相同。",
+      "description": "计算某个 draw 或 dispatch 所用 shader 的三级指纹，用于跨捕获、跨版本判断代码是否相同。其他 action 不运行 shader，shaders 为空。",
       "parameter_raw": "session_id (string)<br>event_id (integer, optional): 默认当前事件<br>stage (string, optional): 只返回该 stage",
       "returns_raw": "ok (bool)<br>data (dict): {session_id, event_id, shaders:{stage: {shader_id, entry_point, encoding, language, byte_size, l0, l1, l2, features, unavailable}}}。l0 是原始字节的 hash；l1 只看代码：名字、id 编号、源码与调试信息、反射和签名数据变化都不影响它；l2 只看控制流与指令构成，常量或操作数不同仍相等。低一级相等不代表高一级相等，l2 相等也不代表语义相同。features 给出 l2 所依据的循环、分支、指令分类等计数。不支持的级别为 null，原因在 unavailable。读取后恢复原事件。<br>artifacts (list)<br>error (dict|null): 该 action 不使用这个 stage 时返回 shader_not_bound<br>meta (dict)",
       "param_names": [
@@ -6875,7 +6875,7 @@
     {
       "name": "metric.get_event_durations",
       "description": "测量每个事件的 GPU 耗时，最慢的在前。",
-      "parameter_raw": "session_id (string): 已打开的回放<br>event_range (object, optional): {start_event_id, end_event_id}，默认整帧<br>samples (integer, optional): 默认 1；要比较两次测量时至少 2<br>warmup (integer, optional): 默认 0<br>max_events (integer, optional): 默认 200",
+      "parameter_raw": "session_id (string): 已打开的回放<br>event_range (object, optional): {start_event_id, end_event_id}，默认整帧<br>samples (integer, optional): 默认 1；要比较两次测量时至少 2<br>warmup (integer, optional): 默认 0<br>max_events (integer, optional): 默认 200；结果要交给 metric.compare 时不能少于实际测量的事件数",
       "returns_raw": "ok (bool)<br>data (dict): 与 metric.sample 相同，只含 gpu_duration 一项指标（单位秒），events 按耗时降序并截到 max_events，summary 仍覆盖全部事件。事件在 GPU 上会重叠执行，耗时之和不是整帧耗时；整帧用 metric.get_frame_timing。<br>artifacts (list)<br>error (dict|null): 驱动没有 GPU timestamp 时返回 event_timing_unavailable<br>meta (dict)",
       "param_names": [
         "session_id",

@@ -55,6 +55,7 @@ class Action:
     size: Tuple[int, ...] = ()  # indices/vertices and instances of a draw, groups of a dispatch
     # Load or store op by role ("color", "depth") where a pass boundary records one.
     pass_ops: Mapping[str, str] = field(default_factory=dict)
+    starts: Tuple[int, ...] = ()  # first index, base vertex, first vertex and first instance of a draw
 
 
 @dataclass(frozen=True, slots=True)

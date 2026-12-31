@@ -20,7 +20,7 @@ def run_native(tool: str | None, arguments: List[str]) -> int:
         return 0
     try:
         located = programs.locate(tool)
+        return run_foreground([str(located.path), *(arguments[1:] if arguments[:1] == ["--"] else arguments)])
     except CoreError as exc:
         safe_stream_write(safe_json_text(canonical_exception("gpu_tool.native", exc, transport="cli"), indent=2) + "\n", sys.stdout)
         return 1
-    return run_foreground([str(located.path), *(arguments[1:] if arguments[:1] == ["--"] else arguments)])

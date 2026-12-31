@@ -28,7 +28,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         capture = _existing(args["capture_path"], "capture_path")
         output = OutputDirectory.open(args.get("output_dir"), "arm/streamline-report")
         await offload(streamline.report, capture, args.get("reports", ["timeline"]), output.path, timeout_s=timeout_s)
-        tables = await offload(exported_tables.read_all, output.path)
+        tables = await offload(exported_tables.read_files, output.path, [path for path in output.changed() if exported_tables.is_table(path)])
         return envelope.success(capture_path=str(capture), tables=[table.summary(name) for name, table in tables.items()], **output.written())
     return envelope.failure(f"Unsupported arm action: {action}", code="runtime_error")
 

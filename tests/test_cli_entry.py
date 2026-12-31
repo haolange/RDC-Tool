@@ -92,6 +92,11 @@ def test_run_gives_the_script_its_own_argv_main_module_imports_and_exit_status(t
     assert inherited.stdout == "__main__ [] 41 from-shell\n"
 
 
+def test_run_compiles_the_script_without_the_launchers_future_imports(tmp_path):
+    result = _run_script(tmp_path, "run", str(_script(tmp_path, "def f(x: int): pass\nprint(f.__annotations__['x'] is int)\n")))
+    assert result.stdout == "True\n", result.stderr
+
+
 def test_run_traceback_starts_at_the_script(tmp_path):
     result = _run_script(tmp_path, "run", str(_script(tmp_path, "def fail():\n    raise KeyError('x')\nfail()\n")))
     assert result.returncode == 1 and result.stdout == ""

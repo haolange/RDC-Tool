@@ -52,7 +52,12 @@ def read(path: Path) -> Table | None:
 
 def read_all(source: Path) -> Dict[str, Table]:
     """Every readable table by its path below the directory."""
-    found, root = files(source), source if source.is_dir() else source.parent
+    return read_files(source, files(source))
+
+
+def read_files(source: Path, found: List[Path]) -> Dict[str, Table]:
+    """The readable tables among these files of a directory. Finding none is an error."""
+    root = source if source.is_dir() else source.parent
     tables = {str(path.relative_to(root)): table for path in found if (table := read(path)) is not None}
     if not tables:
         raise CoreError(code="unrecognized_format", category="validation", message=f"{source} holds no readable table",

@@ -108,6 +108,7 @@ async def record_with_nsight(session_id: str, output_dir: Path, settings: nsight
                     "revert them, or measure this session with source renderdoc",
             details={"replacement_ids": sorted(str(item["replacement_id"]) for item in replacements)})
     status_file = output_dir / "replay.json"
+    status_file.unlink(missing_ok=True)  # An earlier replay's status must not answer for this one.
     replay_s = start_after_ms / 1000 + settings.max_duration_ms / 1000 + _WORKLOAD_MARGIN_S
     application = workload_argv(Path(str(session.rdc_path)), status_file, duration_s=replay_s, gpu=session.gpu)
     environment = {"PYTHONPATH": child_python_env(os.environ)["PYTHONPATH"]}

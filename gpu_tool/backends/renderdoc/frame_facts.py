@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from bisect import bisect_left
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Sequence, Set, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Sequence, Set, Tuple
 
 from gpu_tool import progress
 from gpu_tool.backends.renderdoc import pixel_trace, replay_access
@@ -139,6 +139,8 @@ def _actions(rd: Any, controller: Any) -> List[Action]:
             depth_output=text(action.depthOut), destination=text(action.copyDestination),
             size=((int(action.numIndices), int(action.numInstances)) if kind == "draw"
                   else tuple(int(value) for value in action.dispatchDimension) if kind == "dispatch" else ()),
+            starts=((int(action.indexOffset), int(action.baseVertex), int(action.vertexOffset), int(action.instanceOffset))
+                    if kind == "draw" else ()),
             pass_ops=pass_ops(name) if kind in ("pass_begin", "pass_end") else {}))
     result.sort(key=lambda item: item.event_id)
     return result
@@ -219,21 +221,24 @@ async def load(session_id: str) -> FrameFacts:
     return handle.frame_facts
 
 
-def _state_events(facts: FrameFacts, resource_ids: Set[str] | None) -> List[int]:
-    """Events whose state decides an open question, ordered by event. Depth-only questions need a few per pass."""
+def _state_events(facts: FrameFacts, resource_ids: Set[str] | None) -> Tuple[List[int], Dict[int, List[Access]]]:
+    """Events whose state decides an open question, ordered by event, and the open depth questions by pass index.
+
+    A few events per pass decide the depth questions; the rest follow from those.
+    """
     bindings: Set[int] = set()
-    depth: Dict[int, List[int]] = {}
+    depth: Dict[int, List[Access]] = {}
     owner = {action.event_id: item.index for item in facts.passes for action in item.actions}
     for access in facts.unresolved(resource_ids):
         if access.usage == "DepthStencilTarget":
-            depth.setdefault(owner.get(access.event_id, -1), []).append(access.event_id)
+            depth.setdefault(owner[access.event_id], []).append(access)
         else:
             bindings.add(access.event_id)
-    for events in depth.values():
-        step = max(1, (len(events) - 1) / (DEPTH_SAMPLES_PER_PASS - 1))
-        bindings.update(events[min(round(index * step), len(events) - 1)]
-                        for index in range(min(len(events), DEPTH_SAMPLES_PER_PASS)))
-    return sorted(bindings)
+    for accesses in depth.values():
+        step = max(1, (len(accesses) - 1) / (DEPTH_SAMPLES_PER_PASS - 1))
+        bindings.update(accesses[min(round(index * step), len(accesses) - 1)].event_id
+                        for index in range(min(len(accesses), DEPTH_SAMPLES_PER_PASS)))
+    return sorted(bindings), depth
 
 
 def shader_code(rd: Any, controller: Any, pipe: Any, stage: Any, reflection: Any) -> Tuple[str, bytes, str]:
@@ -297,7 +302,7 @@ async def resolve(session_id: str, facts: FrameFacts, *, max_state_events: int,
     wanted = None if resource_ids is None else set(resource_ids)
     controller = await replay_access._get_controller(session_id)
     rd = renderdoc_api._get_rd()
-    events = _state_events(facts, wanted)
+    events, depth = _state_events(facts, wanted)
     reporter = progress.current_reporter()
     open_accesses: Dict[int, List[Access]] = {}
     for access in facts.unresolved():
@@ -309,20 +314,19 @@ async def resolve(session_id: str, facts: FrameFacts, *, max_state_events: int,
         facts.resolved.update(await renderdoc_api._offload(
             _read_state, rd, controller, facts, open_accesses[event_id]))
     if len(events) <= max_state_events:
-        _extend_sampled_depth(facts)
+        _extend_sampled_depth(facts, depth)
     return len(facts.unresolved(wanted))
 
 
-def _extend_sampled_depth(facts: FrameFacts) -> None:
-    """A pass whose every sampled draw leaves depth alone is taken to only read it."""
-    for item in facts.passes:
-        keys = [(access.event_id, access.resource_id, access.usage) for action in item.actions
-                for access in facts.recorded.accesses_by_event.get(action.event_id, ())
-                if access.usage == "DepthStencilTarget"]
-        sampled = [facts.resolved[key] for key in keys if key in facts.resolved]
-        if sampled and not any(writes for _, writes, _ in sampled):
-            for key in keys:
-                facts.resolved.setdefault(key, (True, False, INFERRED))
+def _extend_sampled_depth(facts: FrameFacts, questions: Mapping[int, Sequence[Access]]) -> None:
+    """A pass whose every sampled draw leaves depth alone is taken to only read it. Its samples must all have been read."""
+    for index, accesses in questions.items():
+        events = {action.event_id for action in facts.passes[index].actions}
+        written = [writes for (event_id, _, usage), (_, writes, _) in facts.resolved.items()
+                   if event_id in events and usage == "DepthStencilTarget"]
+        if written and not any(written):
+            for access in accesses:
+                facts.resolved.setdefault((access.event_id, access.resource_id, access.usage), (True, False, INFERRED))
 
 
 def _descriptor_range(descriptor: Any) -> Subresource:
@@ -447,12 +451,12 @@ def _bound_shaders(rd: Any, controller: Any, stages: Sequence[str],
 async def bound_shaders(session_id: str, event_id: int) -> Dict[str, Dict[str, Any]]:
     """``stage -> fingerprint`` of the shaders the action at ``event_id`` runs. The replay must be there already.
 
-    An API keeps the other pipeline bound: a dispatch still has the last vertex shader, a draw the last compute shader.
+    An API keeps pipelines bound: a dispatch still has the last vertex shader, a draw the last compute shader, a copy both.
     """
     facts = await load(session_id)
     controller = await replay_access._get_controller(session_id)
     action = facts.recorded.actions_by_event.get(event_id)
     kind = action.kind if action is not None else ""
     stages = [name for name in renderdoc_api._stage_candidates()
-              if kind not in ("draw", "dispatch") or (name == "cs") == (kind == "dispatch")]
+              if kind == ("dispatch" if name == "cs" else "draw")]
     return await renderdoc_api._offload(_bound_shaders, renderdoc_api._get_rd(), controller, stages, facts.fingerprints)

@@ -56,9 +56,15 @@ def program(monkeypatch, tmp_path):
     return install
 
 
+def _left_by_an_earlier_run(directory: Path, name: str, text: str) -> None:
+    directory.mkdir()
+    (directory / name).write_text(text)
+
+
 def test_nsight_traces_an_application_and_its_tables_are_listed(program, pin_host, tmp_path):
     pin_host("windows-x64")
     calls = program(gpu_trace, writes={"D3DPERF_EVENTS.xls": EVENTS})
+    _left_by_an_earlier_run(tmp_path / "out", "OLD.xls", EVENTS)
     data = asyncio.run(nvidia.dispatch("collect_gpu_trace", {
         "application": {"executable": "C:/game.exe", "arguments": ["-level", "a b"], "working_dir": str(tmp_path), "environment": {"A": "1"}},
         "frames": 2, "gpu_clocks": "boost", "metric_set_name": "Top-Level Triage", "output_dir": str(tmp_path / "out")})).data
@@ -117,6 +123,7 @@ def test_streamline_reports_a_headless_capture(program, tmp_path):
     (tmp_path / "game.apc" / "session.xml").write_text("<session/>")
     zipped = shutil.make_archive(str(tmp_path / "com.game.apc"), "zip", tmp_path, "game.apc")
     calls = program(streamline, writes={"timeline.csv": "Index,Mali GPU cycles\n0,5\n"})
+    _left_by_an_earlier_run(tmp_path / "out", "callpath.csv", "Index\n0\n")
     data = asyncio.run(arm.dispatch("report_streamline", {"capture_path": zipped, "output_dir": str(tmp_path / "out")})).data
     command = calls[0][0]
     assert command[1:-1] == ["-report", "-timeline", "-format", "csv", "-output", str(tmp_path / "out")]
@@ -164,6 +171,7 @@ def test_metal_tools_answer_in_their_own_words(program, tmp_path):
 
 def test_metal_performance_records_come_with_apples_overview(program, tmp_path):
     calls = program(metal, writes={"day.atrc": ""}, says=json.dumps({"fps": 60}))
+    _left_by_an_earlier_run(tmp_path / "out", "yesterday.atrc", "")
     data = asyncio.run(apple.dispatch("collect_performance", {"last": "5m", "output_dir": str(tmp_path / "out")})).data
     assert [command[1:] for command, _ in calls] == [
         ["collect", str(tmp_path / "out"), "--last", "5m"], ["overview", str(tmp_path / "out" / "day.atrc"), "--json"]]

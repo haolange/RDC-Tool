@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 from gpu_tool import coerce, progress
 from gpu_tool.backends.renderdoc import (
     context_records,
+    devices,
     gpu_identity,
     live_state,
     preview_sync,
@@ -254,15 +255,19 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         state = context_store.context_state(worker_state.current_context_id())
         options = coerce._as_dict(args.get("options"), default={})
         device_id = str(options.get("device_id") or "")
+        if device_id and options.get("remote_id"):
+            return envelope.failure("options takes either device_id, a GPU of this host, or remote_id, which replays on the remote's own GPU",
+                                    code="validation_error", category="validation",
+                                    details={"device_id": device_id, "remote_id": options["remote_id"]})
         for existing_session_id, replay in list(live_state._runtime.replays.items()):
             if str(getattr(replay, "capture_file_id", "") or "") == capture_file_id:
-                record = dict(state.get("sessions") or {}).get(str(existing_session_id)) or {}
-                if device_id and record.get("replay_device_id") != device_id:
+                session_device_id = (await devices.replay_device(str(existing_session_id))).device_id if device_id else ""
+                if session_device_id != device_id:
                     return envelope.failure(
                         f"The capture already replays in session {existing_session_id}, not on {device_id}; "
                         "open the capture file again to replay it on a second GPU",
                         code="replay_device_conflict", category="validation",
-                        details={"session_id": str(existing_session_id), "session_device_id": record.get("replay_device_id") or "",
+                        details={"session_id": str(existing_session_id), "session_device_id": session_device_id,
                                  "requested_device_id": device_id})
                 return envelope.success(
                     session_id=str(existing_session_id),

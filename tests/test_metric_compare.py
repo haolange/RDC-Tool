@@ -74,6 +74,14 @@ def test_events_are_ranked_by_change_and_their_total_is_compared():
     assert comparison["total"]["difference"] == pytest.approx(-2.0)
 
 
+def test_a_list_cut_to_its_most_expensive_events_is_not_compared():
+    before, after = measured({10: [5.0, 5.0], 20: [4.0, 4.0]}), measured({10: [5.0, 5.0], 30: [4.5, 4.5]})
+    for side in (before, after):
+        side["measurements"][0]["summary"] = {"measured_events": 3}
+    refused = compare(before, after)
+    assert (refused.code, refused.category) == ("validation_error", "validation") and "at least 3" in refused.message
+
+
 def test_events_of_two_captures_need_an_explicit_pairing():
     before, after = measured({10: [1.0, 1.0]}), measured({19: [2.0, 2.0]}, capture="bb")
     refused = compare(before, after)

@@ -33,6 +33,6 @@ def settings(args: Dict[str, Any]) -> gpu_trace.Settings:
 
 def collected(output: OutputDirectory, **data: Any) -> envelope.Outcome:
     """Where Nsight wrote its trace, and the tables of its export."""
-    tables = [table.summary(str(path.relative_to(output.path))) for path in exported_tables.files(output.path)
-              if (table := exported_tables.read(path)) is not None]
+    tables = [table.summary(str(path.relative_to(output.path))) for path in output.changed()
+              if exported_tables.is_table(path) and (table := exported_tables.read(path)) is not None]
     return envelope.success(tables=tables, **data, **output.written())

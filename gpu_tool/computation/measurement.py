@@ -150,6 +150,15 @@ def _totals(events: Iterable[List[float]]) -> List[float]:
     return [sum(values) for values in zip(*events)]
 
 
+def _check_complete(sides: Mapping[str, Mapping[str, Any]]) -> None:
+    """A record cut down to its most expensive events lacks exactly the ones that became cheap."""
+    for name, record in sides.items():
+        measured = _read(record, "summary.measured_events")
+        if measured is not None and measured > len(record["events"]):
+            raise ValueError(f"The {name} set lists {len(record['events'])} of the {measured} events it measured for "
+                             f"{record['metric']['name']}; measure again with max_events of at least {measured}")
+
+
 def _compare_events(sides: Mapping[str, Mapping[str, Any]], pairs: Mapping[int, int], limit: int, additive: bool) -> Dict[str, Any]:
     events = {name: _samples_by_event(record) for name, record in sides.items()}
     shared = [(left, right) for left, right in pairs.items()
@@ -191,6 +200,7 @@ def compare(baseline: Mapping[str, Any], candidate: Mapping[str, Any], restored:
         if first["scope"] == "frame":
             entry.update(difference(first["samples"], sides["candidate"]["samples"], sides.get("restored", {}).get("samples", ())))
         else:
+            _check_complete(sides)
             pairs = event_pairs if event_pairs is not None else {event_id: event_id for event_id in _samples_by_event(first)}
             entry.update(_compare_events(sides, pairs, limit, key[2] in ADDITIVE_UNITS))
         comparisons.append(entry)
