@@ -57,7 +57,8 @@ def validate_operation_arguments(name: str, arguments: dict[str, Any]) -> None:
             return True
 
         if "oneOf" in schema and sum(matches(candidate) for candidate in schema["oneOf"]) != 1:
-            raise ValueError(f"{path} must match exactly one allowed argument combination")
+            choices = " or ".join(" with ".join(candidate["required"]) for candidate in schema["oneOf"])
+            raise ValueError(f"{path} takes exactly one of: {choices}")
         if "not" in schema and matches(schema["not"]):
             raise ValueError(f"{path} contains a forbidden argument combination")
         expected = schema.get("type")
@@ -89,7 +90,7 @@ def validate_operation_arguments(name: str, arguments: dict[str, Any]) -> None:
             if schema.get("additionalProperties") is False:
                 unknown = sorted(set(value) - set(properties))
                 if unknown:
-                    raise ValueError(f"{path} unknown parameters: {', '.join(unknown)}")
+                    raise ValueError(f"{path} unknown parameters: {', '.join(unknown)}; accepts: {', '.join(properties)}")
             for key, item in value.items():
                 if key in properties:
                     validate(item, properties[key], f"{path}.{key}")

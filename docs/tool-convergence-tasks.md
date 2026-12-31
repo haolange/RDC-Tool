@@ -15,7 +15,7 @@
 | B4 Python SDK 与 Native Access | B1 | 待验证 | `gpu_tool/sdk` 与 `gpu-tool run`：真实回放中异常与 Ctrl-C 后都已还原。`native.*` 与 `gpu-tool native`：发现、超时、取消都已测试，没有残留进程。回放 workload 在 lavapipe 上连续运行 60 秒：2214 帧，内存 232→237 MB，句柄 10 个不变，窗口画面正确，退出无残留。Windows 上的窗口与真实厂商程序需在真机核对 |
 | B5 厂商 backend 与统一 Trace | B4 | 待验证 | `trace.*` 在候选上真实验证：RenderDoc 逐 pass 的 invocation 数与样例源码一致，RenderDoc 与 Perfetto 的查询结果同构，前后当前事件不变。Perfetto 解析用官方 protobuf 类写出的 trace 核对。Nsight 用替身 `ngfx` 走通“启动回放进程 → 导出 → 按 EID 归因”。`darwin-arm64` 布局与平台层只有单元测试。所有厂商程序、真机驱动与 macOS 均未运行过，见下文未验证假设 |
 | B6 RenderDoc fork EID label | B0 | 待验证 | Vulkan/D3D12 回放按 EID 发 label，默认关闭。Vulkan 在 lavapipe 上用 API dump 确认 label 与 EID 一一对应；D3D12 只完成源码，需在 Windows 编译与核对 |
-| B9 收口与交接 | 以上全部 | 待执行 | 全量门禁、文档同步、清理与本地交接 |
+| B9 收口与交接 | 以上全部 | 待验证 | Linux 上全量单测、真实回放集成与文档门禁通过；全部观察类操作的返回字段按真实回放核对。Windows、macOS 与 Android 真机按下文逐项核对，原生库重建后替换 `binaries/` |
 
 ## 未验证假设
 

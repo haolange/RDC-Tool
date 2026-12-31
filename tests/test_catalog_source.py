@@ -38,3 +38,14 @@ def test_describe_operation_returns_a_caller_owned_copy():
     assert catalog.OPERATION_INDEX["system.get_config"]["description"] != "changed"
     with pytest.raises(ValueError, match="Unknown operation"):
         catalog.describe_operation("missing.operation")
+
+
+@pytest.mark.parametrize("arguments, message", [
+    ({}, "metric.list takes exactly one of: session_id or device_id"),
+    ({"session_id": "s", "device_id": "d"}, "metric.list takes exactly one of: session_id or device_id"),
+    ({"session_id": "s", "name": "x"}, "metric.list unknown parameters: name; accepts: session_id, device_id, "),
+])
+def test_a_refused_call_names_the_parameters_it_would_take(arguments, message):
+    with pytest.raises(ValueError) as refused:
+        catalog.validate_operation_arguments("metric.list", arguments)
+    assert str(refused.value).startswith(message)
