@@ -40,9 +40,9 @@ def test_exited_child_is_exited_before_reaping():
     child.wait(timeout=10)
 
 
-@pytest.mark.skipif(host.IS_WINDOWS, reason="procfs is POSIX-only")
+@pytest.mark.skipif(host.backend().__name__ != "gpu_tool.platform._linux", reason="procfs is Linux-only")
 def test_a_process_reaped_while_its_stat_is_read_is_exited(monkeypatch):
-    from gpu_tool.platform import _posix
+    from gpu_tool.platform import _linux
 
     class _ReapedDuringRead:
         def __truediv__(self, part):
@@ -54,7 +54,7 @@ def test_a_process_reaped_while_its_stat_is_read_is_exited(monkeypatch):
         def read_text(self, *args, **kwargs):
             raise ProcessLookupError(3, "No such process")
 
-    monkeypatch.setattr(_posix, "_PROC", _ReapedDuringRead())
+    monkeypatch.setattr(_linux, "_PROC", _ReapedDuringRead())
     assert process.probe(process.ProcessIdentity(4242, "linux-start-ticks:boot:1")) is process.Liveness.EXITED
 
 
@@ -135,5 +135,4 @@ def test_kill_tree_of_a_worker_in_a_shared_group_kills_descendants_but_not_detac
             worker.wait(timeout=10)
         worker.stdout.close()
         if detached is not None and process.probe(detached) is process.Liveness.ALIVE:
-            from gpu_tool.platform import _posix
-            _posix._signal_confirmed(detached.pid, detached.birth, 9)
+            process.kill_tree(detached)

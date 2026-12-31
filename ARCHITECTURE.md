@@ -106,14 +106,14 @@ Pass、资源版本、来源追溯、Capture Diff 与 shader 指纹是确定性�
 
 ## 平台层
 
-`gpu_tool/platform/` 是业务代码与操作系统之间唯一的接缝：每个契约只有一套共享逻辑，操作系统原语分别实现在 `_windows.py` 与 `_posix.py`（窗口实现在 `_windows_preview.py` 与 `_x11_window.py`）。`tests/test_platform_boundary.py` 保证平台包之外不出现 `os.name`、`sys.platform`、`msvcrt`、`fcntl`、`ctypes`、`creationflags` 等主机判断。
+`gpu_tool/platform/` 是业务代码与操作系统之间唯一的接缝：每个契约只有一套共享逻辑，操作系统原语分别实现在 `_windows.py`、`_linux.py` 与 `_darwin.py`（窗口实现在 `_windows_preview.py` 与 `_x11_window.py`）。Linux 与 macOS 共用 `_posix.py` 中的文件锁、进程组与进程树终止；进程创建时间、僵尸状态、子进程枚举、常驻内存与已加载库的观察分别经 procfs（`_linux.py`）和 libproc/dyld（`_darwin.py`）读取。`tests/test_platform_boundary.py` 保证平台包之外不出现 `os.name`、`sys.platform`、`msvcrt`、`fcntl`、`ctypes`、`creationflags` 等主机判断。
 
 | 契约 | 模块 | 语义 |
 |---|---|---|
-| 主机 | `host.py` | `host_target()`（如 `windows-x64`、`linux-x64`）；唯一读取操作系统信息的位置 |
+| 主机 | `host.py` | `host_target()`（如 `windows-x64`、`linux-x64`、`darwin-arm64`）；唯一读取操作系统信息的位置 |
 | 锁 | `locks.py` | `path_lock`：进程内 mutex 与文件锁共用一个单调截止时间，文件锁只做非阻塞重试；`HeldLock`：进程生命周期内持有 |
 | 进程 | `process.py` | `ProcessIdentity(pid, birth)` 与 `probe()`：PID 复用或僵尸为 `EXITED`，不可读为 `UNKNOWN`（既不证明退出也不授权终止）；`kill_tree` 先确认身份：领导独立进程组的 daemon 整组结束，同组内的 worker 先暂停自身与仍在同一 session 的后代、再从叶到根逐个复核身份后结束（Windows 为 `taskkill /T`）；`SpawnProfile` 决定 daemon、worker、工具的启动方式；`start_tool` 启动需要轮询的主机工具 |
-| IPC | `ipc.py` | 本机 endpoint（Windows named pipe；POSIX 私有 0700 目录内的 Unix socket），每个连接先完成 HMAC 认证再解码请求 |
+| IPC | `ipc.py` | 本机 endpoint（Windows named pipe；POSIX 私有 0700 目录内的 Unix socket，路径须短于 104 字节），每个连接先完成 HMAC 认证再解码请求 |
 | 原生加载 | `native.py` | 让确切的 RenderDoc 原生库可加载，并观察进程实际映射的文件 |
 | preview | `preview.py` | 原生 preview 窗口是主机能力；无实现的主机返回结构化 `preview_unsupported_platform` |
 | 呈现窗口 | `present_window.py` | 只用来呈现画面的窗口（Win32 或 X11）；没有桌面时明确不可用 |
@@ -126,6 +126,8 @@ Windows 的主机工具与父进程控制台分离，保留重定向的标准输
 
 ## 主机布局与原生身份
 
-`gpu_tool/runtime_paths.py` 的 `HOST_LAYOUTS` 为每个支持的主机（`windows-x64`、`linux-x64`）声明运行目录、原生库、Python 绑定、捆绑 Python、launcher 与主机工具；安装根目录就是 `gpu_tool` 包所在位置，运行路径一律由布局派生，不接受环境变量覆盖。未知主机以 `unsupported_host` 拒绝。
+`gpu_tool/runtime_paths.py` 的 `HOST_LAYOUTS` 为每个支持的主机（`windows-x64`、`linux-x64`、`darwin-arm64`）声明运行目录、原生库、Python 绑定、捆绑 Python、launcher 与主机工具；安装根目录就是 `gpu_tool` 包所在位置，运行路径一律由布局派生，不接受环境变量覆盖。未知主机以 `unsupported_host` 拒绝。
+
+RenderDoc 没有 macOS 版本，`darwin-arm64` 布局的原生库与绑定为空，主机工具只有 adb。这台主机上只启动 `tools` worker，需要 RenderDoc 的操作一律返回 `backend_unavailable`；doctor 报告 `renderdoc.available=false` 及原因，不检查原生库、绑定与 Android helper，也不把它们的缺席算作安装损坏。
 
 `binaries/native_build.json` 是全目标共享的原生构建回执，`gpu_tool/native/renderdoc/runtime_identity.py` 按“存在即严格、缺席仅报告”校验它，并独立观察进程实际加载的原生库与绑定。回执结构、目标集合与资格规则见 [docs/release-baseline.md](docs/release-baseline.md)。

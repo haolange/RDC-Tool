@@ -225,8 +225,11 @@ def _posix_launcher(tmp_path: Path, uname_s: str, uname_m: str, *, interpreter: 
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX shell launcher")
-def test_posix_launcher_runs_this_installations_python_without_inherited_python_env(tmp_path: Path) -> None:
-    root, env = _posix_launcher(tmp_path, "Linux", "x86_64", interpreter="binaries/linux/x64/python/bin/python3.14")
+@pytest.mark.parametrize(("uname_s", "uname_m", "runtime_dir"), [
+    ("Linux", "x86_64", "binaries/linux/x64"), ("Darwin", "arm64", "binaries/darwin/arm64")])
+def test_posix_launcher_runs_this_installations_python_without_inherited_python_env(
+        tmp_path: Path, uname_s: str, uname_m: str, runtime_dir: str) -> None:
+    root, env = _posix_launcher(tmp_path, uname_s, uname_m, interpreter=f"{runtime_dir}/python/bin/python3.14")
     proc = subprocess.run(["sh", str(root / "bin" / "gpu-tool"), "--json", "a b"], cwd=tmp_path, env=env,
                           capture_output=True, text=True, timeout=30, check=False)
     assert proc.returncode == 7, proc.stderr
@@ -236,7 +239,7 @@ def test_posix_launcher_runs_this_installations_python_without_inherited_python_
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX shell launcher")
 @pytest.mark.parametrize(("uname_s", "uname_m", "message"), [
-    ("Darwin", "arm64", "no runtime for host Darwin-arm64"),
+    ("Darwin", "x86_64", "no runtime for host Darwin-x86_64"),
     ("Linux", "x86_64", "Bundled Python is missing"),
 ])
 def test_posix_launcher_refuses_hosts_and_installs_it_cannot_run(tmp_path: Path, uname_s: str, uname_m: str, message: str) -> None:

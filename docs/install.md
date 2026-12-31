@@ -39,6 +39,19 @@ Upgrade removes only this installation's former root PATH entry and two replaced
 
 GPU Agent command must be the absolute `<installation>/binaries/windows/x64/python/python.exe`, paired with that installation's `cli/run_cli.py` as its sole argument prefix. Shell wrappers and cross-installation pairs are rejected. Saved invalid settings remain visible for manual correction; they do not silently migrate.
 
+## macOS (Apple silicon)
+
+macOS 没有 RenderDoc 后端：无法打开或回放捕获，也不能经 RenderDoc 连接 Android 设备，这类操作返回 `backend_unavailable`。不需要回放的操作照常可用，包括产物、context、度量比较、`native.run` 启动的 Apple 与 Arm 命令行工具，以及 adb。
+
+`darwin-arm64` 目前没有发布包，`install.cmd` 也只适用于 Windows。维护者在 Apple silicon 的 Mac 上组装运行目录：下载 `scripts/python-runtimes.json` 钉住的解释器归档，准备含 `adb/adb`、`adb/NOTICE.txt`、`adb/source.properties` 与 `bundled_tools.json` 的主机工具目录，然后在源码检出中运行：
+
+```bash
+python3.14 scripts/package_runtime.py --python-archive <归档> --host-tools <目录>
+bin/gpu-tool --json doctor
+```
+
+doctor 报告 `renderdoc.available=false` 及原因；这不是安装损坏。
+
 ## Release identity and upgrades
 
 正式包的 `RELEASE_MANIFEST.json` 与 `SBOM.json` 共同记录 `source_revision`；版本号、源码提交、文件哈希必须一致。正式打包只接受 clean committed checkout 和已验证的仓库根 `binaries/` 原生运行库，并运行源码门禁及整包验证。功能变更须先同步根运行库完整文件集、catalog、文档和 Agent 消费者；隔离 candidate 不替代这些发布输入。Release CI 通过完整 pytest、门禁及打包验证后，只上传已验证 ZIP 与 SHA256 作为 GitHub Actions artifact，不自动发布 GitHub Release。后续获授权的 Release 必须复用同一 ZIP 和校验文件，不重新打包或混拷二进制。安装必须从已验证的正式 ZIP 升级，不向安装目录混拷开发源码或重写发行清单。

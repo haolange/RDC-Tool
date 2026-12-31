@@ -90,9 +90,13 @@ def certified_targets(binaries_parent: Path, *, candidate: bool) -> tuple[str, .
 
 
 def _ships_runtime(rel: Path, paired: list[str]) -> bool:
-    """From binaries/ a package carries the shared receipt, this host's runtime and the helpers that receipt pairs."""
+    """From binaries/ a package carries this host's runtime and, where the host has RenderDoc,
+    the shared receipt and the helpers that receipt pairs."""
+    layout = host_layout()
+    if not layout.has_renderdoc:
+        return rel.is_relative_to(layout.runtime_dir)
     helpers = [str(Path(ANDROID_TARGETS[target]["helper_apk"]).parent) for target in paired if target in ANDROID_TARGETS]
-    return rel.as_posix() == RECEIPT_PATH or any(rel.is_relative_to(directory) for directory in (host_layout().runtime_dir, *helpers))
+    return rel.as_posix() == RECEIPT_PATH or any(rel.is_relative_to(directory) for directory in (layout.runtime_dir, *helpers))
 
 
 def release_inputs(root: Path, *, runtime_root: Path | None = None) -> list[tuple[Path, Path]]:
@@ -223,9 +227,10 @@ def _build_candidate(root: Path, raw_destination: str, *, runtime_root: Path | N
         raise ValueError("Candidate output overlaps the runtime input root")
     before = _candidate_source(root)
     runtime = runtime_root or root
-    status = native_manifest_status(runtime, required=certified_targets(runtime, candidate=True))
-    if status["status"] != "verified":
-        raise RuntimeError(f"Local candidate requires a verified paired native build: {status}")
+    if host_layout().has_renderdoc:
+        status = native_manifest_status(runtime, required=certified_targets(runtime, candidate=True))
+        if status["status"] != "verified":
+            raise RuntimeError(f"Local candidate requires a verified paired native build: {status}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".candidate-stage-", dir=destination.parent) as temporary:
         staged = Path(temporary) / PACKAGE_PREFIX
@@ -258,9 +263,10 @@ def _zip_dir(staging_root: Path, zip_path: Path) -> None:
 
 
 def _qualify_source(root: Path) -> None:
-    native = native_manifest_status(root)
-    if native["status"] != "verified":
-        raise RuntimeError(f"Release paired native runtime is not verified: {native}")
+    if host_layout().has_renderdoc:
+        native = native_manifest_status(root)
+        if native["status"] != "verified":
+            raise RuntimeError(f"Release paired native runtime is not verified: {native}")
     from scripts.release_gate import main as source_gate
     print("[release] validating source and repository runtime", flush=True)
     if source_gate(["--report", "intermediate/logs/release_package_source_gate.md"]) != 0:

@@ -24,7 +24,7 @@ from scripts._shared import run_subprocess, write_text
 from scripts.generate_tool_reference import generate_tool_reference
 from scripts.release_runtime import isolated_release_runtime
 from gpu_tool.io_utils import sha256_file
-from gpu_tool.runtime_paths import binaries_root, host_layout, tools_root
+from gpu_tool.runtime_paths import binaries_root, host_layout, renderdoc_unsupported_reason, tools_root
 
 
 REQUIRED_DIRS = [
@@ -142,10 +142,13 @@ def _check_manifest(root: Path) -> tuple[bool, str]:
 def _check_bundled_host_tools() -> tuple[bool, str]:
     from gpu_tool.host_tools import validate_bundled_host_tools
     ok, failures = validate_bundled_host_tools()
-    return ok, "; ".join(failures) if failures else "bundled ADB and SPIR-V tools verified"
+    return ok, "; ".join(failures) if failures else "bundled host tools verified"
 
 
 def _check_paired_native(root: Path) -> tuple[bool, str]:
+    unsupported = renderdoc_unsupported_reason()
+    if unsupported:
+        return True, f"not applicable: {unsupported}"
     status = native_manifest_status(root)
     return status["status"] == "verified", json.dumps(status, ensure_ascii=False)
 
@@ -357,7 +360,8 @@ def _run_gate(argv: list[str] | None = None) -> tuple[list[tuple[str, bool, str]
     results.append(('docs:release-changelog', has_release, '' if has_release else 'CHANGELOG missing current version'))
 
     layout = host_layout()
-    for rel in (*REQUIRED_DIRS, f"{layout.runtime_dir}/python", f"{layout.runtime_dir}/pymodules"):
+    binding_dirs = [f"{layout.runtime_dir}/pymodules"] if layout.has_renderdoc else []
+    for rel in (*REQUIRED_DIRS, f"{layout.runtime_dir}/python", *binding_dirs):
         p = root / rel
         results.append((f"structure:{rel}", p.is_dir(), "" if p.is_dir() else f"missing {p}"))
     for rel in REQUIRED_FILES:
@@ -404,7 +408,9 @@ def _run_gate(argv: list[str] | None = None) -> tuple[list[tuple[str, bool, str]
         cwd=root,
     )
     results.append(("entry:gpu-tool context clear --json", ok_context_clear, context_clear))
-    ok_vfs_tsv, vfs_tsv = _run_public_command(["vfs", "ls", "--path", "/", "--format", "tsv"], cwd=root)
+    vfs_args = ["vfs", "ls", "--path", "/", "--format", "tsv"]
+    ok_vfs_tsv, vfs_tsv = (_run_public_command(vfs_args, cwd=root) if layout.has_renderdoc
+                           else _run_public_command_expect_error(vfs_args, cwd=root, expected_codes={"backend_unavailable"}))
     results.append(("entry:gpu-tool vfs ls --format tsv", ok_vfs_tsv, vfs_tsv))
     ok_physical_launcher, physical_launcher = _run_launcher_file(["--json", "doctor"], cwd=root)
     results.append((f"launcher-file:{layout.launcher} --json doctor", ok_physical_launcher, physical_launcher))

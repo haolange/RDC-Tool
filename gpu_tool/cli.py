@@ -55,6 +55,7 @@ from gpu_tool.runtime_paths import (
     logs_dir,
     native_library_path,
     pymodules_dir,
+    renderdoc_unsupported_reason,
     runtime_root,
     tools_root,
 )
@@ -356,12 +357,13 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     dependencies_missing = missing_dependencies()
     python_ok, python_failures, python_details = validate_bundled_python_layout()
 
-    native_library = native_library_path()
-    binding_module = binding_module_path()
-    renderdoc_failures = [str(path) for path in (native_library, binding_module) if not path.is_file()]
+    # A host without RenderDoc has no native files to check, and the Android helpers are RenderDoc's.
+    unsupported = renderdoc_unsupported_reason()
+    native_files = () if unsupported else (native_library_path(), binding_module_path())
+    renderdoc_failures = [str(path) for path in native_files if not path.is_file()]
 
     android_failures = [str(android_binaries_root() / abi / f"org.renderdoc.renderdoccmd.{abi}.apk")
-                        for abi in ("arm32", "arm64")
+                        for abi in (() if unsupported else ("arm32", "arm64"))
                         if not (android_binaries_root() / abi / f"org.renderdoc.renderdoccmd.{abi}.apk").is_file()]
 
     catalog = catalog_payload()
@@ -383,8 +385,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     from gpu_tool.host_tools import host_tools_status, validate_bundled_host_tools
     host_tools = host_tools_status()
     host_tools_ok, host_tool_failures = validate_bundled_host_tools()
-    spirv_as = host_tools["spirv_as"]["path"]
-    spirv_dis = host_tools["spirv_dis"]["path"]
+    spirv_as = host_tools.get("spirv_as", {}).get("path", "")
+    spirv_dis = host_tools.get("spirv_dis", {}).get("path", "")
     native_build = native_manifest_status(root)
     loaded_runtime = loaded_runtime_identity(binaries_root(), pymodules_dir())
     bundled_python = bundled_python_executable()
@@ -405,12 +407,13 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             "auth_required": False,
         },
         "renderdoc": {
+            **({"available": False, "reason": unsupported} if unsupported else {}),
             "native_build": native_build,
             "loaded_runtime": loaded_runtime,
             "layout_ok": not renderdoc_failures,
             "failures": renderdoc_failures,
-            "native_library": str(native_library),
-            "binding_module": str(binding_module),
+            "native_library": str(native_files[0]) if native_files else "",
+            "binding_module": str(native_files[1]) if native_files else "",
         },
         "android_apk_failures": android_failures,
         "host_tools": host_tools,

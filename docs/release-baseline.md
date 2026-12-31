@@ -8,7 +8,7 @@
 |---|---|
 | RenderDoc | **1.48**，源码 fork `https://github.com/haolange/renderdoc` 的 `dde88226a1cf8145edfe7094a67cbcdab6363d46`（= base `f6aff93…` 与 upstream `282b28b…` 的合并） |
 | 已配对目标 | `windows-x64`（DLL/PYD）、`android-arm32`、`android-arm64`（helper APK） |
-| 已支持主机布局 | `windows-x64`（`binaries/windows/x64`）、`linux-x64`（`binaries/linux/x64`，正式产物下一轮随同源构建加入） |
+| 已支持主机布局 | `windows-x64`（`binaries/windows/x64`）、`linux-x64`（`binaries/linux/x64`，正式产物下一轮随同源构建加入）、`darwin-arm64`（`binaries/darwin/arm64`，没有 RenderDoc 后端，尚未发布也未在 macOS 真机验证） |
 
 GPU Tool 不自动跟随上游每个版本；新运行库只有在完成同源配对打包、catalog 检查、测试与发布门禁后才成为基线。capture 格式兼容性遵循上游 RenderDoc。
 
@@ -28,7 +28,7 @@ GPU Tool 不自动跟随上游每个版本；新运行库只有在完成同源�
 
 - `source`：字段必须恰好是 `repository`（https URL）、`revision`（被构建的 40 位提交）、`base_revision`、`upstream_revision`（40 位）与 `tree_sha256`（源码树摘要，64 位）。多余或缺失字段直接判为无效，打包工具同样拒绝而不是静默丢弃。
 - `tree_sha256` 由 `python scripts/native_source_digest.py <源码检出>` 计算：对该提交 `git ls-tree -r` 的每个条目按路径排序，逐条哈希 `<路径>\0<blob 的 SHA256>\n`；不带 `--revision` 时要求工作区干净。2026-11-21 从干净的 `dde88226a1cf8145edfe7094a67cbcdab6363d46` 检出重建 Windows Release x64 DLL/PYD 与两个 Android helper，6035 个条目的摘要为 `20b5f0c88580b52166c94ddb59b7125e600297bb6e256a67f37368642797252b`。Android 版本号保持 149，两个 helper 的签名证书与原运行集一致；回执的各目标输入摘要与输出文件身份均按本次构建更新。
-- `builds`：每个目标一项，目标名唯一且属于 `NATIVE_TARGETS`（全部主机布局 + `android-arm32`/`android-arm64`）。每项记录 `configuration`、`toolchain`、`inputs_sha256`（必须等于 `source.tree_sha256`）与 `outputs`。输出角色：主机目标为 `native_library` 与 `binding_module`（路径由主机布局决定，如 `binaries/linux/x64/lib/librenderdoc.so`），Android 为 `helper_apk`（另记录 APK 版本、signer 证书指纹、包内原生库 SHA256 与 ELF BuildID；读取证书指纹不代表已执行密码学验签）。主机目标还必须有完整 `runtime_files`，覆盖原生库、Vulkan layer JSON 与 `pymodules/` 全部文件（Windows 在运行目录根部，Linux 在 `lib/`）。
+- `builds`：每个目标一项，目标名唯一且属于 `NATIVE_TARGETS`（带 RenderDoc 的主机布局 + `android-arm32`/`android-arm64`）。每项记录 `configuration`、`toolchain`、`inputs_sha256`（必须等于 `source.tree_sha256`）与 `outputs`。输出角色：主机目标为 `native_library` 与 `binding_module`（路径由主机布局决定，如 `binaries/linux/x64/lib/librenderdoc.so`），Android 为 `helper_apk`（另记录 APK 版本、signer 证书指纹、包内原生库 SHA256 与 ELF BuildID；读取证书指纹不代表已执行密码学验签）。主机目标还必须有完整 `runtime_files`，覆盖原生库、Vulkan layer JSON 与 `pymodules/` 全部文件（Windows 在运行目录根部，Linux 在 `lib/`）。
 
 校验规则（存在即严格，缺席仅报告）：
 
@@ -36,6 +36,10 @@ GPU Tool 不自动跟随上游每个版本；新运行库只有在完成同源�
 - 列出的目标若输出全部缺席，记为 `absent`（例如 Windows 发行包里不含 Linux 运行库）；部分存在直接判为 `invalid`。
 - 两个 Android helper 同时存在时，signer 证书与版本元数据必须一致。
 - 场景按需要的目标集合判定资格：正式发布要求本主机目标加两个 Android helper；本地候选要求本主机目标加其回执配对的 helper，且只随包携带被配对的 helper，绝不混入其他源码树的产物。需要的目标未列出或缺席时状态为 `unavailable`（并给出 `missing_targets`）；任何已存在的字节与回执矛盾时为 `invalid`。worker 拒绝在 `invalid` 下启动，正式打包与发布验证只接受 `verified`。
+
+## 没有 RenderDoc 的主机
+
+RenderDoc 没有 macOS 版本。`darwin-arm64` 的运行目录只有捆绑 Python 与 adb，没有原生库、绑定和厂商计数库，不列入原生回执；`package_runtime.py` 在这台主机上拒绝 `--source` 与 `--counter-libraries`。它的发行包不携带回执与 Android helper（helper 只服务 RenderDoc 回放），打包、包校验与发布门禁不要求原生身份，其余检查照常执行，需要回放的入口以 `backend_unavailable` 为预期结果。doctor 的 `renderdoc.native_build` 与 `renderdoc.loaded_runtime` 报告 `not_applicable`。
 
 ## Linux 原生构建
 
@@ -59,7 +63,7 @@ Linux 主机布局的原生库与绑定从与其他目标相同的冻结源码�
 
 ## 发布资格与交付
 
-发行包按主机构建：`gpu-tool-<version>-<host_target>.zip` 的源码部分对所有主机相同，`binaries/` 只带本主机运行目录、两个 Android helper 与共享回执；ZIP 记录每个文件的权限位，校验时按记录还原，launcher 与解释器保持可执行。正式发布打包使用干净的已提交检出与仓库根 `binaries/`。`python scripts/package_release.py` 要求原生回执 `verified`，运行源码/仓库运行库门禁，构建完整 ZIP，再校验暂存归档及其身份后才接受输出。脏源码、过期或不完整的运行库身份、包内容不匹配或任何检查失败都会拒绝；不得向包内单独拷贝二进制或混入早期构建产物。
+发行包按主机构建：`gpu-tool-<version>-<host_target>.zip` 的源码部分对所有主机相同，`binaries/` 只带本主机运行目录、两个 Android helper 与共享回执（没有 RenderDoc 的主机只带运行目录）；ZIP 记录每个文件的权限位，校验时按记录还原，launcher 与解释器保持可执行。正式发布打包使用干净的已提交检出与仓库根 `binaries/`。`python scripts/package_release.py` 要求原生回执 `verified`（没有 RenderDoc 的主机除外），运行源码/仓库运行库门禁，构建完整 ZIP，再校验暂存归档及其身份后才接受输出。脏源码、过期或不完整的运行库身份、包内容不匹配或任何检查失败都会拒绝；不得向包内单独拷贝二进制或混入早期构建产物。
 
 必需的发布 CI 须通过全量测试、catalog/文档与源码门禁、正式打包和完整包校验，然后把校验过的 ZIP 与其 SHA256 作为 GitHub Actions artifact 上传。该 artifact 只是交接物：CI 不创建也不发布 GitHub Release。之后经授权的 Release 必须使用同一个已校验 ZIP 与校验和，CI 校验后不得重建、重打包或重组二进制。发布仍需明确授权。
 

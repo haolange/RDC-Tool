@@ -8,9 +8,10 @@ shares the tools worker.
 from __future__ import annotations
 
 from gpu_tool.core.catalog import OPERATION_INDEX
+from gpu_tool.errors import CoreError
 from gpu_tool.host.worker_process import WorkerSpec
 from gpu_tool.native.renderdoc.runtime_identity import native_manifest_status
-from gpu_tool.runtime_paths import binding_module_name, pymodules_dir, tools_root
+from gpu_tool.runtime_paths import binding_module_name, pymodules_dir, renderdoc_unsupported_reason, tools_root
 
 
 class BackendUnavailable(RuntimeError):
@@ -26,6 +27,9 @@ class BackendUnavailable(RuntimeError):
 
 def renderdoc_missing() -> str:
     """Why this host has no RenderDoc library to load; empty when it has one."""
+    unsupported = renderdoc_unsupported_reason()
+    if unsupported:
+        return unsupported
     binding = pymodules_dir() / binding_module_name()
     return "" if binding.is_file() else f"RenderDoc is not installed for this host: {binding} does not exist"
 

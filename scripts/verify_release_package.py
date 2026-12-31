@@ -168,9 +168,10 @@ def _verify_release_identity(root: Path, source: Path = SCRIPT_ROOT,
             raise RuntimeError("Candidate source file digest does not match its manifest")
         if (root / "RELEASE_MANIFEST.json").exists():
             raise RuntimeError("Local candidate contains a release manifest")
-    native = native_manifest_status(root, required=certified_targets(root, candidate=manifest_name == "CANDIDATE_MANIFEST.json"))
-    if native["status"] != "verified":
-        raise RuntimeError(f"Package paired native runtime is not verified: {native}")
+    if layout.has_renderdoc:
+        native = native_manifest_status(root, required=certified_targets(root, candidate=manifest_name == "CANDIDATE_MANIFEST.json"))
+        if native["status"] != "verified":
+            raise RuntimeError(f"Package paired native runtime is not verified: {native}")
 
 
 def _verify_archive_checksum(zip_path: Path) -> None:
@@ -226,6 +227,8 @@ def _verify_physical_launcher_file(root: Path) -> None:
 
 def _verify_native_loader(root: Path) -> None:
     layout = host_layout()
+    if not layout.has_renderdoc:
+        return
     native_root = root / layout.runtime_dir
     python = native_root / layout.python["executable"]
     code = (
@@ -299,8 +302,11 @@ def _verify_cli_contract(root: Path) -> None:
         (["context", "list", "--json"], "session.list_contexts"),
         (["--daemon-context", "package-contract", "context", "update", "--key", "notes", "--value", "package-verify", "--json"], "session.update_context"),
         (["--daemon-context", "package-contract", "context", "clear", "--json"], "gpu_tool.context.clear"),
-        (["vfs", "ls", "--path", "/", "--format", "tsv"], ""),
     ]
+    # The virtual file system reads a replay, so a host without RenderDoc refuses it.
+    vfs_list = ["vfs", "ls", "--path", "/", "--format", "tsv"]
+    if host_layout().has_renderdoc:
+        checks.append((vfs_list, ""))
     for args, result_kind in checks:
         code, output = _run_public(root, args)
         if code != 0:
@@ -314,6 +320,8 @@ def _verify_cli_contract(root: Path) -> None:
         (["call", "session.get_context", "--format", "tsv"], {"tabular_projection_missing"}),
         (["--daemon-context", "package-empty", "diff", "pipeline", "--event-a", "1", "--event-b", "2"], {"session_required"}),
     ]
+    if not host_layout().has_renderdoc:
+        negative_checks.append((vfs_list, {"backend_unavailable"}))
     for args, expected_codes in negative_checks:
         _expect_public_error(root, args, expected_codes)
 

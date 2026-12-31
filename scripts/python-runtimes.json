@@ -27,5 +27,16 @@
       "bin/python3.14",
       "lib/python3.14"
     ]
+  },
+  "darwin-arm64": {
+    "python_version": "3.14.6",
+    "package": "python-build-standalone 20260718 cpython-3.14.6 aarch64-apple-darwin install_only_stripped",
+    "source_url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260718/cpython-3.14.6%2B20260718-aarch64-apple-darwin-install_only_stripped.tar.gz",
+    "source_sha256": "5e8e0746cb0108d138f510cfbb28c4b031b9ed63bbbe3e43a34c77d4663c4fa1",
+    "archive_root": "python",
+    "include": [
+      "bin/python3.14",
+      "lib/python3.14"
+    ]
   }
 }

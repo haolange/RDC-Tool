@@ -24,11 +24,11 @@ ANDROID_TARGETS = {
     "android-arm32": {"helper_apk": "binaries/android/arm32/org.renderdoc.renderdoccmd.arm32.apk"},
     "android-arm64": {"helper_apk": "binaries/android/arm64/org.renderdoc.renderdoccmd.arm64.apk"},
 }
-# Every native target one frozen source can produce: each host layout plus both Android helpers.
+# Every native target one frozen source can produce: each host layout with RenderDoc plus both Android helpers.
 NATIVE_TARGETS = MappingProxyType({
     **{target: {"native_library": f"{layout.runtime_dir}/{layout.native_library}",
                 "binding_module": f"{layout.runtime_dir}/{layout.binding_module}"}
-       for target, layout in HOST_LAYOUTS.items()},
+       for target, layout in HOST_LAYOUTS.items() if layout.has_renderdoc},
     **ANDROID_TARGETS,
 })
 SOURCE_HEX_FIELDS = {"revision": 40, "base_revision": 40, "upstream_revision": 40, "tree_sha256": 64}
@@ -217,8 +217,12 @@ def native_manifest_status(root: Path, required: Iterable[str] | None = None) ->
     target with no outputs present is reported `absent`. `required` names what the
     caller's scenario needs certified (default: this host and both Android helpers):
     a required target that is unlisted or absent leaves the status `unavailable`,
-    while present bytes that contradict the receipt make it `invalid`.
+    while present bytes that contradict the receipt make it `invalid`. A host without
+    RenderDoc has nothing to certify by default and reports `not_applicable`.
     """
+    layout = HOST_LAYOUTS.get(platform_host.host_target())
+    if required is None and layout is not None and not layout.has_renderdoc:
+        return {"status": "not_applicable", "reason": "host_has_no_renderdoc"}
     needed = tuple(required) if required is not None else required_native_targets()
     receipt_path = root / RECEIPT_PATH
     if not receipt_path.is_file():
@@ -285,6 +289,8 @@ def loaded_runtime_identity(bin_dir: Path, pymod_dir: Path) -> dict[str, Any]:
     except OSError as exc:
         return {"status": "unavailable", "reason": str(exc)}
     try:
+        if not host_layout().has_renderdoc:
+            return {**result, "status": "not_applicable", "reason": "host_has_no_renderdoc"}
         dll = platform_native.loaded_library_path(native_library_name())
         module = sys.modules.get("renderdoc")
         if dll is not None:

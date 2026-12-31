@@ -332,14 +332,14 @@ def _owned_files(out_root: Path, layout: HostLayout) -> Iterable[Path]:
     """Every file a part owns; anything else is rejected, never skipped or certified."""
     native = set(runtime_identity.native_runtime_files(out_root).values())
     host_files = set(bundled_host_files(layout))
-    counter_libraries = f"{layout.counter_libraries['gpuperfapi']}/"
+    counter_libraries = tuple(f"{path}/" for name, path in layout.counter_libraries.items() if name == "gpuperfapi")
     for path in sorted(out_root.rglob("*")):
         if not path.is_file():
             continue
         relative = path.relative_to(out_root).as_posix()
         if relative == MANIFEST or "__pycache__" in path.parts or path.suffix.lower() == ".pyc":
             continue
-        if relative == layout.counter_libraries["nvperf"]:
+        if relative == layout.counter_libraries.get("nvperf"):
             raise ValueError(f"NVIDIA's licence does not allow distributing {relative}; remove it before packaging")
         if relative.startswith("python/"):
             yield path  # installed wheels stay byte-for-byte as their RECORD describes them
@@ -415,6 +415,9 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     if args.host != platform_host.host_target():
         print(f"[pack] --host {args.host} differs from this host ({platform_host.host_target()}); assemble each runtime on its own host")
+        return 1
+    if not HOST_LAYOUTS[args.host].has_renderdoc and (args.renderdoc_source or args.counter_libraries):
+        print(f"[pack] {args.host} has no RenderDoc: --source and --counter-libraries do not apply to it")
         return 1
     if bool(args.renderdoc_source) != bool(args.build_receipt) or ((args.arm32_apk or args.arm64_apk) and not args.renderdoc_source):
         print("[pack] Native replacement requires --source with --build-receipt (and the APKs the receipt pairs)")

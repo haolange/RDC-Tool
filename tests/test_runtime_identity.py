@@ -152,7 +152,9 @@ def native_manifest_fixture(root: Path, layer_bytes: bytes | None) -> Path:
 
 
 def test_receipt_targets_follow_host_layouts_and_android():
-    assert set(identity.NATIVE_TARGETS) == {*identity.HOST_LAYOUTS, "android-arm32", "android-arm64"}
+    hosts = {target for target, layout in identity.HOST_LAYOUTS.items() if layout.has_renderdoc}
+    assert hosts == {"windows-x64", "linux-x64"}
+    assert set(identity.NATIVE_TARGETS) == {*hosts, "android-arm32", "android-arm64"}
     assert identity.NATIVE_TARGETS["linux-x64"] == {"native_library": "binaries/linux/x64/lib/librenderdoc.so",
                                                     "binding_module": "binaries/linux/x64/pymodules/renderdoc.so"}
 

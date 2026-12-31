@@ -96,6 +96,18 @@ def test_package_release_builds_self_contained_zip(tmp_path: Path, monkeypatch) 
     assert not any(path.lower().endswith(".rdc") for path in manifest_paths)
 
 
+def test_a_host_without_renderdoc_packages_only_its_own_runtime(tmp_path: Path, pin_host) -> None:
+    pin_host("darwin-arm64")
+    for rel in ("bin/gpu-tool", "binaries/darwin/arm64/adb/adb", "binaries/linux/x64/lib/librenderdoc.so",
+                "binaries/android/arm64/org.renderdoc.renderdoccmd.arm64.apk"):
+        _write(tmp_path / rel)
+    _write(tmp_path / "binaries/native_build.json", json.dumps({"builds": [{"target": "android-arm64"}]}))
+
+    shipped = {rel.as_posix() for _, rel in package_release.release_inputs(tmp_path)}
+
+    assert shipped == {"bin/gpu-tool", "binaries/darwin/arm64/adb/adb"}
+
+
 def test_verify_release_package_accepts_manifest_public_command_split(tmp_path: Path) -> None:
     root = tmp_path / "gpu-tool"
     for rel in ("bin/gpu-tool.cmd", "bin/gpu-tool", "cli/run_cli.py", "install.cmd"):

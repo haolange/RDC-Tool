@@ -25,8 +25,22 @@ class HostLayout:
     host_tool_files: tuple[str, ...]
     counter_libraries: Mapping[str, str]  # vendor counter library RenderDoc loads -> its file or directory
 
+    @property
+    def has_renderdoc(self) -> bool:
+        """A host without a RenderDoc build declares an empty native library and binding."""
+        return bool(self.native_library)
+
 
 PYTHON_DIRECTORIES = frozenset({"stdlib", "site_packages", "extension_modules"})
+
+# python-build-standalone, the bundled interpreter of the Linux and macOS layouts.
+_STANDALONE_PYTHON: Mapping[str, str] = MappingProxyType({
+    "executable": "python/bin/python3.14",
+    "path_config": "python/lib/python3.14/site-packages/gpu_tool_root.pth",
+    "stdlib": "python/lib/python3.14",
+    "site_packages": "python/lib/python3.14/site-packages",
+    "extension_modules": "python/lib/python3.14/lib-dynload",
+})
 
 HOST_LAYOUTS: Mapping[str, HostLayout] = MappingProxyType({
     "windows-x64": HostLayout(
@@ -59,13 +73,7 @@ HOST_LAYOUTS: Mapping[str, HostLayout] = MappingProxyType({
         # binding's dependency and RenderDoc initialises in replay mode, not as a capture hook.
         native_library="lib/librenderdoc.so",
         binding_module="pymodules/renderdoc.so",
-        python=MappingProxyType({
-            "executable": "python/bin/python3.14",
-            "path_config": "python/lib/python3.14/site-packages/gpu_tool_root.pth",
-            "stdlib": "python/lib/python3.14",
-            "site_packages": "python/lib/python3.14/site-packages",
-            "extension_modules": "python/lib/python3.14/lib-dynload",
-        }),
+        python=_STANDALONE_PYTHON,
         launcher="bin/gpu-tool",
         host_tools=MappingProxyType({"adb": "adb/adb", "spirv_as": "spirv-tools/spirv-as",
                                      "spirv_dis": "spirv-tools/spirv-dis"}),
@@ -73,6 +81,17 @@ HOST_LAYOUTS: Mapping[str, HostLayout] = MappingProxyType({
                          "spirv-tools/SPIRV-Headers-LICENSE.txt"),
         counter_libraries=MappingProxyType({"nvperf": "python/bin/plugins/nv/libnvperf_grfx_host.so",
                                             "gpuperfapi": "share/renderdoc/plugins/amd/counters"}),
+    ),
+    # RenderDoc has no macOS build, so there is no native library, binding or counter library here.
+    "darwin-arm64": HostLayout(
+        runtime_dir="binaries/darwin/arm64",
+        native_library="",
+        binding_module="",
+        python=_STANDALONE_PYTHON,
+        launcher="bin/gpu-tool",
+        host_tools=MappingProxyType({"adb": "adb/adb"}),
+        host_tool_files=("adb/NOTICE.txt", "adb/source.properties"),
+        counter_libraries=MappingProxyType({}),
     ),
 })
 
@@ -96,6 +115,13 @@ def host_layout(target: str | None = None) -> HostLayout:
         return HOST_LAYOUTS[chosen]
     except KeyError:
         raise UnsupportedHost(chosen) from None
+
+
+def renderdoc_unsupported_reason() -> str:
+    """Why this host can never load RenderDoc; empty when its layout includes it."""
+    if host_layout().has_renderdoc:
+        return ""
+    return f"RenderDoc is not available for {platform_host.host_target()}: it has no build for this host."
 
 
 def binaries_root() -> Path:

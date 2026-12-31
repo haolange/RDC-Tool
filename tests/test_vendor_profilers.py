@@ -28,8 +28,10 @@ EVENTS = ("Name\tGPU Duration (us)\tShader Busy (%)\tQueue\n"
 
 @pytest.fixture(autouse=True)
 def scope(monkeypatch, tmp_path):
-    progress._CURRENT_REQUEST.set(progress.RequestScope(request_id="r", trace_id="t"))
+    token = progress._CURRENT_REQUEST.set(progress.RequestScope(request_id="r", trace_id="t"))
     monkeypatch.setattr(worker_state, "artifact_store", ArtifactStore(tmp_path / "artifacts"))
+    yield
+    progress._CURRENT_REQUEST.reset(token)
 
 
 @pytest.fixture

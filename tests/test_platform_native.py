@@ -21,7 +21,7 @@ def test_linux_library_sits_where_the_binding_runpath_resolves():
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX loader primitive")
 def test_posix_loader_validates_without_mapping_the_library(tmp_path):
-    from gpu_tool.platform import _posix
+    from gpu_tool.platform import _posix, host
 
     library = tmp_path / "lib" / "librenderdoc-probe.so"
     library.parent.mkdir()
@@ -30,7 +30,7 @@ def test_posix_loader_validates_without_mapping_the_library(tmp_path):
     report = LoaderReport()
     _posix.prepare_loader(library, tmp_path / "pymodules", report)
     assert report.errors == [] and report.prepared == [str(library.resolve())]
-    assert _posix.loaded_library_path(library.name) is None
+    assert host.backend().loaded_library_path(library.name) is None
 
     missing = LoaderReport()
     _posix.prepare_loader(tmp_path / "lib" / "absent.so", tmp_path / "pymodules", missing)

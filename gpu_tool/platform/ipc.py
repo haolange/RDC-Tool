@@ -19,7 +19,7 @@ from pathlib import Path
 from gpu_tool.platform import host
 
 _FAMILY = "AF_PIPE" if host.IS_WINDOWS else "AF_UNIX"
-_MAX_SOCKET_PATH_BYTES = 104
+_MAX_SOCKET_PATH_BYTES = 104  # macOS sun_path, the shortest among the POSIX hosts; its TMPDIR alone is about 50 bytes
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ def private_runtime_dir() -> Path:
 def new_endpoint() -> Endpoint:
     if host.IS_WINDOWS:
         return Endpoint(rf"\\.\pipe\gpu-tool-{os.getpid()}-{secrets.token_hex(8)}")
-    address = str(private_runtime_dir() / f"{secrets.token_hex(16)}.sock")
+    address = str(private_runtime_dir() / f"{secrets.token_hex(8)}.sock")
     if len(os.fsencode(address)) >= _MAX_SOCKET_PATH_BYTES:
         raise OSError(f"IPC socket path exceeds the Unix socket limit; use a shorter TMPDIR: {address}")
     return Endpoint(address)

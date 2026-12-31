@@ -7,6 +7,8 @@ host="$(uname -s)-$(uname -m)"
 case "$host" in
   Linux-x86_64)
     python="$tools_root/binaries/linux/x64/python/bin/python3.14" ;;
+  Darwin-arm64)
+    python="$tools_root/binaries/darwin/arm64/python/bin/python3.14" ;;
   MINGW*-x86_64|MSYS*-x86_64|CYGWIN*-x86_64)
     python="$tools_root/binaries/windows/x64/python/python.exe" ;;
   *)
@@ -18,7 +20,7 @@ if [ ! -f "$python" ]; then
   exit 2
 fi
 case "$host" in
-  Linux-*) ;;
+  Linux-*|Darwin-*) ;;
   *) python=$(cygpath -w "$python"); script=$(cygpath -w "$script") ;;
 esac
 unset PYTHONHOME PYTHONPATH

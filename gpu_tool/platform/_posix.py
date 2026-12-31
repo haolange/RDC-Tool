@@ -1,21 +1,20 @@
-"""POSIX primitives behind the platform contracts."""
+"""Primitives every POSIX host shares; ``_linux`` and ``_darwin`` add what differs between them."""
 
 from __future__ import annotations
-
-
-def assemble_and_validate_dxil(library, source):
-    raise OSError("The DXIL compiler is unavailable on this host")
 
 import errno
 import fcntl
 import os
 import shlex
 import signal
-from functools import cache
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 _LOCK_BUSY = frozenset({errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES})
+
+
+def assemble_and_validate_dxil(library, source):
+    raise OSError("The DXIL compiler is unavailable on this host")
 
 
 def try_lock(fd: int) -> bool:
@@ -46,63 +45,14 @@ def prepare_loader(native_library: Path, binding_dir: Path, report: Any) -> None
     report.prepared.append(str(native_library.resolve()))
 
 
-def loaded_library_path(file_name: str) -> Path | None:
-    paths = set()
-    for line in Path("/proc/self/maps").read_text(encoding="utf-8", errors="replace").splitlines():
-        fields = line.split(None, 5)
-        if len(fields) == 6 and Path(fields[5]).name == file_name:
-            paths.add(Path(fields[5]).resolve())
+def single_library(file_name: str, paths: set[Path]) -> Path | None:
+    """The one mapped file named ``file_name`` among a process's loaded images."""
     if len(paths) > 1:
         raise OSError(f"multiple {file_name} libraries are loaded: {sorted(map(str, paths))}")
     return next(iter(paths), None)
 
 
-_PROC = Path("/proc")
-
-
-@cache
-def _boot_id() -> str:
-    return (_PROC / "sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
-
-
-def _stat_fields(pid: int) -> list[str] | None:
-    """The /proc stat fields after the command name, or ``None`` once the process is gone."""
-    try:
-        stat = (_PROC / str(pid) / "stat").read_text(encoding="utf-8", errors="replace")
-    except (FileNotFoundError, ProcessLookupError):
-        # ESRCH: the process was reaped between open and read. It is gone, not unreadable.
-        return None
-    return stat[stat.rindex(")") + 2:].split()
-
-
-def process_birth(pid: int) -> str | None:
-    if not (_PROC / "self/stat").is_file():
-        raise OSError("process birth requires /proc")
-    fields = _stat_fields(pid)
-    if fields is None or fields[0] in {"Z", "X"}:
-        return None
-    return f"linux-start-ticks:{_boot_id()}:{fields[19]}"
-
-
-def _children(pid: int, session: str) -> list[tuple[int, str]]:
-    """Live children of ``pid`` that stayed in its session, with their births.
-
-    A child that started its own session detached itself on purpose (an adb
-    server, for example) and is not part of the tree, exactly as a process
-    group kill would leave it alone.
-    """
-    found = []
-    for entry in _PROC.iterdir():
-        if not entry.name.isdigit():
-            continue
-        fields = _stat_fields(int(entry.name))
-        if fields is None or fields[0] in {"Z", "X"} or fields[1] != str(pid) or fields[3] != session:
-            continue
-        found.append((int(entry.name), f"linux-start-ticks:{_boot_id()}:{fields[19]}"))
-    return found
-
-
-def _signal_confirmed(pid: int, birth: str, signum: int) -> bool:
+def _signal_confirmed(pid: int, birth: str, signum: int, process_birth: Callable[[int], str | None]) -> bool:
     # Re-read the identity right before signalling: a reused PID is never signalled.
     if process_birth(pid) != birth:
         return False
@@ -113,7 +63,14 @@ def _signal_confirmed(pid: int, birth: str, signum: int) -> bool:
     return True
 
 
-def kill_tree(pid: int) -> bool:
+def kill_tree(pid: int, process_birth: Callable[[int], str | None],
+              children: Callable[[int, int], list[tuple[int, str]]]) -> bool:
+    """Kill ``pid`` and its descendants; ``children(pid, session)`` lists live children still in that session.
+
+    A child that started its own session detached itself on purpose (an adb
+    server, for example) and is not part of the tree, exactly as a process
+    group kill would leave it alone.
+    """
     try:
         group = os.getpgid(pid)
     except ProcessLookupError:
@@ -129,20 +86,19 @@ def kill_tree(pid: int) -> bool:
     # killed with its descendants only. Each process is stopped before its
     # children are read so the tree cannot grow, then the tree is killed
     # leaves first, every signal behind a fresh identity check.
-    root_fields = _stat_fields(pid)
     root_birth = process_birth(pid)
-    if root_fields is None or root_birth is None or not _signal_confirmed(pid, root_birth, signal.SIGSTOP):
+    if root_birth is None or not _signal_confirmed(pid, root_birth, signal.SIGSTOP, process_birth):
         return False
-    session = root_fields[3]
+    session = os.getsid(pid)
     tree = [(pid, root_birth)]
     index = 0
     while index < len(tree):
-        for child, birth in _children(tree[index][0], session):
-            if _signal_confirmed(child, birth, signal.SIGSTOP):
+        for child, birth in children(tree[index][0], session):
+            if _signal_confirmed(child, birth, signal.SIGSTOP, process_birth):
                 tree.append((child, birth))
         index += 1
     for member, birth in reversed(tree):
-        _signal_confirmed(member, birth, signal.SIGKILL)
+        _signal_confirmed(member, birth, signal.SIGKILL, process_birth)
     return True
 
 
@@ -150,17 +106,6 @@ def popen_options(profile: str) -> dict[str, Any]:
     # A detached daemon leads its own group; its worker stays in that group so
     # one killpg reaps both, matching taskkill /T on Windows.
     return {"start_new_session": True} if profile == "daemon" else {}
-
-
-def memory_bytes() -> int | None:
-    try:
-        status = (_PROC / "self/status").read_text(encoding="ascii", errors="replace")
-    except OSError:
-        return None
-    for line in status.splitlines():
-        if line.startswith("VmRSS:"):
-            return int(line.split()[1]) * 1024
-    return None
 
 
 def raw_command_line() -> str | None:

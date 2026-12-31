@@ -156,6 +156,31 @@ def test_linux_interpreter_keeps_regular_files_and_points_site_at_the_installati
     assert (pth_dir / "../../../../../../..").resolve() == tmp_path.resolve()
 
 
+def test_darwin_runtime_holds_the_interpreter_and_adb_and_takes_no_renderdoc_parts(tmp_path, monkeypatch, pin_host):
+    pin_host("darwin-arm64")
+    archive = _pin_archive(tmp_path, monkeypatch, "darwin-arm64")
+    _write(tmp_path / "pyproject.toml", (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    tools = tmp_path / "inputs/host-tools"
+    for relative in package_runtime.bundled_host_files(HOST_LAYOUTS["darwin-arm64"]):
+        _write(tools / relative, f"new {relative}")
+    _write(tools / "bundled_tools.json", json.dumps({"adb": {
+        "version": "1", "source_url": "https://example.test/tool.zip", "source_sha256": "f" * 64, "license": "fixture",
+        "license_path": "adb/NOTICE.txt"}}))
+    monkeypatch.setattr(package_runtime, "tools_root", lambda: tmp_path)
+    for refused in (["--counter-libraries"], ["--source", "staging", "--build-receipt", "receipt.json"]):
+        assert package_runtime.main(["--host", "darwin-arm64", *refused]) == 1
+    assert not (tmp_path / "binaries").exists()
+
+    assert package_runtime.main(["--host", "darwin-arm64", "--python-archive", str(archive), "--host-tools", str(tools)]) == 0
+
+    out_root = tmp_path / "binaries/darwin/arm64"
+    manifest = json.loads((out_root / "manifest.runtime.json").read_text(encoding="utf-8"))
+    listed = {item["path"] for item in manifest["files"]}
+    assert {"python/bin/python3.14", "adb/adb", "adb/NOTICE.txt"} <= listed
+    assert set(manifest["bundled_tools"]) == {"adb"}
+    assert not (tmp_path / "binaries/native_build.json").exists()
+
+
 def test_metadata_upgrade_replaces_only_owned_previous_version(tmp_path: Path) -> None:
     import pytest
     root = Path(__file__).resolve().parents[1]

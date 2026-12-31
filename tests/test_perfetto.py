@@ -147,10 +147,11 @@ class LocalDevice(Device):
 
 @pytest.fixture
 def phone(monkeypatch, tmp_path) -> LocalDevice:
-    progress._CURRENT_REQUEST.set(progress.RequestScope(request_id="r", trace_id="t"))
+    token = progress._CURRENT_REQUEST.set(progress.RequestScope(request_id="r", trace_id="t"))
     found = LocalDevice(tmp_path / "device")
     monkeypatch.setattr(android_devices, "open_device", lambda device_id: found)
-    return found
+    yield found
+    progress._CURRENT_REQUEST.reset(token)
 
 
 def test_the_drivers_data_sources_are_found_under_their_own_names(phone):

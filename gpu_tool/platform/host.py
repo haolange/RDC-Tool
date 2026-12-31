@@ -32,6 +32,10 @@ def backend() -> ModuleType:
         from gpu_tool.platform import _windows
 
         return _windows
-    from gpu_tool.platform import _posix
+    if sys.platform == "darwin":
+        from gpu_tool.platform import _darwin
 
-    return _posix
+        return _darwin
+    from gpu_tool.platform import _linux
+
+    return _linux
