@@ -12,6 +12,7 @@
 | `GPU_TOOL_SPIRV_TOOLS_PATH` | 使用指定目录下的 `spirv-as` / `spirv-dis`（绝对路径），替代自带版本；无效时报错，不回退 |
 | `GPU_TOOL_DXC_TOOLS_PATH` | Windows 上使用指定目录下的 `dxc.exe` 和 `dxcompiler.dll`（绝对路径），替代自带版本；无效时报错，不回退 |
 | `ANDROID_ADB_SERVER_ADDRESS`、`ANDROID_ADB_SERVER_PORT`、`ADB_SERVER_SOCKET` | adb 标准变量，指定要连接的 adb server（仅支持 TCP） |
+| `GPU_TOOL_NGFX_PATH`、`GPU_TOOL_NGFX_CAPTURE_PATH`、`GPU_TOOL_NGFX_REPLAY_PATH`、`GPU_TOOL_NGFX_MCP_PATH`、`GPU_TOOL_GPUCAPTURE_PATH`、`GPU_TOOL_GPUDEBUG_PATH`、`GPU_TOOL_METALPERFTRACE_PATH`、`GPU_TOOL_STREAMLINE_CLI_PATH` | 厂商程序的可执行文件（绝对路径）；未设置时先查 PATH，再查厂商的默认安装目录，无效时报错，不回退。`gpu-tool native` 列出每个程序当前的位置 |
 | `GPU_TOOL_LOG_LEVEL` | 运行时日志级别（默认 `WARNING`/`INFO`） |
 | `GPU_TOOL_CONTEXT` | [Python SDK](python-sdk.md) 的 `connect()` 未指定 context 时使用的命名空间（默认 `default`）；`gpu-tool --daemon-context <id> run` 为脚本设置它。CLI 命令本身只认 `--daemon-context` |
 

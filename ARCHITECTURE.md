@@ -39,11 +39,11 @@ import 只能沿下表自上而下，`tests/test_runtime_layering.py` 逐模块�
 
 | 层 | 模块 | 职责 | 不允许 |
 |---|---|---|---|
-| Public | `bin/gpu-tool*`、`cli/run_cli.py`、`gpu_tool/cli.py`、`gpu_tool/cli_batch.py`、`gpu_tool/cli_run.py`、`gpu_tool/sdk/` | 选择同安装的 Python，解析命令与运行脚本；CLI 输出 canonical JSON，SDK 把同一信封变为返回值与异常 | 业务逻辑；引用 `backends/`、`native/`、`host/` |
+| Public | `bin/gpu-tool*`、`cli/run_cli.py`、`gpu_tool/cli.py`、`gpu_tool/cli_batch.py`、`gpu_tool/cli_run.py`、`gpu_tool/cli_native.py`、`gpu_tool/sdk/` | 选择同安装的 Python，解析命令与运行脚本；CLI 输出 canonical JSON，SDK 把同一信封变为返回值与异常 | 业务逻辑；引用 `backends/`、`native/`、`host/`（`cli_native.py` 除外：它不经 daemon，直接把控制台交给厂商程序） |
 | Daemon | `gpu_tool/daemon/` | context 所有权、IPC 服务、执行锁、看门狗与取消、worker 的启动和回收 | 除 `backends/workers.py` 声明外的任何厂商知识 |
 | Backend | `gpu_tool/backends/` | 把操作翻译成原生调用，发布能力；每个 worker 的 runtime 与路由表也在这里 | 直接启动进程或加载动态库 |
 | Native Access | `gpu_tool/native/<vendor>/` | 厂商原生语义：绑定访问、会话句柄、协议与文件格式 | 引用 `core/` 的统一模型 |
-| Host | `gpu_tool/host/` | 承载 worker 的进程、帧协议、有界日志、身份记录 | 知道具体厂商 |
+| Host | `gpu_tool/host/` | 承载 worker 的进程、帧协议、有界日志、身份记录；运行外部程序（`program.py`） | 知道具体厂商 |
 | Core | `gpu_tool/core/` | 操作契约、分派、结果信封、context 记录、产物、发现 | 出现厂商类型或回放 controller |
 | 基础 | `gpu_tool/computation/`、`gpu_tool/platform/` 与顶层模块 | 纯计算、操作系统差异、错误与转换、路径、进度、原生调用边界、预算 | 引用以上任何一层 |
 
@@ -56,9 +56,18 @@ import 只能沿下表自上而下，`tests/test_runtime_layering.py` 逐模块�
 | Worker | Runtime | 内容 |
 |---|---|---|
 | `renderdoc` | `gpu_tool/backends/renderdoc/worker.py` | 校验并加载 RenderDoc 绑定；操作前后检查所访问 controller 的 fatal 状态；同步 preview |
-| `tools` | `gpu_tool/backends/tools.py` | `artifact`、`session` 与 `system` 中不需要回放的操作 |
+| `tools` | `gpu_tool/backends/tools.py` | 不需要回放的操作，包括所有运行外部程序的操作 |
 
 启动、帧协议、取消、看门狗、栈转储、日志与回收由 `host/` 与 `daemon/` 实现一次，两个 worker 共用。接入一个必须在进程内加载的新厂商库，需要新增一份 runtime 与 `backends/workers.py` 中的一项登记；只提供 CLI 的厂商直接进入 `tools` worker。
+
+### 厂商程序
+
+厂商只提供命令行程序的能力，不重做一套 CLI，也不随 GPU Tool 分发：
+
+- `native/programs.py` 登记每个程序的名字、支持的主机、默认安装位置与覆盖变量，负责查找；找不到时说明原因和怎样指定位置。厂商自带的 MCP 服务只登记入口，由 MCP 客户端连接。
+- `host/program.py` 是运行外部程序的唯一位置：输出写入文件，有时间上限，超时与取消都结束整个进程树，运行期间报告进度。
+- 三种用法共用这一层：统一操作（如 `trace.*`）在 backend 里把参数和结果翻译成共用模型；`native.run` 用厂商自己的参数运行并登记产物；`gpu-tool native <tool> -- <参数>` 直接把控制台交给它。
+- 外部 profiler 不能附着到持有会话的 worker：多次采集会改变它的状态，也会互相污染。`native/renderdoc/replay_workload.py` 在独立进程里循环回放一个捕获并呈现窗口，作为 profiler 观察的应用；RenderDoc 支持时每个事件带 `EID:<n>` 标签，采集结果据此对应回事件。
 
 ### 操作的执行
 
@@ -97,7 +106,7 @@ Pass、资源版本、来源追溯、Capture Diff 与 shader 指纹是确定性�
 
 ## 平台层
 
-`gpu_tool/platform/` 是业务代码与操作系统之间唯一的接缝：每个契约只有一套共享逻辑，操作系统原语分别实现在 `_windows.py` 与 `_posix.py`（Win32 preview 宿主在 `_windows_preview.py`）。`tests/test_platform_boundary.py` 保证平台包之外不出现 `os.name`、`sys.platform`、`msvcrt`、`fcntl`、`ctypes`、`creationflags` 等主机判断。
+`gpu_tool/platform/` 是业务代码与操作系统之间唯一的接缝：每个契约只有一套共享逻辑，操作系统原语分别实现在 `_windows.py` 与 `_posix.py`（窗口实现在 `_windows_preview.py` 与 `_x11_window.py`）。`tests/test_platform_boundary.py` 保证平台包之外不出现 `os.name`、`sys.platform`、`msvcrt`、`fcntl`、`ctypes`、`creationflags` 等主机判断。
 
 | 契约 | 模块 | 语义 |
 |---|---|---|
@@ -107,6 +116,7 @@ Pass、资源版本、来源追溯、Capture Diff 与 shader 指纹是确定性�
 | IPC | `ipc.py` | 本机 endpoint（Windows named pipe；POSIX 私有 0700 目录内的 Unix socket），每个连接先完成 HMAC 认证再解码请求 |
 | 原生加载 | `native.py` | 让确切的 RenderDoc 原生库可加载，并观察进程实际映射的文件 |
 | preview | `preview.py` | 原生 preview 窗口是主机能力；无实现的主机返回结构化 `preview_unsupported_platform` |
+| 呈现窗口 | `present_window.py` | 只用来呈现画面的窗口（Win32 或 X11）；没有桌面时明确不可用 |
 
 Windows 的主机工具与父进程控制台分离，保留重定向的标准输出和标准错误。ADB 在部分后台控制台条件下会成功退出却产生空输出，分离启动使设备预检和传输使用同一套管道语义。
 

@@ -15,7 +15,7 @@ from gpu_tool.core.operations import session, system
 
 ROOT = Path(__file__).resolve().parents[1] / "gpu_tool"
 # From the public surface down. Whatever is not listed is a base module that anything may use.
-LAYERS = [{"cli", "cli_batch", "cli_run", "sdk"}, {"daemon"}, {"backends"}, {"native"}, {"host"}, {"core"}]
+LAYERS = [{"cli", "cli_batch", "cli_native", "cli_run", "sdk"}, {"daemon"}, {"backends"}, {"native"}, {"host"}, {"core"}]
 BASE = len(LAYERS)
 # The replay services restore and probe each other; this is the one cycle allowed.
 REPLAY_SERVICES = {"replay_access", "session_recovery", "shader_patches", "truth_matrix", "visual_target"}
@@ -152,8 +152,9 @@ def test_each_namespace_handles_exactly_its_catalog_actions():
     # Some of RenderDoc's modules handle what needs a replay and delegate the rest to the shared module.
     shared = {"metric": metric, "session": session, "system": system}
     catalog = _catalog()
-    assert set(renderdoc_worker.RUNTIME.modules) == set(catalog)
-    for namespace, module in renderdoc_worker.RUNTIME.modules.items():
+    modules = {**tools.RUNTIME.modules, **renderdoc_worker.RUNTIME.modules}
+    assert set(modules) == set(catalog)
+    for namespace, module in modules.items():
         assert inspect.iscoroutinefunction(module.dispatch), module.__name__
         handled = _handled_actions(module) | (_handled_actions(shared[namespace]) if namespace in shared else set())
         assert handled == catalog[namespace], namespace
@@ -163,6 +164,7 @@ def test_each_namespace_handles_exactly_its_catalog_actions():
 def test_every_operation_is_routed_to_a_worker_that_handles_it(monkeypatch, missing):
     monkeypatch.setattr(workers, "renderdoc_missing", lambda: missing)
     handled = {namespace: _handled_actions(module) for namespace, module in tools.RUNTIME.modules.items()}
+    replays = set(renderdoc_worker.RUNTIME.modules)
     refused = set()
     for operation in OPERATIONS:
         namespace, action = operation["name"].split(".")
@@ -171,7 +173,7 @@ def test_every_operation_is_routed_to_a_worker_that_handles_it(monkeypatch, miss
         except workers.BackendUnavailable:
             refused.add(operation["name"])
             continue
-        assert spec is workers.RENDERDOC or action in handled[namespace], operation["name"]
+        assert namespace in replays if spec is workers.RENDERDOC else action in handled[namespace], operation["name"]
         assert not (missing and spec is workers.RENDERDOC), operation["name"]
     assert bool(refused) is bool(missing)
     assert not {name for name in refused if name.startswith("artifact.")}

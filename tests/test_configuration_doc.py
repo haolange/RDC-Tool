@@ -5,6 +5,8 @@ import ast
 import re
 from pathlib import Path
 
+from gpu_tool.native.programs import PROGRAMS
+
 ROOT = Path(__file__).resolve().parents[1]
 NAME = re.compile(r"GPU_TOOL_[A-Z0-9_]+")
 
@@ -26,4 +28,5 @@ def _shell_names() -> set[str]:
 
 def test_every_variable_the_code_reads_is_documented():
     documented = set(re.findall(r"`(GPU_TOOL_[A-Z0-9_]+)`", (ROOT / "docs/configuration.md").read_text(encoding="utf-8-sig")))
-    assert sorted((_python_names() | _shell_names()) - documented) == []
+    overrides = {program.override for program in PROGRAMS.values()}
+    assert sorted((_python_names() | _shell_names() | overrides) - documented) == []

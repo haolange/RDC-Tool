@@ -24,7 +24,7 @@ PLATFORM_HOMES = {
     ("sys", "platform"): {"host.py"},
     "msvcrt": {"_windows.py"},
     "fcntl": {"_posix.py"},
-    "ctypes": {"_windows.py", "_windows_preview.py", "_posix.py"},
+    "ctypes": {"_windows.py", "_windows_preview.py", "_posix.py", "_x11_window.py"},
 }
 
 

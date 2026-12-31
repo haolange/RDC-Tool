@@ -331,3 +331,17 @@ def test_a_script_run_by_the_launcher_experiments_and_leaves_the_replay_as_it_wa
     finally:
         installation.run("--daemon-context", context, "context", "clear", timeout=120)
         installation.run("--daemon-context", context, "daemon", "stop", timeout=120)
+
+
+def test_the_replay_workload_replays_with_event_labels_and_reports_itself(installation: Installation) -> None:
+    status_file = installation.state / "workload.json"
+    script = installation.state / "workload.py"
+    script.write_text(
+        "import subprocess, os, sys\nfrom pathlib import Path\n"
+        "from gpu_tool.native.renderdoc.replay_workload import workload_argv\nfrom gpu_tool.runtime_paths import child_python_env\n"
+        "argv = workload_argv(Path(sys.argv[1]), Path(sys.argv[2]), duration_s=2)\n"
+        "print('{\"exit\": %d}' % subprocess.run(argv, env=child_python_env(os.environ), stdout=sys.stderr).returncode)\n", encoding="utf-8")
+    finished = installation.run("run", str(script), str(FIXTURES / "multipass_good.rdc"), str(status_file))
+    status = json.loads(status_file.read_text(encoding="utf-8"))
+    assert finished == {"exit": 0} and status["state"] == "finished", status
+    assert status["frames"] > 1 and status["event_labels"] and status["api"] == "Vulkan"

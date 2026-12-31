@@ -433,3 +433,20 @@ def find_window_rect(title_prefix: str, title_fragment: str) -> tuple[int, int, 
     if not matches or not _user32.GetWindowRect(matches[-1], ctypes.byref(rect)):
         return None
     return (int(rect.left), int(rect.top), int(rect.right), int(rect.bottom))
+
+
+class PlainWindow:
+    """The present_window contract on top of the same window host."""
+
+    system = "win32"
+    display = 0
+
+    def __init__(self, title: str, width: int, height: int) -> None:
+        self._host = PreviewWindowHost(title=title, width=width, height=height)
+        self.window = self._host.start()
+
+    def open(self) -> bool:
+        return self._host.is_alive()  # The host's own thread handles the events and ends with the window.
+
+    def close(self) -> None:
+        self._host.close()

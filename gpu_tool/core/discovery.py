@@ -41,6 +41,7 @@ _PRIMARY_DISCOVERY_NAMESPACE_RANKS = {
     "renderdoc": 210,
     "metric": 230,
     "artifact": 240,
+    "native": 260,
 }
 _MACRO_DISCOVERY_RANK = 300
 _META_DISCOVERY_RANK = 400

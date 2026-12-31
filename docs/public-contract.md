@@ -8,6 +8,8 @@
 
 `gpu_tool.sdk` 与 CLI 经同一请求路径发给同一个 context daemon，操作集、参数、结果与错误码相同；`meta.transport` 为 `sdk`。失败以 `OperationError` 抛出，字段即信封的 `error`，`validation`、`not_found`、`capability` 各有子类。脚本用 `gpu-tool run <script.py> [参数...]` 在本安装的捆绑 Python 中运行，退出码即脚本的退出码；脚本无法读取时返回 `gpu_tool.run` 的 `script_not_found`（`category=validation`，退出码 1）。用法与实验保证见 [python-sdk.md](python-sdk.md)。
 
+`gpu-tool native` 列出 GPU Tool 认识的厂商命令行程序；`gpu-tool native <tool> -- <参数...>` 用厂商自己的参数运行它，控制台、工作目录与退出码都属于该程序，不经过 daemon，也不登记产物。需要时间上限、取消与产物登记时用 `native.run`。
+
 ## 结果信封
 
 所有命令与操作都返回 canonical JSON 信封（`schema_version` 为 `3.0.0`）：`tool_version`、`result_kind`、`ok`、`data`、`artifacts`、`error`（`code`、`category`、`message`、`details`）、`meta` 与 `projections`。操作集变化时信封保持不变。

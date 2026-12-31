@@ -2,9 +2,9 @@
 
 本文件由 `gpu_tool/core/definitions/` 的结构化定义生成，不要手工编辑；更新时运行 `python -B scripts/generate_tool_reference.py`。
 
-- 工具数：136
-- 分组数：18
-- Catalog fingerprint：`7c553e9616525f7e8322e4ae78666f17c9920cef909c77dffe80d79813796d81`
+- 工具数：138
+- 分组数：19
+- Catalog fingerprint：`7ca46c1553dfc7a18b28caffab49ae398ced88fe2fce594278a6508313240d8e`
 - 标准调用：`gpu-tool call <operation> --format json`
 - Discovery：`gpu-tool tools list`、`gpu-tool tools search <query>`、`gpu-tool tools describe <operation>`
 
@@ -32,6 +32,7 @@ Catalog 声明操作接受什么、可能影响什么；授权仍由嵌入宿主
 | VFS 导航 (VFS Navigation) | 4 |
 | 运行时与 Discovery (Runtime & Discovery) | 13 |
 | RenderDoc 远端与抓帧 (RenderDoc Remote & Capture) | 12 |
+| 厂商命令行程序 (Vendor Programs) | 2 |
 
 ## 捕获与回放 (Capture & Replay)
 
@@ -258,3 +259,10 @@ Catalog 声明操作接受什么、可能影响什么；授权仍由嵌入宿主
 | `renderdoc.queue_capture` | 在远程 target 上排队捕获（例如下一次 Present/下一帧），并返回队列状态。 | `remote_id`: string (必填)<br>`target_id`: string (可选)<br>`num_frames`: integer (可选) | ok (bool)<br>data (dict): {queue_status}<br>artifacts (list)<br>error (dict\|null)<br>meta (dict)<br>projections (dict, 可选) | scope=global; effects=remote_control; evidence=none | remote_id; 经由 renderdoc.connect<br>capability.remote; 经由 system.init |
 | `renderdoc.set_capture_options` | 设置远程抓帧参数（保存路径、frame limit、禁止/允许某些 API 特性等）。 | `remote_id`: string (必填)<br>`options`: object (必填) | ok (bool)<br>data (dict): {applied}<br>artifacts (list)<br>error (dict\|null)<br>meta (dict)<br>projections (dict, 可选) | scope=global; effects=remote_control; evidence=none | remote_id; 经由 renderdoc.connect<br>capability.remote; 经由 system.init |
 | `renderdoc.trigger_capture` | 在远程 target 上触发一次或多次捕获。 | `remote_id`: string (必填)<br>`target_id`: string (可选)<br>`num_frames`: integer (可选)<br>`capture_delay_ms`: integer (可选) | ok (bool)<br>data (dict): {captures}<br>artifacts (list)<br>error (dict\|null)<br>meta (dict)<br>projections (dict, 可选) | scope=global; effects=remote_control; evidence=none | remote_id; 经由 renderdoc.connect<br>capability.remote; 经由 system.init |
+
+## 厂商命令行程序 (Vendor Programs)
+
+| 工具 | 说明 | 输入 | 结果 | 范围与影响 | 前置条件 |
+| --- | --- | --- | --- | --- | --- |
+| `native.list_tools` | 列出 GPU Tool 认识的厂商命令行程序，以及它们在本机上的位置、版本和缺失原因。 | - | ok (bool)<br>data (dict): {tools}；每项为 {tool, vendor, purpose, available, path, source, version, reason, override, documentation, mcp?}。source 为 explicit（由 override 环境变量指定）、path（在 PATH 中）、installed（厂商默认安装目录）、bundled（随 GPU Tool 安装）。厂商没有公开版本参数时 version 为空。带 mcp 的是厂商自己的 MCP 服务，应在 MCP 客户端里连接，不能用 native.run 运行。<br>artifacts (list)<br>error (dict\|null)<br>meta (dict) | scope=global; effects=none; evidence=none | - |
+| `native.run` | 用厂商自己的参数运行它的命令行程序，直到它结束。没有对应统一操作的能力从这里使用。 | `tool`: string (必填)<br>`arguments`: array[string] (必填)<br>`output_dir`: string (可选)<br>`working_dir`: string (可选)<br>`timeout_s`: number (可选; min=1; max=14400) | ok (bool)<br>data (dict): {tool, command, exit_code, duration_s, stdout, stdout_truncated, stderr, stderr_truncated, stdout_path, stderr_path, output_dir, saved_paths, saved_file_count}。stdout 与 stderr 只含末尾 32 KiB，完整内容在对应文件里。saved_paths 是程序在产物目录里新建或改写的文件，最多列 500 个。<br>artifacts (list)<br>error (dict\|null): native_tool_unknown；native_tool_unavailable；native_tool_is_server（厂商的 MCP 服务）；external_tool_failed（退出码非 0，details 含退出码与输出）；external_tool_timeout<br>meta (dict) | scope=global; effects=external_tool, artifact_write; evidence=none | - |

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from gpu_tool import __version__ as TOOL_VERSION, timeout_policy
+from gpu_tool.cli_native import run_native
 from gpu_tool.cli_run import run_script
 from gpu_tool.core import operation_arguments
 from gpu_tool.core.assert_service import AssertService
@@ -1407,6 +1408,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("script")
     p_run.add_argument("script_args", nargs=argparse.REMAINDER, help="Arguments passed to the script")
 
+    p_native = sub.add_parser("native", help="Run a vendor's own program on this console; without a tool, list the known ones")
+    p_native.add_argument("tool", nargs="?")
+    p_native.add_argument("tool_args", nargs=argparse.REMAINDER, help="Put -- first, then the program's own arguments")
+
     p_capture = sub.add_parser("capture", help="Capture session helpers")
     s_capture = p_capture.add_subparsers(dest="capture_cmd", required=True)
     p_capture_open = s_capture.add_parser("open")
@@ -1735,6 +1740,8 @@ def main() -> None:
         # Outside the event loop and the CLI's error envelope: the script owns this process from here.
         context = str(args.daemon_context) if args.daemon_context_given else None
         raise SystemExit(run_script(args.script, args.script_args, daemon_context=context))
+    if args.command == "native":
+        raise SystemExit(run_native(args.tool, args.tool_args))
     try:
         code = asyncio.run(_main_async(args))
     except Exception as exc:  # noqa: BLE001

@@ -12,6 +12,7 @@ from gpu_tool.core.definitions import (
     graph,
     mesh,
     metric,
+    native,
     pipeline,
     renderdoc,
     resource,
@@ -44,11 +45,12 @@ NAMESPACE_TITLES = {
     "vfs": "VFS 导航 (VFS Navigation)",
     "system": "运行时与 Discovery (Runtime & Discovery)",
     "renderdoc": "RenderDoc 远端与抓帧 (RenderDoc Remote & Capture)",
+    "native": "厂商命令行程序 (Vendor Programs)",
 }
 
 OPERATIONS = [operation for module in (
     capture, session, event, graph, pipeline, shader, shader_debug, resource, texture, buffer, mesh, metric, device, export,
-    artifact, vfs, system, renderdoc,
+    artifact, vfs, system, renderdoc, native,
 ) for operation in module.OPERATIONS]
 
 # Namespace and group follow from the name. Every operation is bounded by the same no-progress rule;
