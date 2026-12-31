@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "source_path": "gpu_tool/core/definitions/",
-  "fingerprint": "edf94308f5ef8c6c3915aa07be20c345669494c22365eefba65208891a24c2bd",
+  "fingerprint": "540384e430d2bf26b30ef2a2472976a1c4de9f4b5892c7074e957cad6b3a8802",
   "tool_count": 149,
   "groups": {
     "捕获与回放 (Capture & Replay)": 10,
@@ -7331,7 +7331,7 @@
     {
       "name": "trace.query",
       "description": "按事件、pass、时间片段或固定时间间隔汇总一份 trace；各来源的返回结构相同。",
-      "parameter_raw": "trace_id (string): trace.collect 或 trace.load 返回的 trace_id<br>group_by (string): event（捕获事件）、pass（捕获的 pass，没有对应关系时为驱动自己的 render pass）、span（来源中同一队列上的同名工作，例如一种渲染阶段）、interval（等长时间段）<br>metric_ids (array, optional): 默认全部<br>time_range (object, optional): {start_s, end_s}，只统计这段时间，片段按重叠比例计入<br>interval_s (number, optional): group_by=interval 时每段多长，默认把整段分成 100 份<br>order_by (string, optional): duration 或某个 metric_id，从大到小；默认按事件或时间顺序<br>offset / limit (integer, optional): 分页，默认 0 / 100",
+      "parameter_raw": "trace_id (string): trace.collect 或 trace.load 返回的 trace_id<br>group_by (string): event（捕获事件）、pass（捕获的 pass，没有对应关系时为驱动自己的 render pass）、span（来源中同一队列上的同名工作，例如一种渲染阶段）、interval（等长时间段）<br>metric_ids (array, optional): 默认全部<br>time_range (object, optional): {start_s, end_s}，只统计这段时间，片段按重叠比例计入<br>interval_s (number, optional): group_by=interval 时每段多长，必须大于 0，默认把整段分成 100 份<br>order_by (string, optional): duration 或某个 metric_id，从大到小；默认按事件或时间顺序<br>offset / limit (integer, optional): 分页，默认 0 / 100",
       "returns_raw": "ok (bool)<br>data (dict): {trace_id, source, group_by, rows, metrics, gaps, pagination}；每行为 {group, start_s, duration_s, occupied_s, occurrences, duration_per_occurrence_s, metrics}。duration_s 是片段时长之和，occupied_s 是去掉重叠后的时间；interval 的 duration_s 是这段的长度，occupied_s 是其中 GPU 有工作的时间。来源没有时间线时 start_s 与 occupied_s 为 null。metrics 按 metric_id 给出 {value, aggregate, samples, coverage, undersampled}：aggregate 为 sum 或 mean；coverage 是有采样覆盖的时间比例；undersampled 表示这组工作短于采样间隔，数值只能当估计。<br>artifacts (list)<br>error (dict|null): trace_grouping_unavailable（details.groupings 列出可用的分组）；not_found；metric_not_found<br>meta (dict)",
       "param_names": [
         "trace_id",
@@ -7389,7 +7389,7 @@
           },
           "interval_s": {
             "type": "number",
-            "minimum": 1e-06
+            "minimum": 0
           },
           "order_by": {
             "description": "duration 或 metric_id",

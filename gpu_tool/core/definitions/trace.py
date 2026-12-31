@@ -63,7 +63,7 @@ OPERATIONS = [
      'parameter_raw': 'trace_id (string): trace.collect 或 trace.load 返回的 trace_id<br>group_by (string): event（捕获事件）、pass（捕获的 '
                       'pass，没有对应关系时为驱动自己的 render pass）、span（来源中同一队列上的同名工作，例如一种渲染阶段）、interval（等长时间段）<br>metric_ids '
                       '(array, optional): 默认全部<br>time_range (object, optional): {start_s, end_s}，只统计这段时间，片段按重叠比例计入<br>'
-                      'interval_s (number, optional): group_by=interval 时每段多长，默认把整段分成 100 份<br>order_by (string, optional): '
+                      'interval_s (number, optional): group_by=interval 时每段多长，必须大于 0，默认把整段分成 100 份<br>order_by (string, optional): '
                       'duration 或某个 metric_id，从大到小；默认按事件或时间顺序<br>offset / limit (integer, optional): 分页，默认 0 / 100',
      'returns_raw': 'ok (bool)<br>data (dict): {trace_id, source, group_by, rows, metrics, gaps, pagination}；每行为 {group, start_s, duration_s, '
                     'occupied_s, occurrences, duration_per_occurrence_s, metrics}。duration_s 是片段时长之和，occupied_s 是去掉重叠后的时间；'
@@ -84,7 +84,7 @@ OPERATIONS = [
                                                                    'end_s': {'type': 'number', 'minimum': 0}},
                                                     'required': ['start_s', 'end_s'],
                                                     'additionalProperties': False},
-                                     'interval_s': {'type': 'number', 'minimum': 0.000001},
+                                     'interval_s': {'type': 'number', 'minimum': 0},
                                      'order_by': {'description': 'duration 或 metric_id', 'type': 'string', 'minLength': 1},
                                      'offset': {'type': 'integer', 'minimum': 0},
                                      'limit': {'type': 'integer', 'minimum': 1, 'maximum': 2000}},

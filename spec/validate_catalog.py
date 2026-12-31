@@ -109,6 +109,14 @@ def _iter_schema_errors(payload: dict[str, Any]) -> list[str]:
     return issues
 
 
+def _iter_number_errors(value: Any, path: str) -> list[str]:
+    """The catalog fingerprint hashes JSON text, and consumers in other languages must write the same text for a number."""
+    if isinstance(value, float) and ("e" in repr(value) or value.is_integer()):
+        return [f"{path}: Python writes this number as {value!r}, other languages may not"]
+    entries = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ()
+    return [issue for key, item in entries for issue in _iter_number_errors(item, f"{path}.{key}")]
+
+
 def main() -> int:
     root = Path(__file__).resolve().parent
     catalog_path = root / "tool_catalog.json"
@@ -140,7 +148,8 @@ def main() -> int:
             print(f"- {issue}")
         return 6
 
-    schema_issues = _iter_schema_errors(data)
+    schema_issues = _iter_schema_errors(data) + [
+        issue for item in tools for issue in _iter_number_errors(item, str(item.get("name")))]
     if schema_issues:
         print("[spec] Catalog schema validation failed")
         for issue in schema_issues[:20]:
