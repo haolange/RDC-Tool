@@ -86,7 +86,7 @@ def test_capabilities_are_what_the_replay_reports(replay, monkeypatch):
     found = capabilities(monkeypatch, CounterCatalog((counter(1), counter(8)), {"nvperf": "Could not find Nsight Perf SDK library"}), "nvidia")
     assert {name: item.state for name, item in found.items()} == {
         "event_timing": "available", "frame_timing": "unsupported", "pipeline_statistics": "available", "shader_debug": "available",
-        "pixel_history": "unsupported", "native_isa": "unsupported", "hardware_counters": "locked"}
+        "pixel_history": "unsupported", "native_isa": "unsupported", "hardware_counters": "locked", "hardware_trace": "locked"}
     assert all(item.reason for item in found.values() if item.state != "available")
 
 
@@ -108,7 +108,7 @@ def test_timestamps_are_never_passed_off_as_hardware_counters(replay, monkeypatc
 def test_a_closed_gpu_reports_what_only_a_replay_can_tell(replay):
     replay(gpus=[RTX])
     found = asyncio.run(device.dispatch("get_capabilities", {"device_id": "host:nvidia:2b85"})).data["capabilities"]
-    assert {item["state"] for item in found if item["name"] != "hardware_counters"} == {"unverified"}
+    assert {item["state"] for item in found if item["name"] not in {"hardware_counters", "hardware_trace"}} == {"unverified"}
 
 
 def test_metrics_are_selected_by_native_id_or_unified_name():

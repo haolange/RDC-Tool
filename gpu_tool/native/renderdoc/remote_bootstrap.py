@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from gpu_tool import progress, timeout_policy
+from gpu_tool.native.android import adb
 from gpu_tool.native.renderdoc.android_apk_identity import read_apk_identity
 from gpu_tool.native.renderdoc.android_install_state import parse_active_install_sessions
 from gpu_tool.platform import process
@@ -28,6 +29,9 @@ _PACKAGE_MAP = {
     "arm32": "org.renderdoc.renderdoccmd.arm32",
     "arm64": "org.renderdoc.renderdoccmd.arm64",
 }
+# Event labels let a profiler on the device tell which event of the capture the helper is replaying.
+_HELPER_CONFIG = ('<?xml version="1.0"?>\n<config version="1">\n  <Replay>\n    <EventIDLabels type="Boolean">true</EventIDLabels>\n'
+                  '  </Replay>\n</config>\n')
 _REMOTE_SOCKET_TEMPLATE = "renderdoc_{port}"
 _REMOTE_SOCKET_RE = re.compile(r"@renderdoc_(\d+)")
 # RenderDoc globalconfig.h: RenderDoc_FirstTargetControlPort and
@@ -107,13 +111,6 @@ def _run_process(cmd: list[str], **kwargs: object) -> subprocess.CompletedProces
             proc.kill()
             proc.communicate()
             raise
-
-
-@dataclass
-class AdbDevice:
-    serial: str
-    state: str
-    detail: str = ""
 
 
 @dataclass
@@ -438,23 +435,7 @@ def _adb_base_cmd(adb_path: str, device_serial: str = "") -> list[str]:
     return cmd
 
 
-def parse_adb_devices(output: str) -> list[AdbDevice]:
-    devices: list[AdbDevice] = []
-    for raw_line in str(output or "").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("List of devices attached"):
-            continue
-        parts = line.split()
-        if len(parts) < 2:
-            continue
-        serial = parts[0].strip()
-        state = parts[1].strip()
-        detail = " ".join(parts[2:]).strip()
-        devices.append(AdbDevice(serial=serial, state=state, detail=detail))
-    return devices
-
-
-def choose_adb_device(devices: list[AdbDevice], requested_serial: str = "") -> AdbDevice:
+def choose_adb_device(devices: list[adb.AdbDevice], requested_serial: str = "") -> adb.AdbDevice:
     requested_serial = str(requested_serial or "").strip()
     if requested_serial:
         for device in devices:
@@ -529,7 +510,7 @@ def _config_workspace() -> Path:
 
 def _write_renderdoc_conf(package_name: str) -> Path:
     config_path = _config_workspace() / f"{package_name}.renderdoc.conf"
-    config_path.write_text("", encoding="utf-8")
+    config_path.write_text(_HELPER_CONFIG, encoding="utf-8")
     return config_path
 
 
@@ -784,22 +765,22 @@ def _select_remote_socket_port(requested_port: int, before_ports: list[int], aft
     )
 
 
-def _select_android_device(requested_serial: str) -> AdbDevice:
+def _select_android_device(requested_serial: str) -> adb.AdbDevice:
     """Read the server's authoritative device table before preparing any helper."""
     timeout = _remaining(10.0)
     try:
-        endpoint = _adb_server_endpoint()
-    except AndroidRemoteBootstrapError as exc:
-        raise AndroidRemoteBootstrapError("adb_devices_failed", "Invalid ADB device query endpoint") from exc
+        endpoint = adb.server_endpoint()
+    except ValueError as exc:
+        raise AndroidRemoteBootstrapError("adb_devices_failed", f"Invalid ADB device query endpoint: {exc}") from exc
     try:
-        payload = _query_adb_server(endpoint, "host:devices-l", timeout)
+        payload = adb.query_server(endpoint, "host:devices-l", timeout)
     except OSError as exc:
         raise AndroidRemoteBootstrapError("adb_devices_failed", f"ADB device query failed: {exc}") from exc
     except ValueError as exc:
         raise AndroidRemoteBootstrapError("adb_devices_invalid_response", f"Invalid ADB device response: {exc}") from exc
     if payload and (not payload.endswith("\n") or any(len(line.split()) < 2 for line in payload.splitlines())):
         raise AndroidRemoteBootstrapError("adb_devices_invalid_response", "Malformed ADB device listing")
-    return choose_adb_device(parse_adb_devices(payload), requested_serial)
+    return choose_adb_device(adb.parse_devices(payload), requested_serial)
 
 
 def inspect_android_installation(device_serial: str) -> dict[str, object]:
@@ -897,7 +878,7 @@ def _prepare_android_service(result: AndroidBootstrapResult, opts: AndroidBootst
 
 def _start_android_helper(result: AndroidBootstrapResult, activity_component: str, opts: AndroidBootstrapOptions) -> None:
     adb_path, package_name = result.adb_path, result.package_name
-    device = AdbDevice(serial=result.device_serial, state="device", detail="")
+    device = adb.AdbDevice(serial=result.device_serial, state="device", detail="")
     budget = progress.CURRENT_DEADLINE.get()
     deadline = (budget or _request_budget()).deadline
     result.stage = "starting"
@@ -946,7 +927,7 @@ def _start_android_helper(result: AndroidBootstrapResult, activity_component: st
 
 def _prepare_android_service_steps(result: AndroidBootstrapResult, opts: AndroidBootstrapOptions, borrowed: bool, activity_component: str) -> AndroidBootstrapResult:
     adb_path = result.adb_path
-    device = AdbDevice(serial=result.device_serial, state="device", detail="")
+    device = adb.AdbDevice(serial=result.device_serial, state="device", detail="")
     remote_port, forward_spec = result.remote_port, result.forward_spec
     existing_socket_ports = _list_renderdoc_socket_ports(adb_path, device.serial)
 
@@ -993,88 +974,16 @@ def _prepare_android_service_steps(result: AndroidBootstrapResult, opts: Android
     return result
 
 
-def _adb_server_endpoint() -> tuple[str, int]:
-    """Resolve the server exactly as an adb client without explicit -H/-P/-L."""
-    spec = os.environ.get("ADB_SERVER_SOCKET")
-    if spec is None:
-        address = os.environ.get("ANDROID_ADB_SERVER_ADDRESS")
-        port = os.environ.get("ANDROID_ADB_SERVER_PORT") or "5037"
-        if not re.fullmatch(r"[+]?[0-9]+", port) or not 1 <= int(port) <= 65535:
-            raise AndroidRemoteBootstrapError("adb_forward_cleanup_unconfirmed",
-                "ADB forward cleanup unconfirmed: invalid ANDROID_ADB_SERVER_PORT")
-        spec = f"tcp:{address}:{port}" if address is not None else f"tcp:{port}"
+def _cleanup_endpoint() -> tuple[str, int]:
     try:
-        if not spec.startswith("tcp:"):
-            raise ValueError("only TCP ADB server endpoints are supported")
-        address = spec[4:]
-        if re.fullmatch(r"[+-]?\d+", address):
-            host, port = "localhost", int(address)
-        elif address.startswith("["):
-            match = re.fullmatch(r"\[([^\[\]]+)\]:(\d+)", address)
-            if match is None:
-                raise ValueError("invalid bracketed TCP server endpoint")
-            host, port = match[1], int(match[2])
-            socket.inet_pton(socket.AF_INET6, host)
-        elif address.count(":") >= 2:
-            # ADB ParseNetAddress treats an unbracketed IPv6 address as a host
-            # with the default local-transport port, not a host:port pair.
-            socket.inet_pton(socket.AF_INET6, address)
-            host, port = address, 5555
-        elif ":" in address:
-            host, value = address.split(":")
-            if not value.isdecimal():
-                raise ValueError("invalid TCP server port")
-            port = int(value)
-        else:
-            host, port = address, 5555
-        if not host or re.search(r"[\s/\x00\[\]]", host) or not 1 <= port <= 65535:
-            raise ValueError("invalid TCP server endpoint")
-        return host, port
-    except (ValueError, OSError) as exc:
-        raise AndroidRemoteBootstrapError("adb_forward_cleanup_unconfirmed",
-            f"ADB forward cleanup unconfirmed: {exc}") from exc
-
-
-def _query_adb_server(endpoint: tuple[str, int], service: str, timeout: float) -> str:
-    """Read a single bounded host-service response, including its full framed payload."""
-    deadline = time.monotonic() + timeout
-
-    def remaining() -> float:
-        value = deadline - time.monotonic()
-        if value <= 0:
-            raise TimeoutError("ADB server query deadline exceeded")
-        return value
-
-    request = service.encode("ascii")
-    with socket.create_connection(endpoint, timeout=remaining()) as connection:
-        def read_exact(length: int) -> bytes:
-            data = bytearray()
-            while len(data) < length:
-                connection.settimeout(remaining())
-                part = connection.recv(length - len(data))
-                if not part:
-                    raise OSError("ADB query ended before its complete frame")
-                data.extend(part)
-            remaining()
-            return bytes(data)
-
-        connection.settimeout(remaining())
-        connection.sendall(f"{len(request):04x}".encode("ascii") + request)
-        status = read_exact(4)
-        if status not in (b"OKAY", b"FAIL"):
-            raise ValueError("invalid ADB query status")
-        header = read_exact(4)
-        if re.fullmatch(rb"[0-9a-fA-F]{4}", header) is None:
-            raise ValueError("invalid ADB payload length")
-        payload = read_exact(int(header, 16)).decode("utf-8")
-        if status == b"FAIL":
-            raise OSError(f"ADB server rejected query: {payload}")
-        return payload
+        return adb.server_endpoint()
+    except ValueError as exc:
+        raise AndroidRemoteBootstrapError("adb_forward_cleanup_unconfirmed", f"ADB forward cleanup unconfirmed: {exc}") from exc
 
 
 def _list_adb_forwards_for_cleanup(endpoint: tuple[str, int]) -> list[list[str]]:
     try:
-        payload = _query_adb_server(endpoint, "host:list-forward", 10.0)
+        payload = adb.query_server(endpoint, "host:list-forward", 10.0)
         if payload and not payload.endswith("\n"):
             raise ValueError("unterminated ADB forward row")
         rows = [line.split() for line in payload.splitlines()]
@@ -1112,7 +1021,7 @@ def cleanup_android_remote(result: AndroidBootstrapResult) -> list[str]:
     errors: list[str] = []
     if result.created_forward:
         try:
-            endpoint = _adb_server_endpoint()
+            endpoint = _cleanup_endpoint()
             rows = _list_adb_forwards_for_cleanup(endpoint)
             matches = [row for row in rows if row[1] == result.forward_spec]
             expected = [result.device_serial, result.forward_spec, f"localabstract:renderdoc_{result.remote_port}"]

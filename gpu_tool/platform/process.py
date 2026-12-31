@@ -15,7 +15,7 @@ import threading
 import time
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from gpu_tool.platform import host
 
@@ -110,6 +110,11 @@ def start_tool(command: list[str], **kwargs: Any) -> subprocess.Popen:
 def launcher_argv(launcher: str) -> list[str]:
     """Command prefix that runs a launcher script or a command on PATH."""
     return _os.launcher_argv(launcher)
+
+
+def join_arguments(arguments: Sequence[str]) -> str:
+    """One command line string that this host splits back into the same arguments."""
+    return _os.join_arguments(arguments)
 
 
 def memory_bytes() -> int | None:

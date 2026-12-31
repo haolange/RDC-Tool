@@ -192,7 +192,7 @@ def test_readonly_inspection_reuses_device_apk_and_pending_checks_without_mutati
         commands.append(service)
         assert service == "host:devices-l"
         return "serial\tdevice\n"
-    monkeypatch.setattr(rb, "_query_adb_server", query)
+    monkeypatch.setattr(rb.adb, "query_server", query)
     def shell(adb, serial, *args, **kwargs):
         commands.append([adb, "-s", serial, *args])
         assert args == ("dumpsys", "package", "installs")

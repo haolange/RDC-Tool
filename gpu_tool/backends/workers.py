@@ -30,6 +30,12 @@ def renderdoc_missing() -> str:
     return "" if binding.is_file() else f"RenderDoc is not installed for this host: {binding} does not exist"
 
 
+def session_needs_renderdoc(session_id: str) -> CoreError:
+    """Replay sessions live in the RenderDoc worker; asked for one, any other worker answers with this."""
+    return CoreError(code=BackendUnavailable.code, category=BackendUnavailable.category, details={"session_id": session_id},
+                     message=f"This operation needs RenderDoc for a replay session. {renderdoc_missing()}".rstrip())
+
+
 def _verify_renderdoc() -> None:
     native = native_manifest_status(tools_root())
     if native["status"] == "invalid":

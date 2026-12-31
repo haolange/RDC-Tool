@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import time
 from dataclasses import dataclass
@@ -40,7 +41,7 @@ class Program:
     """One running external program. Leaving the ``with`` block always leaves no process behind."""
 
     def __init__(self, command: Sequence[str], *, name: str, output_dir: Path, timeout_s: float,
-                 cwd: Path | None = None, env: Mapping[str, str] | None = None) -> None:
+                 cwd: Path | None = None, env: Mapping[str, str] | None = None, stdin_path: Path | None = None) -> None:
         self.command = [str(item) for item in command]
         self.name = name
         self.timeout_s = timeout_s
@@ -48,13 +49,14 @@ class Program:
         self.stderr_path = output_dir / f"{name}.stderr.txt"
         output_dir.mkdir(parents=True, exist_ok=True)
         self._started = time.monotonic()
-        with self.stdout_path.open("wb") as stdout, self.stderr_path.open("wb") as stderr:
-            self._child = self._spawn(stdout, stderr, cwd or output_dir, env)
+        with self.stdout_path.open("wb") as stdout, self.stderr_path.open("wb") as stderr, open(stdin_path or os.devnull, "rb") as stdin:
+            self._child = self._spawn(stdin, stdout, stderr, cwd or output_dir, env)
         self._reported = self._started
 
-    def _spawn(self, stdout: IO[bytes], stderr: IO[bytes], cwd: Path, env: Mapping[str, str] | None) -> subprocess.Popen:
+    def _spawn(self, stdin: IO[bytes], stdout: IO[bytes], stderr: IO[bytes], cwd: Path, env: Mapping[str, str] | None) -> subprocess.Popen:
         try:
-            child = process.start_tool(self.command, stdout=stdout, stderr=stderr, cwd=str(cwd), env=None if env is None else dict(env))
+            child = process.start_tool(self.command, stdin=stdin, stdout=stdout, stderr=stderr, cwd=str(cwd),
+                                       env=None if env is None else dict(env))
         except OSError as exc:
             raise CoreError(code="external_tool_not_started", category="runtime", message=f"{self.name} could not be started: {exc}",
                             details={"tool": self.name, "command": self.command}) from exc

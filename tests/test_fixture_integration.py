@@ -10,6 +10,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -345,3 +346,65 @@ def test_the_replay_workload_replays_with_event_labels_and_reports_itself(instal
     status = json.loads(status_file.read_text(encoding="utf-8"))
     assert finished == {"exit": 0} and status["state"] == "finished", status
     assert status["frames"] > 1 and status["event_labels"] and status["api"] == "Vulkan"
+
+
+def test_every_trace_source_answers_a_query_in_the_same_shape(replays: Replays, good: str) -> None:
+    before = replays.event(good)
+    replayed = replays.ok("trace.collect", session_id=good, metric_ids=["pixel_invocations"])
+    recorded = replays.ok("trace.load", session_id=good, path=str(FIXTURES / "perfetto" / "labelled.pftrace"))
+    assert (replayed["source"], recorded["source"]) == ("renderdoc", "perfetto") and replayed["gaps"] == recorded["gaps"] == []
+    answers = {(trace["source"], group): replays.ok("trace.query", trace_id=trace["trace_id"], group_by=group)
+               for trace in (replayed, recorded) for group in ("event", "pass")}
+    for group in ("event", "pass"):
+        rows = {source: {str(row["group"]): row for row in answers[source, group]["rows"]} for source in ("renderdoc", "perfetto")}
+        assert set(rows["perfetto"]) - set(rows["renderdoc"]) <= {str({"native_pass": name, "name": name}) for name in ("Resolve", "Game")}
+        shared = set(rows["perfetto"]) & set(rows["renderdoc"])
+        assert len(shared) == 2  # Events 17 and 39, in the passes Shadow and GBuffer.
+        for key in shared:
+            assert rows["perfetto"][key].keys() == rows["renderdoc"][key].keys()
+            values = [next(iter(rows[source][key]["metrics"].values())) for source in rows]
+            assert values[0].keys() == values[1].keys()
+    slowest = replays.ok("trace.query", trace_id=replayed["trace_id"], group_by="pass", order_by="duration")["rows"]
+    assert [row["duration_s"] for row in slowest] == sorted((row["duration_s"] for row in slowest), reverse=True)
+    gbuffer = next(row for row in slowest if row["group"]["name"] == "GBuffer")
+    assert next(iter(gbuffer["metrics"].values()))["samples"] == 3
+    assert replays.event(good) == before
+
+
+# What GPU Trace does with the application it is given: start it, wait for it to render, export, end it.
+_NGFX = """#!{python}
+import json, os, pathlib, shlex, subprocess, sys, time
+options = dict(item[2:].partition("=")[::2] for item in sys.argv[1:] if item.startswith("--"))
+environment = dict(item.strip().split("=", 1) for item in options["env"].split(";") if item.strip())
+output = pathlib.Path(options["output-dir"])
+child = subprocess.Popen([options["exe"], *shlex.split(options["args"])], cwd=options["dir"], env={{**os.environ, **environment}})
+for _ in range(600):
+    status = json.loads((output / "replay.json").read_text()) if (output / "replay.json").exists() else {{}}
+    if status.get("frames", 0) > 1 or child.poll() is not None:
+        break
+    time.sleep(0.05)
+(output / "D3DPERF_EVENTS.xls").write_text("Name\\tGPU Duration (us)\\nEID:46\\t250\\nEID:56\\t10\\n")
+child.terminate()
+child.wait()
+"""
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the stand-in for ngfx is an executable script")
+def test_nsight_is_given_a_replay_whose_events_it_can_name(installation: Installation, replays: Replays, monkeypatch) -> None:
+    ngfx = installation.state / "ngfx"
+    ngfx.write_text(_NGFX.format(python=sys.executable), encoding="utf-8")
+    ngfx.chmod(0o755)
+    monkeypatch.setenv("GPU_TOOL_NGFX_PATH", str(ngfx))
+    context = f"nsight-{uuid.uuid4().hex[:8]}"  # Its own daemon, started with the override above.
+    own = Replays(installation, context)
+    try:
+        session_id = own.open("good")
+        trace = own.ok("trace.collect", session_id=session_id, source="nsight")
+        assert trace["conditions"]["clock_state"] == "base" and trace["labelled_events"] == 2
+        rows = own.ok("trace.query", trace_id=trace["trace_id"], group_by="pass", order_by="duration")["rows"]
+        assert [(row["group"]["name"], round(row["duration_s"], 9)) for row in rows] == [("Lighting", 0.00025), ("Transparent", 0.00001)]
+        native = own.ok("nvidia.collect_gpu_trace", session_id=session_id, frames=2)
+        assert native["replay"]["event_labels"] and native["replay"]["frames"] > 1 and native["tables"][0]["row_count"] == 2
+    finally:
+        installation.run("--daemon-context", context, "context", "clear", timeout=120)
+        installation.run("--daemon-context", context, "daemon", "stop", timeout=120)

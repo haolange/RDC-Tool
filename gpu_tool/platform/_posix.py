@@ -9,10 +9,11 @@ def assemble_and_validate_dxil(library, source):
 import errno
 import fcntl
 import os
+import shlex
 import signal
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 _LOCK_BUSY = frozenset({errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES})
 
@@ -168,3 +169,7 @@ def raw_command_line() -> str | None:
 
 def launcher_argv(launcher: str) -> list[str]:
     return [launcher]
+
+
+def join_arguments(arguments: Sequence[str]) -> str:
+    return shlex.join(arguments)

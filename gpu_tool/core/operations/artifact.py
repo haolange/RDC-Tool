@@ -8,12 +8,14 @@ from typing import Any, Dict
 import numpy as np
 
 from gpu_tool import coerce
-from gpu_tool.core import artifact_index, context_store, envelope, worker_state
-from gpu_tool.errors import CoreError
+from gpu_tool.core import artifact_index, context_store, envelope, exported_tables, worker_state
+from gpu_tool.errors import CoreError, ValidationError
+from gpu_tool.native_calls import offload
 
 
 async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
-
+    if action == "read_table":
+        return await offload(_read_table, args)
 
     if action == "diff_images":
         coerce._require(args, "image_a_path", "image_b_path")
@@ -128,3 +130,12 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         return envelope.success(**result)
 
     return envelope.failure(f"Unsupported artifact action: {action}", code="runtime_error")
+
+
+def _read_table(args: Dict[str, Any]) -> envelope.Outcome:
+    path = Path(args["path"])
+    if not path.is_absolute() or not path.is_file():
+        raise ValidationError("path must be the absolute path of an existing table", {"path": args["path"]})
+    table = exported_tables.read_all(path)[path.name]
+    offset, end, paging = envelope.page(args, len(table.rows), 200)
+    return envelope.success(**table.summary(path.name), rows=[list(row) for row in table.rows[offset:end]], pagination=paging)

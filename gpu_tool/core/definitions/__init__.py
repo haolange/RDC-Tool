@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from gpu_tool.core.definitions import (
+    android,
+    apple,
+    arm,
     artifact,
     buffer,
     capture,
@@ -13,6 +16,7 @@ from gpu_tool.core.definitions import (
     mesh,
     metric,
     native,
+    nvidia,
     pipeline,
     renderdoc,
     resource,
@@ -21,6 +25,7 @@ from gpu_tool.core.definitions import (
     shader_debug,
     system,
     texture,
+    trace,
     vfs,
 )
 from gpu_tool.timeout_policy import execution_budget
@@ -39,18 +44,23 @@ NAMESPACE_TITLES = {
     "buffer": "Buffer 数据 (Buffer Data)",
     "mesh": "几何数据 (Mesh Data)",
     "metric": "性能度量 (Metrics)",
+    "trace": "硬件 Trace (GPU Traces)",
     "device": "设备与能力 (Devices & Capabilities)",
     "export": "导出 (Export)",
     "artifact": "产物 (Artifacts)",
     "vfs": "VFS 导航 (VFS Navigation)",
     "system": "运行时与 Discovery (Runtime & Discovery)",
     "renderdoc": "RenderDoc 远端与抓帧 (RenderDoc Remote & Capture)",
+    "nvidia": "NVIDIA Nsight Graphics",
+    "android": "Android Perfetto",
+    "arm": "Arm Streamline",
+    "apple": "Apple Metal 命令行工具 (Metal Command Line Tools)",
     "native": "厂商命令行程序 (Vendor Programs)",
 }
 
 OPERATIONS = [operation for module in (
-    capture, session, event, graph, pipeline, shader, shader_debug, resource, texture, buffer, mesh, metric, device, export,
-    artifact, vfs, system, renderdoc, native,
+    capture, session, event, graph, pipeline, shader, shader_debug, resource, texture, buffer, mesh, metric, trace, device, export,
+    artifact, vfs, system, renderdoc, nvidia, android, arm, apple, native,
 ) for operation in module.OPERATIONS]
 
 # Namespace and group follow from the name. Every operation is bounded by the same no-progress rule;

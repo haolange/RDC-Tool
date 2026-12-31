@@ -20,6 +20,11 @@ def host_target() -> str:
     return f"{system}-{_ARCH_NAMES.get(machine, machine)}"
 
 
+def system_version() -> str:
+    """The operating system's name and version as the system reports it."""
+    return platform.platform(terse=True)
+
+
 @cache
 def backend() -> ModuleType:
     """Return the OS primitive module shared by the platform contracts."""

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Sequence, Tuple
 
@@ -22,17 +23,33 @@ _API_DEFINED = {
     11: ("geometry_invocations", "compute"), 12: ("pixel_invocations", "compute"), 13: ("compute_invocations", "compute"),
     14: ("amplification_invocations", "compute"), 15: ("mesh_invocations", "compute"),
 }
+# Counter groups of AMD's GPUPerfAPI that measure one kind of work. The other groups mix several.
+_GPUPERFAPI_GROUPS = {
+    "timing": "latency", "vertexgeometry": "rasterization", "primitiveassembly": "rasterization", "depthandstencil": "rasterization",
+    "colorbuffer": "rasterization", "pretessellation": "compute", "posttessellation": "compute", "pixelshader": "compute",
+    "computeshader": "compute", "raytracing": "compute", "textureunit": "memory", "memorycache": "memory", "globalmemory": "memory",
+}
+_BYTES_PER_TIME = re.compile(r"\bbytes?\b.*(/|\bper\b)\s*(second|ns|cycle)", re.IGNORECASE)
 # RenderDoc collects its own queries in a single replay. Vendor libraries replay until all counters are covered
 # and do not report how often.
 _SINGLE_PASS_SOURCES = frozenset({"gpu_timestamp", "pipeline_statistics", "occlusion_query"})
 
 
+def _vendor_category(counter: native.Counter) -> str | None:
+    """The kind of work a vendor's counter measures, where the vendor's own grouping settles it."""
+    if counter.provider == "gpuperfapi":
+        group = re.sub(r"[^a-z]", "", counter.category.lower()).removesuffix("group")
+        return _GPUPERFAPI_GROUPS.get(group)
+    # NvPerf groups by unit, so only a bandwidth is recognisable.
+    return "bandwidth" if counter.provider == "nvperf" and _BYTES_PER_TIME.search(counter.category) else None
+
+
 def describe(counter: native.Counter) -> Metric:
-    unified, category = _API_DEFINED.get(counter.counter_id, (None, None))
+    unified, category = _API_DEFINED.get(counter.counter_id) or (None, _vendor_category(counter))
     return Metric(
         metric_id=f"{gpu_identity.BACKEND}:{counter.counter_id}", name=counter.name, native_id=str(counter.counter_id),
         native_category=counter.category, description=counter.description, unit=counter.unit, source=counter.provider,
-        category=category, unified=unified, mapping="equivalent" if unified else "native_only")
+        category=category, unified=unified, mapping="equivalent" if unified else "approximate" if category else "native_only")
 
 
 async def catalog(session_id: str) -> Tuple[Dict[str, native.Counter], Dict[str, str]]:

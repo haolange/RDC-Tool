@@ -41,6 +41,11 @@ _PRIMARY_DISCOVERY_NAMESPACE_RANKS = {
     "renderdoc": 210,
     "metric": 230,
     "artifact": 240,
+    "trace": 235,
+    "nvidia": 252,
+    "android": 254,
+    "arm": 256,
+    "apple": 258,
     "native": 260,
 }
 _MACRO_DISCOVERY_RANK = 300
@@ -104,7 +109,7 @@ def _tool_intents(tool: Dict[str, Any]) -> List[str]:
     if name.startswith("renderdoc."):
         intents.add("remote")
     if (
-        name.startswith(("metric.", "texture."))
+        name.startswith(("metric.", "texture.", "trace."))
         or name in {"pipeline.scan_state", "capture.scan_common_issues", "event.get_action_details"}
     ):
         intents.add("analysis")

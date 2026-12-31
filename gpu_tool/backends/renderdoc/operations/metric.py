@@ -36,9 +36,10 @@ async def _measured(session_id: str, measurements: List[Dict[str, Any]], *, warm
 
 @replay_access._guard_rejection
 async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
-    if action == "list":
-        return await _list(args)
-    if action == "describe":
+    if action == "list" and "session_id" in args:
+        available, unusable = await metrics.catalog(args["session_id"])
+        return shared.listed(args, [metrics.describe(counter) for counter in available.values()], unusable)
+    if action == "describe" and "session_id" in args:
         available, _ = await metrics.catalog(args["session_id"])
         return envelope.success(metric=metrics.describe(metrics.select(available, [args["metric_id"]])[0]).payload())
     if action == "sample":
@@ -65,18 +66,3 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         return await _measured(session_id, [await metrics.measure_frame(session_id, samples=args.get("samples", 3), warmup=warmup)],
                                warmup=warmup)
     return await shared.dispatch(action, args)
-
-
-async def _list(args: Dict[str, Any]) -> envelope.Outcome:
-    available, unusable = await metrics.catalog(args["session_id"])
-    described = [metrics.describe(counter) for counter in available.values()]
-    query = str(args.get("query") or "").lower()
-    matching = [metric for metric in described
-                if args.get("category") in (None, metric.category) and args.get("source") in (None, metric.source)
-                and query in f"{metric.name} {metric.native_category} {metric.unified or ''} {metric.description}".lower()]
-    offset, end, paging = envelope.page(args, len(matching), 200)
-    return envelope.success(
-        session_id=args["session_id"],
-        metrics=[{**metric.label(), "native_category": metric.native_category, "mapping": metric.mapping} for metric in matching[offset:end]],
-        pagination=paging,
-        unusable_sources=[{"source": source, "reason": reason} for source, reason in sorted(unusable.items())])

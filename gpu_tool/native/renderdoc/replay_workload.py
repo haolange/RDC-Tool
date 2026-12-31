@@ -12,6 +12,7 @@ workload, so its state is written to ``--status-file``.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from dataclasses import asdict, dataclass
@@ -41,6 +42,13 @@ class WorkloadStatus:
     api: str = ""
     vendor: str = ""
     error: str = ""
+
+
+def read_status(status_file: Path) -> WorkloadStatus:
+    """What the workload last wrote; without a file it never got to run."""
+    if not status_file.exists():
+        return WorkloadStatus(state="failed", error="the replay process never started")
+    return WorkloadStatus(**json.loads(status_file.read_text(encoding="utf-8")))
 
 
 def workload_argv(capture: Path, status_file: Path, *, duration_s: float, gpu: Gpu | None = None) -> List[str]:

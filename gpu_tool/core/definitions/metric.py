@@ -1,6 +1,7 @@
 """Definitions of the metric.* operations."""
 
 _SESSION = {'description': '已打开的回放', 'type': 'string', 'minLength': 1}
+_DEVICE = {'description': 'device.list 返回的 Android 设备', 'type': 'string', 'minLength': 1}
 _NEEDS_SESSION = [{'requires': 'session_id',
                    'via_tools': ['capture.open_file', 'capture.open_replay'],
                    'reason': 'This tool operates on a live replay session.'}]
@@ -21,44 +22,53 @@ _CONDITIONS = ('conditions 为 {backend, device, api, workload, warmup, clock_st
 
 OPERATIONS = [
     {'name': 'metric.list',
-     'description': '列出当前回放能测量的指标，可按分类、来源或关键字筛选。',
-     'parameter_raw': 'session_id (string): 已打开的回放<br>category (string, optional): compute、memory、occupancy、latency、bandwidth、'
+     'description': '列出一次回放或一台 Android 设备能测量的指标，可按分类、来源或关键字筛选。',
+     'parameter_raw': 'session_id (string, optional): 已打开的回放<br>device_id (string, optional): device.list 返回的 Android 设备；'
+                      '列出它的驱动注册的 counter，供 trace.collect 使用。两者给且只给一个<br>category (string, optional): compute、memory、occupancy、latency、bandwidth、'
                       'rasterization<br>source (string, optional): 数据来源，例如 gpu_timestamp、pipeline_statistics、nvperf、gpuperfapi、'
-                      'vk_khr_performance_query<br>query (string, optional): 匹配名称、原生类别与说明<br>offset / limit '
+                      'vk_khr_performance_query、perfetto<br>query (string, optional): 匹配名称、原生类别与说明<br>offset / limit '
                       '(integer, optional): 分页，默认 0 / 200',
      'returns_raw': 'ok (bool)<br>data (dict): {metrics, pagination, unusable_sources}；每项指标为 {metric_id, name, unified, category, '
                     'unit, source, native_category, mapping}。unified 是跨厂商统一名称；mapping 为 equivalent（各家定义相同）、approximate'
                     '（只在类别上可比）、native_only（只对该厂商有意义）。unusable_sources 列出识别到 GPU 但没能启用的厂商计数库及原因，'
-                    '解锁步骤见 device.get_capabilities。<br>artifacts (list)<br>error (dict|null)<br>meta (dict)',
-     'param_names': ['session_id', 'category', 'source', 'query', 'offset', 'limit'],
-     'prerequisites': _NEEDS_SESSION,
+                    '解锁步骤见 device.get_capabilities。<br>artifacts (list)<br>error (dict|null): 本机 GPU 的指标只有打开捕获后才知道，此时返回 '
+                    'metrics_need_replay<br>meta (dict)',
+     'param_names': ['session_id', 'device_id', 'category', 'source', 'query', 'offset', 'limit'],
+     'prerequisites': [],
      'input_schema': {'type': 'object',
                       'properties': {'session_id': _SESSION,
+                                     'device_id': _DEVICE,
                                      'category': {'type': 'string', 'enum': ['compute', 'memory', 'occupancy', 'latency', 'bandwidth',
                                                                              'rasterization']},
                                      'source': {'description': '数据来源', 'type': 'string', 'minLength': 1},
                                      'query': {'description': '匹配名称、原生类别与说明的关键字', 'type': 'string'},
                                      'offset': {'type': 'integer', 'minimum': 0},
                                      'limit': {'type': 'integer', 'minimum': 1, 'maximum': 2000}},
-                      'required': ['session_id'],
+                      'required': [],
+                      'oneOf': [{'required': ['session_id']}, {'required': ['device_id']}],
                       'additionalProperties': False},
-     'scope': 'replay',
+     'scope': 'global',
+     'backends': ['renderdoc', 'android'],
      'effects': [],
      'evidence_kind': None,
      'path_inputs': []},
     {'name': 'metric.describe',
      'description': '返回一个指标的完整说明：原生 id、原生类别、单位、来源和跨厂商映射。',
-     'parameter_raw': 'session_id (string): 已打开的回放<br>metric_id (string): metric.list 返回的 metric_id 或 unified 名称',
-     'returns_raw': 'ok (bool)<br>data (dict): {metric}<br>artifacts (list)<br>error (dict|null): 回放没有这个指标时返回 '
+     'parameter_raw': 'session_id (string, optional): 已打开的回放<br>device_id (string, optional): device.list 返回的 Android 设备。两者给且只给一个'
+                      '<br>metric_id (string): metric.list 返回的 metric_id，回放中也可用 unified 名称',
+     'returns_raw': 'ok (bool)<br>data (dict): {metric}<br>artifacts (list)<br>error (dict|null): 没有这个指标时返回 '
                     'metric_not_found<br>meta (dict)',
-     'param_names': ['session_id', 'metric_id'],
-     'prerequisites': _NEEDS_SESSION,
+     'param_names': ['session_id', 'device_id', 'metric_id'],
+     'prerequisites': [],
      'input_schema': {'type': 'object',
                       'properties': {'session_id': _SESSION,
+                                     'device_id': _DEVICE,
                                      'metric_id': {'description': 'metric_id 或 unified 名称', 'type': 'string', 'minLength': 1}},
-                      'required': ['session_id', 'metric_id'],
+                      'required': ['metric_id'],
+                      'oneOf': [{'required': ['session_id']}, {'required': ['device_id']}],
                       'additionalProperties': False},
-     'scope': 'replay',
+     'scope': 'global',
+     'backends': ['renderdoc', 'android'],
      'effects': [],
      'evidence_kind': None,
      'path_inputs': []},

@@ -11,7 +11,7 @@ import uuid
 from ctypes import wintypes
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from gpu_tool.platform.dxc import DxcError
 
@@ -177,6 +177,10 @@ def raw_command_line() -> str | None:
 def launcher_argv(launcher: str) -> list[str]:
     system_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
     return [str(Path(system_root) / "System32" / "cmd.exe"), "/c", launcher]
+
+
+def join_arguments(arguments: Sequence[str]) -> str:
+    return subprocess.list2cmdline(arguments)
 
 
 class _Guid(ctypes.Structure):

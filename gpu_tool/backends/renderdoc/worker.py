@@ -15,6 +15,7 @@ from gpu_tool.backends.renderdoc.operations import (
     graph,
     mesh,
     metric,
+    nvidia,
     pipeline,
     renderdoc,
     resource,
@@ -23,6 +24,7 @@ from gpu_tool.backends.renderdoc.operations import (
     shader_debug,
     system,
     texture,
+    trace,
     vfs,
 )
 from gpu_tool.context_snapshot import normalize_context_id
@@ -186,8 +188,8 @@ class RenderDocRuntime(WorkerRuntime):
 
 RUNTIME = RenderDocRuntime(MappingProxyType({
     module.__name__.rsplit(".", 1)[1]: module
-    for module in (artifact, buffer, capture, device, event, export, graph, mesh, metric, pipeline, renderdoc, resource, session,
-                   shader, shader_debug, system, texture, vfs)
+    for module in (artifact, buffer, capture, device, event, export, graph, mesh, metric, nvidia, pipeline, renderdoc, resource,
+                   session, shader, shader_debug, system, texture, trace, vfs)
 }))
 
 

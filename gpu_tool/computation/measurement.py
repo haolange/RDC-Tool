@@ -9,7 +9,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
 CONFIDENCE = 0.95
 UNKNOWN = "unknown"
 # Counts and durations of separate events add up; percentages, ratios and clocks do not.
-_ADDITIVE_UNITS = frozenset({"absolute", "seconds", "bytes", "cycles"})
+ADDITIVE_UNITS = frozenset({"absolute", "seconds", "bytes", "cycles"})
 _SHARED_CONDITIONS = ("backend", "api", "clock_state", "warmup", "workload.kind", "workload.remote", "device.vendor", "device.name",
                       "device.pci_device_id", "device.driver")
 _SHARED_METHOD = ("scope", "method", "passes")
@@ -192,7 +192,7 @@ def compare(baseline: Mapping[str, Any], candidate: Mapping[str, Any], restored:
             entry.update(difference(first["samples"], sides["candidate"]["samples"], sides.get("restored", {}).get("samples", ())))
         else:
             pairs = event_pairs if event_pairs is not None else {event_id: event_id for event_id in _samples_by_event(first)}
-            entry.update(_compare_events(sides, pairs, limit, key[2] in _ADDITIVE_UNITS))
+            entry.update(_compare_events(sides, pairs, limit, key[2] in ADDITIVE_UNITS))
         comparisons.append(entry)
     left_out = sorted({key[1] for side in records.values() for key in side} - {key[1] for key in shared})
     return {"confidence": CONFIDENCE, "comparisons": comparisons, "metrics_not_in_every_set": left_out, "unverified_conditions": unread}

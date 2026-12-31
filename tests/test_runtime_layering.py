@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from gpu_tool.backends import tools, workers
-from gpu_tool.backends.operations import metric
+from gpu_tool.backends.operations import device, metric, nvidia, trace
 from gpu_tool.backends.renderdoc import worker as renderdoc_worker
 from gpu_tool.core.definitions import OPERATIONS
 from gpu_tool.core.operations import session, system
@@ -150,7 +150,7 @@ def _catalog() -> dict[str, set[str]]:
 
 def test_each_namespace_handles_exactly_its_catalog_actions():
     # Some of RenderDoc's modules handle what needs a replay and delegate the rest to the shared module.
-    shared = {"metric": metric, "session": session, "system": system}
+    shared = {"device": device, "metric": metric, "nvidia": nvidia, "session": session, "system": system, "trace": trace}
     catalog = _catalog()
     modules = {**tools.RUNTIME.modules, **renderdoc_worker.RUNTIME.modules}
     assert set(modules) == set(catalog)

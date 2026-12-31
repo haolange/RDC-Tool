@@ -6,7 +6,8 @@ import pytest
 
 from gpu_tool import progress
 from gpu_tool.native.renderdoc import remote_bootstrap
-from gpu_tool.native.renderdoc.remote_bootstrap import AdbDevice, AndroidBootstrapResult
+from gpu_tool.native.android import adb
+from gpu_tool.native.renderdoc.remote_bootstrap import AndroidBootstrapResult
 
 
 @pytest.fixture(autouse=True)
@@ -61,8 +62,8 @@ def adb_forward_protocol(monkeypatch):
 
 def test_choose_adb_device_requires_serial_when_multiple() -> None:
     devices = [
-        AdbDevice(serial="device-a", state="device"),
-        AdbDevice(serial="device-b", state="device"),
+        adb.AdbDevice(serial="device-a", state="device"),
+        adb.AdbDevice(serial="device-b", state="device"),
     ]
 
     with pytest.raises(remote_bootstrap.AndroidRemoteBootstrapError) as excinfo:
@@ -501,7 +502,7 @@ def test_forward_protocol_one_deadline_includes_connect_and_fragment_reads(monke
 def test_adb_server_endpoint_matches_cli_environment_priority(monkeypatch, environment, expected, adb_forward_protocol):
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
-    assert remote_bootstrap._adb_server_endpoint() == expected
+    assert adb.server_endpoint() == expected
 
 
 @pytest.mark.parametrize('environment', [

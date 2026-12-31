@@ -4,14 +4,18 @@ from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Mapping, Sequence
 
+from gpu_tool.backends.android import devices as android_devices
+from gpu_tool.backends.nvidia import traces as nvidia_traces
 from gpu_tool.backends.renderdoc import live_state, replay_access
 from gpu_tool.backends.renderdoc.gpu_identity import BACKEND, describe_gpu
 from gpu_tool.core.devices import Capability, Device
 from gpu_tool.core.metrics import UNKNOWN
+from gpu_tool.native.android import adb
 from gpu_tool.native.renderdoc import renderdoc_api
 from gpu_tool.native.renderdoc.counters import EVENT_DURATION, FRAME_DURATION, CounterCatalog, list_counters
 from gpu_tool.native.renderdoc.gpus import replaying_on
 from gpu_tool.native.renderdoc.native_values import native_value
+from gpu_tool.native_calls import offload
 from gpu_tool.runtime_paths import binaries_root, host_layout
 
 _SAMPLE = ("metric.list", "metric.sample")
@@ -108,14 +112,26 @@ async def replay_capabilities(session_id: str, vendor: str) -> List[Capability]:
     }
     found = [Capability(name, "available" if works else "unsupported", BACKEND, source if works else "", _OPERATIONS[name],
                         "" if works else reason) for name, (works, source, reason) in probes.items()]
-    return [*found, _hardware_counters(vendor, catalog)]
+    state = live_state._session_manager.get_state(session_id)
+    if state.capabilities.remote:
+        observed = await offload(android_devices.trace_capabilities, adb.Device(state.remote_device_serial))
+    else:
+        observed = [_host_trace(vendor)]
+    return [*found, _hardware_counters(vendor, catalog), *observed]
+
+
+def _host_trace(vendor: str) -> Capability:
+    if vendor == "nvidia":
+        return nvidia_traces.trace_capability()
+    return Capability("hardware_trace", "unsupported", BACKEND, "", (), "No profiler GPU Tool drives can trace this GPU on this host; "
+                      "event durations and counters from replay are still available")
 
 
 def host_capabilities(device: Device) -> List[Capability]:
     """What can be said about a GPU without a capture open on it: only the library files are checkable."""
     pending = "Open a capture with options.device_id set to this device, then ask for the session"
     return [*(Capability(name, "unverified", BACKEND, "", operations, pending) for name, operations in _OPERATIONS.items()),
-            _hardware_counters(device.vendor, None)]
+            _hardware_counters(device.vendor, None), _host_trace(device.vendor)]
 
 
 def workload(session_id: str, capture_sha256: str, replacements: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
