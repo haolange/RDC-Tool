@@ -1,14 +1,14 @@
-"""Structure of rdc_tool/runtime: dependencies point down, routing covers the catalog exactly."""
+"""Structure of gpu_tool/runtime: dependencies point down, routing covers the catalog exactly."""
 from __future__ import annotations
 
 import ast
 import inspect
 from pathlib import Path
 
-from rdc_tool.operation_definitions import OPERATIONS
-from rdc_tool.runtime import routing
+from gpu_tool.operation_definitions import OPERATIONS
+from gpu_tool.runtime import routing
 
-ROOT = Path(__file__).resolve().parents[1] / "rdc_tool"
+ROOT = Path(__file__).resolve().parents[1] / "gpu_tool"
 RUNTIME = ROOT / "runtime"
 # The replay services restore and probe each other; this is the one cycle the runtime allows.
 REPLAY_SERVICES = {"replay_access", "session_recovery", "shader_patches", "truth_matrix", "visual_target"}
@@ -23,12 +23,12 @@ def _runtime_imports(path: Path) -> set[str]:
     """Runtime modules imported at module level (function-local imports are deliberate re-entries)."""
     found = set()
     for node in ast.parse(path.read_text(encoding="utf-8")).body:
-        if isinstance(node, ast.ImportFrom) and node.module == "rdc_tool.runtime":
+        if isinstance(node, ast.ImportFrom) and node.module == "gpu_tool.runtime":
             found |= {alias.name for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module == "rdc_tool.runtime.operations":
+        elif isinstance(node, ast.ImportFrom) and node.module == "gpu_tool.runtime.operations":
             found |= {f"operations.{alias.name}" for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("rdc_tool.runtime."):
-            found.add(node.module.removeprefix("rdc_tool.runtime."))
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("gpu_tool.runtime."):
+            found.add(node.module.removeprefix("gpu_tool.runtime."))
     return found
 
 
@@ -81,7 +81,7 @@ def test_services_never_import_operations_or_the_dispatch_layer():
 
 
 def _is_runtime(module: str) -> bool:
-    return module == "rdc_tool.runtime" or module.startswith("rdc_tool.runtime.")
+    return module == "gpu_tool.runtime" or module.startswith("gpu_tool.runtime.")
 
 
 def test_code_outside_the_runtime_does_not_import_it():
@@ -96,7 +96,7 @@ def test_code_outside_the_runtime_does_not_import_it():
 
 
 def test_every_catalog_namespace_routes_to_a_dispatching_module():
-    namespaces = {operation["name"].split(".")[1] for operation in OPERATIONS}
+    namespaces = {operation["name"].split(".")[0] for operation in OPERATIONS}
     assert set(routing.OPERATION_MODULES) == namespaces
     for module in routing.OPERATION_MODULES.values():
         assert inspect.iscoroutinefunction(module.dispatch), module.__name__
@@ -105,7 +105,7 @@ def test_every_catalog_namespace_routes_to_a_dispatching_module():
 def test_each_namespace_handles_exactly_its_catalog_actions():
     catalog: dict[str, set[str]] = {}
     for operation in OPERATIONS:
-        _, namespace, action = operation["name"].split(".")
+        namespace, action = operation["name"].split(".")
         catalog.setdefault(namespace, set()).add(action)
     for namespace, module in routing.OPERATION_MODULES.items():
         handled = set()

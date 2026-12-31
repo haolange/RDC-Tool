@@ -18,6 +18,7 @@ _MOJIBAKE_FRAGMENTS = (
     "\ufffd",
 )
 _PLACEHOLDER_RE = re.compile(r"\?{4,}")
+_OPERATION_NAME_RE = re.compile(r"[a-z][a-z_]*\.[a-z][a-z0-9_]*")
 _ALLOWED_PREREQS = {
     "capture_file_id",
     "session_id",
@@ -127,8 +128,9 @@ def main() -> int:
     if len(unique) != len(names):
         print(f"[spec] Tool names must be unique: {len(unique)} unique / {len(names)} total")
         return 3
-    if any(not name.startswith("rd.") for name in unique):
-        print("[spec] Invalid tool name prefix found (must start with rd.)")
+    malformed = sorted(name for name in unique if not _OPERATION_NAME_RE.fullmatch(name))
+    if malformed:
+        print(f"[spec] Operation names must be <namespace>.<action>: {', '.join(malformed)}")
         return 4
 
     readability_issues = _iter_readability_errors(data)
@@ -145,7 +147,7 @@ def main() -> int:
             print(f"- {issue}")
         return 7
 
-    print(f"[spec] Catalog validation passed ({len(unique)} unique rd.* tools)")
+    print(f"[spec] Catalog validation passed ({len(unique)} unique tools)")
     return 0
 
 

@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from rdc_tool.core import render_service
-from rdc_tool.core import replay_facts
-from rdc_tool.runtime import live_state, renderdoc_api, replay_access, texture_export, truth_matrix
-from rdc_tool.runtime.operations import texture as texture_ops
+from gpu_tool.core import render_service
+from gpu_tool.core import replay_facts
+from gpu_tool.runtime import live_state, renderdoc_api, replay_access, texture_export, truth_matrix
+from gpu_tool.runtime.operations import texture as texture_ops
 
 
 def _setup(monkeypatch, tmp_path, view_name, *, shader_resource=False):
@@ -141,6 +141,6 @@ def test_texture_decode_failure_restores_event_and_returns_qualified_error(monke
     assert result.category == "capability"
     assert result.details == {"context_id": "context", "session_id": "session",
         "failure_stage": "decode_texture_readback", "replay_state_restored": True, "restored_event_id": 11,
-        "suggested_operations": ["rd.texture.get_pixel_value", "rd.export.texture"],
+        "suggested_operations": ["texture.get_pixel_value", "export.texture"],
         "suggestion": "Try a single pixel read or export an image and inspect it; support depends on the format and subresource."}
     assert active["event"] == 11

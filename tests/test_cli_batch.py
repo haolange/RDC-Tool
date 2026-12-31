@@ -2,10 +2,10 @@ from __future__ import annotations
 import json
 import signal
 import pytest
-from rdc_tool.cli_batch import run_batch
-from rdc_tool.core.contracts import canonical_success, canonical_error
+from gpu_tool.cli_batch import run_batch
+from gpu_tool.core.contracts import canonical_success, canonical_error
 
-OP = "rd.event.get_action_details"
+OP = "event.get_action_details"
 
 def source(tmp_path, lines):
     p = tmp_path / "batch.jsonl"
@@ -26,7 +26,7 @@ def test_success_in_order(tmp_path, capsys):
     assert [r["meta"]["batch"]["index"] for r in rows]==[0,1]
     assert all(r["ok"] and r["result_kind"]==OP and "schema_version" in r for r in rows)
 
-@pytest.mark.parametrize("bad",["{bad", {"operation":"rd.capture.open_replay","args":{"capture_file_id":"f"}}, {"operation":"rd.unknown","args":{}}, {"operation":OP,"args":{"session_id":"s","event_id":1,"unknown":True}}])
+@pytest.mark.parametrize("bad",["{bad", {"operation":"capture.open_replay","args":{"capture_file_id":"f"}}, {"operation":"unknown.operation","args":{}}, {"operation":OP,"args":{"session_id":"s","event_id":1,"unknown":True}}])
 def test_validation_stops_without_dispatch(tmp_path,capsys,bad):
     seen=[]
     assert run_batch(source(tmp_path,[bad,item()]),lambda *a:seen.append(a))==1

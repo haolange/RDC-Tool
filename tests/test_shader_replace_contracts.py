@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.core import patch_engine as patch_engine_mod
-from rdc_tool.models import PatchOp, PatchResult, PatchSpec, ShaderStage
-from rdc_tool.runtime import artifact_payloads, context_records, dispatch, live_state, remote_records, remote_session, renderdoc_api, replay_access, session_recovery, shader_patches
-from rdc_tool.runtime.operations import shader as shader_ops
+from gpu_tool.core import patch_engine as patch_engine_mod
+from gpu_tool.models import PatchOp, PatchResult, PatchSpec, ShaderStage
+from gpu_tool.runtime import artifact_payloads, context_records, dispatch, live_state, remote_records, remote_session, renderdoc_api, replay_access, session_recovery, shader_patches
+from gpu_tool.runtime.operations import shader as shader_ops
 
 pytestmark = pytest.mark.usefixtures("fake_renderdoc")
 
@@ -421,13 +421,13 @@ def test_revert_replacement_preserves_live_remote_replay(monkeypatch: pytest.Mon
 
 
 def test_catalog_explains_targeted_spirv_precision_patch() -> None:
-    from rdc_tool.runtime_catalog import describe_operation, validate_operation_arguments
+    from gpu_tool.runtime_catalog import describe_operation, validate_operation_arguments
 
-    tool = describe_operation("rd.shader.edit_and_replace")
+    tool = describe_operation("shader.edit_and_replace")
     description = tool["input_schema"]["properties"]["ops"]["description"]
     assert "only for the IDs listed in variables" in description
     assert "an empty variables list applies to all RelaxedPrecision decorations" in description
-    validate_operation_arguments("rd.shader.edit_and_replace", {
+    validate_operation_arguments("shader.edit_and_replace", {
         "session_id": "sess_example", "stage": "ps", "event_id": 1,
         "ops": [{"op": "force_full_precision", "variables": ["7"]}],
     })
@@ -605,12 +605,12 @@ def test_get_source_reports_ir_fallback_when_debug_source_unavailable(monkeypatc
     assert payload.data['files'] == []
     assert payload.data['source_available'] is False
     assert payload.data['failure_reason'] == "source_debug_info_unavailable"
-    assert payload.data['fallback_tool'] == "rd.shader.get_disassembly"
+    assert payload.data['fallback_tool'] == "shader.get_disassembly"
     assert payload.data['fallback_args']["target"] == "SPIR-V ASM"
     assert payload.data['fallback_args']["source_encoding"] == "spirvasm"
     assert payload.data['fallback_args']["shader_id"] == "ResourceId::77"
     assert payload.data['edit_plan']["input_kind"] == "source_unavailable"
-    assert payload.data['edit_plan']["recommended_next_tool"] == "rd.shader.get_disassembly"
+    assert payload.data['edit_plan']["recommended_next_tool"] == "shader.get_disassembly"
     assert payload.data['edit_plan']["can_replace"] is False
     assert payload.data['edit_plan']["allowed_ops"] == []
     assert "target='SPIR-V ASM'" in payload.data['edit_plan']["blocked_reason"]
@@ -679,14 +679,14 @@ def test_get_source_reports_editable_dxil_fallback_when_debug_source_unavailable
 
     assert payload.ok is True
     assert payload.data['source_available'] is False
-    assert payload.data['fallback_tool'] == "rd.shader.get_disassembly"
+    assert payload.data['fallback_tool'] == "shader.get_disassembly"
     assert payload.data['fallback_args']["target"] == "DXIL ASM"
     assert payload.data['fallback_args']["source_encoding"] == "dxilasm"
     assert payload.data['edit_plan']["shader_format"]["container"] == "dxil"
     assert payload.data['edit_plan']["input_kind"] == "source_unavailable"
     assert payload.data['edit_plan']["can_replace"] is False
     assert payload.data['edit_plan']["allowed_edit_inputs"] == []
-    assert "rd.shader.extract_binary" in payload.data['edit_plan']["fallback_tools"]
+    assert "shader.extract_binary" in payload.data['edit_plan']["fallback_tools"]
 
 
 def test_missing_captured_dxil_source_distinguishes_full_source_replacement(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1878,7 +1878,7 @@ def test_renderdoc_spirv_view_points_to_raw_asm_without_claiming_editability() -
         encoding_name="SPIRV", disassembly_target="SPIR-V (RenderDoc)", source="SPIR-V 1.0 module",
     )
     assert plan["can_replace"] is False
-    assert plan["recommended_next_tool"] == "rd.shader.get_disassembly"
+    assert plan["recommended_next_tool"] == "shader.get_disassembly"
     assert "target='SPIR-V ASM'" in plan["blocked_reason"]
 
 
@@ -1911,7 +1911,7 @@ def test_get_disassembly_reports_dxil_readonly_edit_plan(monkeypatch: pytest.Mon
     assert payload.data['edit_plan']["input_kind"] == "renderdoc_disassembly"
     assert payload.data['edit_plan']["can_edit_text"] is False
     assert payload.data['edit_plan']["can_replace"] is False
-    assert payload.data['edit_plan']["recommended_next_tool"] == "rd.shader.extract_binary"
+    assert payload.data['edit_plan']["recommended_next_tool"] == "shader.extract_binary"
 
 
 def test_patch_engine_hlsl_full_replacement_builds_and_replaces_without_editing_dxil(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2023,7 +2023,7 @@ def test_catalog_full_source_replacement_keeps_source_provenance_and_runtime_pla
     if expected_hash:
         args["expected_source_hash"] = {"original": original_hash, "replacement": replacement_hash,
                                         "mismatch": "f" * 64}[expected_hash]
-    result = asyncio.run(dispatch._execute("rd.shader.edit_and_replace", args, live_state.ExecutionContext()))
+    result = asyncio.run(dispatch._execute("shader.edit_and_replace", args, live_state.ExecutionContext()))
     assert result["ok"] is accepted
     if not accepted:
         assert result["error"]["code"] == "shader_source_mismatch"
@@ -2048,7 +2048,7 @@ def test_catalog_full_source_replacement_keeps_source_provenance_and_runtime_pla
     assert data["edit_plan"]["runtime_full_replace_supported"] is True
     assert live_state._runtime.shader_replacements["sess_demo"][0]["edit_plan"] == data["edit_plan"]
     assert controller.build_calls[0][2] == replacement_source.encode()
-    restored = asyncio.run(dispatch._execute("rd.shader.revert_replacement", {
+    restored = asyncio.run(dispatch._execute("shader.revert_replacement", {
         "session_id": "sess_demo", "event_id": 314, "replacement_id": data["replacement_id"]}, live_state.ExecutionContext()))
     assert restored["ok"] is True
     assert restored["data"]["reverted"] is True
@@ -2468,7 +2468,7 @@ def test_build_input_artifact_write_failure_never_becomes_success(monkeypatch):
 def test_text_artifact_saved_bytes_match_content_addressed_store(monkeypatch, tmp_path, source):
     import hashlib
     from pathlib import Path
-    from rdc_tool.utils.artifact_store import ArtifactStore
+    from gpu_tool.utils.artifact_store import ArtifactStore
     monkeypatch.setattr(live_state, '_artifact_store', ArtifactStore(tmp_path / 'store'))
     text = asyncio.run(artifact_payloads._store_text_artifact_payload(
         source, stem='source', suffix='.txt', output_dir=str(tmp_path)))

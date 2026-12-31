@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool import runtime_catalog
-from rdc_tool.operation_definitions import OPERATIONS
+from gpu_tool import runtime_catalog
+from gpu_tool.operation_definitions import OPERATIONS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,7 +21,7 @@ def _code_strings(path: Path) -> set[str]:
 
 
 def test_runtime_never_reads_the_generated_catalog():
-    readers = [path.relative_to(ROOT).as_posix() for path in (ROOT / "rdc_tool").rglob("*.py")
+    readers = [path.relative_to(ROOT).as_posix() for path in (ROOT / "gpu_tool").rglob("*.py")
                if any("tool_catalog.json" in text for text in _code_strings(path))]
     assert readers == []
 
@@ -29,12 +29,12 @@ def test_runtime_never_reads_the_generated_catalog():
 def test_operation_index_is_the_code_owned_definitions_and_immutable():
     assert list(runtime_catalog.OPERATION_INDEX) == [tool["name"] for tool in OPERATIONS]
     with pytest.raises(TypeError):
-        runtime_catalog.OPERATION_INDEX["rd.fake"] = {}  # type: ignore[index]
+        runtime_catalog.OPERATION_INDEX["fake.operation"] = {}  # type: ignore[index]
 
 
 def test_describe_operation_returns_a_caller_owned_copy():
-    copy = runtime_catalog.describe_operation("rd.core.get_config")
+    copy = runtime_catalog.describe_operation("system.get_config")
     copy["description"] = "changed"
-    assert runtime_catalog.OPERATION_INDEX["rd.core.get_config"]["description"] != "changed"
+    assert runtime_catalog.OPERATION_INDEX["system.get_config"]["description"] != "changed"
     with pytest.raises(ValueError, match="Unknown operation"):
-        runtime_catalog.describe_operation("rd.missing.operation")
+        runtime_catalog.describe_operation("missing.operation")

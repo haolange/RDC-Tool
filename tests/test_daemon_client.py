@@ -7,19 +7,19 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool import cli
-from rdc_tool.context_snapshot import normalize_context_id
-from rdc_tool.daemon import client as daemon_client
-from rdc_tool.daemon import state as daemon_state
-from rdc_tool.runtime_paths import cli_runtime_dir
+from gpu_tool import cli
+from gpu_tool.context_snapshot import normalize_context_id
+from gpu_tool.daemon import client as daemon_client
+from gpu_tool.daemon import state as daemon_state
+from gpu_tool.runtime_paths import cli_runtime_dir
 
 
 def test_idle_daemon_retains_context_with_owned_replay_or_remote(monkeypatch, tmp_path: Path) -> None:
-    from rdc_tool.context_snapshot import save_context_snapshot
-    from rdc_tool.daemon.client import context_has_unreleased_resources
-    from rdc_tool.runtime_state import save_context_state
+    from gpu_tool.context_snapshot import save_context_snapshot
+    from gpu_tool.daemon.client import context_has_unreleased_resources
+    from gpu_tool.runtime_state import save_context_state
 
-    monkeypatch.setenv("RDC_TOOL_INTERMEDIATE_ROOT", str(tmp_path / "intermediate"))
+    monkeypatch.setenv("GPU_TOOL_INTERMEDIATE_ROOT", str(tmp_path / "intermediate"))
     context = "ctx-idle-owner"
     assert context_has_unreleased_resources(context) is False
 
@@ -35,7 +35,7 @@ def test_idle_daemon_retains_context_with_owned_replay_or_remote(monkeypatch, tm
 
 
 def _configure_runtime_dir(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("RDC_TOOL_INTERMEDIATE_ROOT", str(tmp_path))
+    monkeypatch.setenv("GPU_TOOL_INTERMEDIATE_ROOT", str(tmp_path))
     cli_runtime_dir().mkdir(parents=True, exist_ok=True)
 
 
@@ -268,7 +268,7 @@ def test_stop_daemon_uses_loaded_state_before_cleanup(monkeypatch, tmp_path: Pat
 
 def test_daemon_stop_cli_confirms_exact_context_and_completion(monkeypatch, capsys) -> None:
     monkeypatch.setattr(cli, "stop_daemon", lambda context="default": (True, "daemon stopped"))
-    monkeypatch.setattr(sys, "argv", ["rdc-tool", "--json", "--daemon-context", "ctx-live", "daemon", "stop"])
+    monkeypatch.setattr(sys, "argv", ["gpu-tool", "--json", "--daemon-context", "ctx-live", "daemon", "stop"])
 
     with pytest.raises(SystemExit) as exit_info:
         cli.main()
@@ -276,7 +276,7 @@ def test_daemon_stop_cli_confirms_exact_context_and_completion(monkeypatch, caps
     assert exit_info.value.code == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is True
-    assert payload["result_kind"] == "rdc_tool.daemon.stop"
+    assert payload["result_kind"] == "gpu_tool.daemon.stop"
     assert payload["data"] == {
         "message": "daemon stopped",
         "context_id": "ctx-live",
@@ -428,15 +428,15 @@ def test_dead_owner_exits_live_daemon_process(monkeypatch, tmp_path: Path) -> No
     import subprocess
 
     try:
-        from rdc_tool.daemon import server as _daemon_server
+        from gpu_tool.daemon import server as _daemon_server
     except Exception as exc:
         pytest.skip(f"daemon server import unavailable: {exc}")
     del _daemon_server
 
-    intermediate = tmp_path / "rdc-tool-intermediate"
-    state_dir = intermediate / "runtime" / "rdc_tool_cli"
+    intermediate = tmp_path / "gpu-tool-intermediate"
+    state_dir = intermediate / "runtime" / "gpu_tool_cli"
     state_dir.mkdir(parents=True)
-    monkeypatch.setenv("RDC_TOOL_INTERMEDIATE_ROOT", str(intermediate))
+    monkeypatch.setenv("GPU_TOOL_INTERMEDIATE_ROOT", str(intermediate))
 
     dummy = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(120)"],
@@ -491,7 +491,7 @@ def test_control_request_timeout_returns_structured_details(monkeypatch, tmp_pat
         "endpoint": "pipe-demo",
         "token": "tok-demo",
         "context_id": "ctx-demo",
-        "active_operation": {"operation": "rd.capture.open_replay", "trace_id": "trace-1", "transport": "cli"},
+        "active_operation": {"operation": "capture.open_replay", "trace_id": "trace-1", "transport": "cli"},
         "pid": 123,
         "session_id": "sess-demo",
         "capture_file_id": "capf-demo",
@@ -500,7 +500,7 @@ def test_control_request_timeout_returns_structured_details(monkeypatch, tmp_pat
     daemon_state.save_state(
         {
             **state,
-            "active_operation": {"operation": "rd.capture.open_replay", "trace_id": "trace-2", "transport": "cli"},
+            "active_operation": {"operation": "capture.open_replay", "trace_id": "trace-2", "transport": "cli"},
             "session_id": "sess-ready",
             "capture_file_id": "capf-ready",
             "active_event_id": 147,
@@ -526,7 +526,7 @@ def test_control_request_timeout_returns_structured_details(monkeypatch, tmp_pat
         assert exc.details["context_id"] == "ctx-demo"
         assert exc.details["timeout_seconds"] == 0.01
         assert exc.details["active_request_count"] == 2
-        assert exc.details["active_operation"]["operation"] == "rd.capture.open_replay"
+        assert exc.details["active_operation"]["operation"] == "capture.open_replay"
         assert exc.details["active_operation"]["trace_id"] == "trace-2"
         assert exc.details["daemon_state_excerpt"]["session_id"] == "sess-ready"
         assert exc.details["daemon_state_excerpt"]["capture_file_id"] == "capf-ready"
@@ -628,7 +628,7 @@ def test_daemon_start_lock_is_process_scoped_and_released(monkeypatch, tmp_path:
     code = """
 import sys
 from pathlib import Path
-from rdc_tool.daemon import client
+from gpu_tool.daemon import client
 with client._locked_daemon_start('shared'):
     print('locked', flush=True)
     sys.stdin.readline()

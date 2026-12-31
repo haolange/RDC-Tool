@@ -1,5 +1,12 @@
 ﻿# 变更记录 `Changelog`
 
+## 2.0.0 — 未发布
+
+- 产品由 RDC-Tool 改名为 GPU Tool：命令 `gpu-tool`、包 `gpu_tool`、环境变量 `GPU_TOOL_*`、安装脚本 `gpu_tool_install.ps1`。不提供旧命令、旧包名或旧变量的别名。
+- 操作名改为 `<领域>.<动作>`，不再带 `rd.` 前缀，旧名一律无效。归并的 namespace：`rd.replay`、`rd.diag` 并入 `capture`；`rd.macro` 并入 `pipeline`（`scan_pipeline_state` → `pipeline.scan_state`）；`rd.perf` → `metric`（`enumerate_counters`/`describe_counter`/`sample_counters` → `list`/`describe`/`sample`）；`rd.remote` → `renderdoc`；`rd.debug` 与 `rd.shader.debug_start`/`get_debug_state` → `shader_debug`（`start`/`get_state`）；`rd.core` → `system`；`rd.util` → `artifact`（`list_artifacts`/`cleanup_artifacts` → `list`/`cleanup`）。
+- 操作分组由 namespace 唯一决定（`operation_definitions.NAMESPACE_TITLES`），不再逐个手写。
+- `check_identity` 改为全仓白名单检查：除历史记录、`.qoder/` 与 `binaries/` 外，出现旧产品名或旧操作名即失败。
+
 ## 1.3.1 — 2026-12-26
 
 - 跨事件管线状态扫描、shader 编辑与补丁预览更新，失败时恢复入口事件；资源使用查询区分不适用与空结果。

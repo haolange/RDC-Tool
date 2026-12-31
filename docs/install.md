@@ -1,16 +1,16 @@
 ﻿# Install
 
-`rdc-tool` GA artifacts are self-contained Windows x64 packages. Users should not install Python, create a virtual environment, or run a package manager before using the CLI.
+`gpu-tool` GA artifacts are self-contained Windows x64 packages. Users should not install Python, create a virtual environment, or run a package manager before using the CLI.
 
 ## Install or Upgrade
 
-RDC-Agent users may simply extract the zip and select the contained `rdc-tool` folder in Settings → Tools, then verify and apply. No PATH change or system Python installation is required. Detection uses the existing default installation `%LOCALAPPDATA%\Programs\rdc-tool`.
+GPU Agent users may simply extract the zip and select the contained `gpu-tool` folder in Settings → Tools, then verify and apply. No PATH change or system Python installation is required. Detection uses the existing default installation `%LOCALAPPDATA%\Programs\gpu-tool`.
 
-Extract `rdc-tool-<version>-windows-x64.zip`, then run:
+Extract `gpu-tool-<version>-windows-x64.zip`, then run:
 
 ```powershell
-./install.cmd -Action install -InstallDir "$env:LOCALAPPDATA\Programs\rdc-tool" -AddToPath
-./install.cmd -Action upgrade -InstallDir "$env:LOCALAPPDATA\Programs\rdc-tool" -AddToPath
+./install.cmd -Action install -InstallDir "$env:LOCALAPPDATA\Programs\gpu-tool" -AddToPath
+./install.cmd -Action upgrade -InstallDir "$env:LOCALAPPDATA\Programs\gpu-tool" -AddToPath
 ```
 
 Use `-DryRun` to inspect the file and PATH actions first.
@@ -18,38 +18,38 @@ Use `-DryRun` to inspect the file and PATH actions first.
 ## Doctor
 
 ```powershell
-./install.cmd -Action doctor -InstallDir "$env:LOCALAPPDATA\Programs\rdc-tool"
-rdc-tool --json doctor
+./install.cmd -Action doctor -InstallDir "$env:LOCALAPPDATA\Programs\gpu-tool"
+gpu-tool --json doctor
 ```
 
 ## Uninstall
 
 ```powershell
-./install.cmd -Action uninstall -InstallDir "$env:LOCALAPPDATA\Programs\rdc-tool"
+./install.cmd -Action uninstall -InstallDir "$env:LOCALAPPDATA\Programs\gpu-tool"
 ```
 
-The install script only copies `rdc-tool`, updates the user PATH when requested, and refuses to remove a directory that does not contain `bin/rdc-tool.cmd`.
+The install script only copies `gpu-tool`, updates the user PATH when requested, and refuses to remove a directory that does not contain `bin/gpu-tool.cmd`.
 
 
 ## Windows entrypoints and host binding
 
-Double-click `install.cmd` to install and add this installation's `bin` directory to the user PATH. `install.cmd` accepts the installer parameters above; it never runs CLI operations. CLI users run `rdc-tool` through thin `bin/rdc-tool.cmd`, which selects the adjacent bundled Python, forwards standard streams/arguments and preserves the exit code. Missing bundled Python fails without system-Python fallback. Unix `bin/rdc-tool` is unchanged.
+Double-click `install.cmd` to install and add this installation's `bin` directory to the user PATH. `install.cmd` accepts the installer parameters above; it never runs CLI operations. CLI users run `gpu-tool` through thin `bin/gpu-tool.cmd`, which selects the adjacent bundled Python, forwards standard streams/arguments and preserves the exit code. Missing bundled Python fails without system-Python fallback. Unix `bin/gpu-tool` is unchanged.
 
 Upgrade removes only this installation's former root PATH entry and two replaced launcher files; unrelated installations, PATH entries and shortcuts are untouched. No old-name forwarding files remain. Installer PowerShell is confined to installation/upgrade/uninstall/doctor, never the CLI hot path.
 
-RDC-Agent command must be the absolute `<installation>/binaries/windows/x64/python/python.exe`, paired with that installation's `cli/run_cli.py` as its sole argument prefix. Shell wrappers and cross-installation pairs are rejected. Saved invalid settings remain visible for manual correction; they do not silently migrate.
+GPU Agent command must be the absolute `<installation>/binaries/windows/x64/python/python.exe`, paired with that installation's `cli/run_cli.py` as its sole argument prefix. Shell wrappers and cross-installation pairs are rejected. Saved invalid settings remain visible for manual correction; they do not silently migrate.
 
 ## Release identity and upgrades
 
 正式包的 `RELEASE_MANIFEST.json` 与 `SBOM.json` 共同记录 `source_revision`；版本号、源码提交、文件哈希必须一致。正式打包只接受 clean committed checkout 和已验证的仓库根 `binaries/` 原生运行库，并运行源码门禁及整包验证。功能变更须先同步根运行库完整文件集、catalog、文档和 Agent 消费者；隔离 candidate 不替代这些发布输入。Release CI 通过完整 pytest、门禁及打包验证后，只上传已验证 ZIP 与 SHA256 作为 GitHub Actions artifact，不自动发布 GitHub Release。后续获授权的 Release 必须复用同一 ZIP 和校验文件，不重新打包或混拷二进制。安装必须从已验证的正式 ZIP 升级，不向安装目录混拷开发源码或重写发行清单。
 
-升级只移除上一份发行清单拥有、且新清单已不存在的文件；运行数据、用户配置和未声明文件保留。RDC-Agent 继续通过同安装 Python 与 CLI 获取真实版本及 catalog，不能用包版本代替能力检查。
+升级只移除上一份发行清单拥有、且新清单已不存在的文件；运行数据、用户配置和未声明文件保留。GPU Agent 继续通过同安装 Python 与 CLI 获取真实版本及 catalog，不能用包版本代替能力检查。
 
 ## Source and runtime integrity
 
-Run `git lfs pull` after cloning. Both Windows and Android files under `binaries/` are replay runtime and must remain available. The self-contained release zip includes them; pip-installed RenderDoc is not a replacement. The default installation is `%LOCALAPPDATA%\Programs\rdc-tool`.
+Run `git lfs pull` after cloning. Both Windows and Android files under `binaries/` are replay runtime and must remain available. The self-contained release zip includes them; pip-installed RenderDoc is not a replacement. The default installation is `%LOCALAPPDATA%\Programs\gpu-tool`.
 
-The installer does not discover, copy or run any other installation. Configure RDC-Agent with this installation's absolute bundled Python path and its `cli/run_cli.py`.
+The installer does not discover, copy or run any other installation. Configure GPU Agent with this installation's absolute bundled Python path and its `cli/run_cli.py`.
 
 ## 自包含主机工具
 
@@ -57,7 +57,7 @@ Windows 包同时携带 Python、RenderDoc 运行库、Android arm32/arm64 helpe
 
 主机工具位于 binaries/windows/x64/adb 与 binaries/windows/x64/spirv-tools；版本、上游地址、源归档哈希、构建信息和许可证位置记录于 manifest.runtime.json 的 bundled_tools。文件内容哈希纳入同一 runtime manifest 与发行清单。doctor 分别报告实际来源与捆绑文件完整性；缺少或损坏必需组件会失败，未接设备不会冒充安装损坏。
 
-高级用户可显式设置 RDC_TOOL_ANDROID_ADB_PATH（绝对可执行文件路径）、RDC_TOOL_SPIRV_TOOLS_PATH（绝对目录）；RenderDoc 运行库只从本安装的主机运行目录加载，不接受覆盖。显式路径无效直接报错，不再从 PATH、SDK 或其他 RenderDoc 安装静默补齐。
+高级用户可显式设置 GPU_TOOL_ANDROID_ADB_PATH（绝对可执行文件路径）、GPU_TOOL_SPIRV_TOOLS_PATH（绝对目录）；RenderDoc 运行库只从本安装的主机运行目录加载，不接受覆盖。显式路径无效直接报错，不再从 PATH、SDK 或其他 RenderDoc 安装静默补齐。
 
 ## 维护者：同源构建与本地验收候选
 

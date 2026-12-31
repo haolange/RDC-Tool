@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool import remote_bootstrap
-from rdc_tool.remote_bootstrap import AdbDevice, AndroidBootstrapResult
+from gpu_tool import remote_bootstrap
+from gpu_tool.remote_bootstrap import AdbDevice, AndroidBootstrapResult
 
 
 @pytest.fixture(autouse=True)
@@ -81,7 +81,7 @@ def test_resolve_adb_path_uses_env_override(monkeypatch: pytest.MonkeyPatch, tmp
     adb_path = tmp_path / "adb.exe"
     adb_path.write_text("", encoding="utf-8")
 
-    monkeypatch.setenv("RDC_TOOL_ANDROID_ADB_PATH", str(adb_path))
+    monkeypatch.setenv("GPU_TOOL_ANDROID_ADB_PATH", str(adb_path))
 
     assert remote_bootstrap.resolve_adb_path() == str(adb_path.resolve())
 

@@ -7,15 +7,15 @@ import subprocess
 
 import pytest
 
-from rdc_tool import cli
-from rdc_tool.daemon import client as daemon_client
-from rdc_tool.daemon import server as daemon_server
-from rdc_tool.daemon.state import state_path
-from rdc_tool.io_utils import atomic_write_json
-from rdc_tool.platform import process
-from rdc_tool.platform.ipc import Endpoint
-from rdc_tool.runtime_state import context_state_path, save_context_state
-from rdc_tool.runtime_worker_state import worker_state_path
+from gpu_tool import cli
+from gpu_tool.daemon import client as daemon_client
+from gpu_tool.daemon import server as daemon_server
+from gpu_tool.daemon.state import state_path
+from gpu_tool.io_utils import atomic_write_json
+from gpu_tool.platform import process
+from gpu_tool.platform.ipc import Endpoint
+from gpu_tool.runtime_state import context_state_path, save_context_state
+from gpu_tool.runtime_worker_state import worker_state_path
 
 CONTEXT = "status-read-only"
 WORKER_EXIT = {"pid": 4242, "birth": "gone", "reason": "no_progress", "trace_id": "trc_dead",
@@ -34,7 +34,7 @@ def recorded_context():
     atomic_write_json(state_path(CONTEXT), {
         "context_id": CONTEXT, "endpoint": "gone-endpoint", "token": "secret-token", "pid": 999999,
         "birth": "linux-start-ticks:gone:1", "started_at": "2026-11-26T00:00:00+00:00",
-        "active_operation": {"operation": "rd.debug.run_to", "stage": "stepping", "request_id": "req-dead"},
+        "active_operation": {"operation": "shader_debug.run_to", "stage": "stepping", "request_id": "req-dead"},
         "worker_lifecycle": [{"event": "exited", "reason": "no_progress", "pid": 4242}]})
     atomic_write_json(worker_state_path(CONTEXT), {"context_id": CONTEXT, "running": True, "pid": 999998,
                                                     "birth": "linux-start-ticks:gone:2"})
@@ -55,7 +55,7 @@ def test_status_without_a_daemon_reads_recorded_state_and_probes_identities(monk
     assert cli._cmd_context_status(args) == cli.EXIT_OK
     payload = json.loads(capsys.readouterr().out)
     assert {path: os.stat(path).st_mtime_ns for path in recorded_context} == before
-    assert payload["result_kind"] == "rdc_tool.context.status" and payload["ok"] is True
+    assert payload["result_kind"] == "gpu_tool.context.status" and payload["ok"] is True
     data = payload["data"]
     assert data["source"] == "state_files"
     assert data["daemon"]["state"] == "exited" and data["daemon"]["pid"] == 999999
@@ -74,7 +74,7 @@ def test_daemon_status_neither_writes_state_nor_starts_a_worker(monkeypatch, rec
     daemon = daemon_server.DaemonRuntime(endpoint=Endpoint("fixture"), token="fixture", daemon_context=CONTEXT)
     monkeypatch.setattr(daemon, "_persist_state", lambda: pytest.fail("context status persisted daemon state"))
     monkeypatch.setattr(daemon, "_ensure_worker", lambda: pytest.fail("context status started a worker"))
-    daemon.state["active_operation"] = {"operation": "rd.capture.open_replay", "stage": "opening",
+    daemon.state["active_operation"] = {"operation": "capture.open_replay", "stage": "opening",
                                         "native_call": {"name": "OpenCapture", "phase": "enter", "at_ms": 1}}
     daemon.state["worker_lifecycle"] = [{"event": "started", "pid": 7}]
     activity = daemon.state["last_activity_at"]

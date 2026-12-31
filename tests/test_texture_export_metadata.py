@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from rdc_tool.core import render_service
-from rdc_tool.core.errors import RuntimeToolError
+from gpu_tool.core import render_service
+from gpu_tool.core.errors import RuntimeToolError
 
 
 class TextureExportMetadataTests(unittest.TestCase):

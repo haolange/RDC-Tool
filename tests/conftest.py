@@ -8,21 +8,21 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-os.environ.setdefault("RDC_TOOL_INTERMEDIATE_ROOT", str(ROOT / "intermediate" / "tool-convergence-tests"))
+os.environ.setdefault("GPU_TOOL_INTERMEDIATE_ROOT", str(ROOT / "intermediate" / "tool-convergence-tests"))
 DEFAULT_FIXTURE_DEVICES = "nvidia-vulkan"
-TEST_ROOT = Path(os.environ["RDC_TOOL_INTERMEDIATE_ROOT"])
+TEST_ROOT = Path(os.environ["GPU_TOOL_INTERMEDIATE_ROOT"])
 PYTEST_OUT = TEST_ROOT / "pytest"
 PYTEST_OUT.mkdir(parents=True, exist_ok=True)
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from rdc_tool.context_snapshot import clear_context_snapshot
-from rdc_tool.platform import host as platform_host
-from rdc_tool.runtime_paths import cli_runtime_dir
-from rdc_tool.runtime_state import clear_context_state
+from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.platform import host as platform_host
+from gpu_tool.runtime_paths import cli_runtime_dir
+from gpu_tool.runtime_state import clear_context_state
 
-os.environ.setdefault("RDC_TOOL_ARTIFACT_DIR", str(TEST_ROOT / "artifacts"))
+os.environ.setdefault("GPU_TOOL_ARTIFACT_DIR", str(TEST_ROOT / "artifacts"))
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

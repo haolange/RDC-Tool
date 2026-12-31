@@ -11,15 +11,15 @@ from contextlib import contextmanager
 from pathlib import Path
 from collections.abc import Iterator
 
-from rdc_tool.platform import process
-from rdc_tool.runtime_paths import host_layout
+from gpu_tool.platform import process
+from gpu_tool.runtime_paths import host_layout
 from scripts._shared import extract_json_payload
 
 
 def _cleanup(root: Path, state: Path) -> None:
     failures: list[str] = []
     contexts: set[str] = set()
-    for file in (state / "runtime/rdc_tool_cli").glob("daemon_state*.json"):
+    for file in (state / "runtime/gpu_tool_cli").glob("daemon_state*.json"):
         payload = json.loads(file.read_text(encoding="utf-8"))
         context = payload.get("context_id")
         if not isinstance(context, str) or not context:
@@ -50,8 +50,8 @@ def _cleanup(root: Path, state: Path) -> None:
 @contextmanager
 def isolated_release_runtime(root: Path) -> Iterator[Path]:
     """Never reuse caller state; restore its environment, including on cancellation."""
-    state = Path(tempfile.mkdtemp(prefix="rdc-tool-release-runtime-"))
-    keys = {"RDC_TOOL_INTERMEDIATE_ROOT": str(state)}
+    state = Path(tempfile.mkdtemp(prefix="gpu-tool-release-runtime-"))
+    keys = {"GPU_TOOL_INTERMEDIATE_ROOT": str(state)}
     previous = {key: os.environ.get(key) for key in keys}
     os.environ.update(keys)
     original: BaseException | None = None

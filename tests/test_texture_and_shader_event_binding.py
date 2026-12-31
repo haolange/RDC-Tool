@@ -8,12 +8,12 @@ from types import SimpleNamespace
 import pytest
 import numpy as np
 
-from rdc_tool.core import replay_facts
-from rdc_tool.core.errors import CoreError
-from rdc_tool.core.patch_engine import PatchEngine
-from rdc_tool.runtime import artifact_payloads, context_records, live_state, pixel_trace, renderdoc_api, replay_access, shader_values, texture_export, truth_matrix, visual_target
-from rdc_tool.runtime.operations import shader as shader_ops
-from rdc_tool.runtime.operations import texture as texture_ops
+from gpu_tool.core import replay_facts
+from gpu_tool.core.errors import CoreError
+from gpu_tool.core.patch_engine import PatchEngine
+from gpu_tool.runtime import artifact_payloads, context_records, live_state, pixel_trace, renderdoc_api, replay_access, shader_values, texture_export, truth_matrix, visual_target
+from gpu_tool.runtime.operations import shader as shader_ops
+from gpu_tool.runtime.operations import texture as texture_ops
 
 pytestmark = pytest.mark.usefixtures("fake_renderdoc")
 
@@ -917,7 +917,7 @@ def test_shader_get_constant_buffer_contents_returns_raw_fallback_when_decode_un
     assert payload.data['cbuffer']["raw_fallback"]["hex_preview"] == b"ABCDEFGH"[:expected_size].hex()
     assert payload.data['cbuffer']["raw_fallback"]["truncated"] is truncated
     assert payload.data['cbuffer']["raw_fallback"]["preview_truncated"] is False
-    assert payload.data['cbuffer']["raw_fallback"]["recommended_next_tool"] == "rd.export.buffer"
+    assert payload.data['cbuffer']["raw_fallback"]["recommended_next_tool"] == "export.buffer"
 
 
 def test_constant_buffer_slot_is_reflection_index_not_removed_bindpoint(monkeypatch):

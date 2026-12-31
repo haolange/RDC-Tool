@@ -10,13 +10,13 @@ from multiprocessing import AuthenticationError
 
 import pytest
 
-from rdc_tool.platform import host, ipc
+from gpu_tool.platform import host, ipc
 
 
 @pytest.fixture
 def short_runtime_dir(monkeypatch):
     # Unix socket paths are limited to ~104 bytes; pytest tmp paths can exceed it.
-    root = Path(tempfile.mkdtemp(prefix="rdc-ipc-"))
+    root = Path(tempfile.mkdtemp(prefix="gpu-tool-ipc-"))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(root))
     yield root
     shutil.rmtree(root, ignore_errors=True)

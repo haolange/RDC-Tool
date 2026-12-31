@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.core.replay_facts import pixel_history_input_attachment_conflict
+from gpu_tool.core.replay_facts import pixel_history_input_attachment_conflict
 
 
 class Node:

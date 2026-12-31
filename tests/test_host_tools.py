@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from rdc_tool import host_tools
-from rdc_tool.runtime_paths import HOST_LAYOUTS
+from gpu_tool import host_tools
+from gpu_tool.runtime_paths import HOST_LAYOUTS
 
 
 @pytest.fixture(params=sorted(HOST_LAYOUTS))
@@ -42,10 +42,10 @@ def test_explicit_override_is_used_and_invalid_override_never_falls_back(layout,
     root, _ = layout
     custom = root / "explicit-adb"
     custom.write_bytes(b"custom")
-    monkeypatch.setenv("RDC_TOOL_ANDROID_ADB_PATH", str(custom))
+    monkeypatch.setenv("GPU_TOOL_ANDROID_ADB_PATH", str(custom))
     assert host_tools.resolve_host_tool("adb") == custom.resolve()
     custom.unlink()
-    with pytest.raises(host_tools.HostToolUnavailableError, match="RDC_TOOL_ANDROID_ADB_PATH"):
+    with pytest.raises(host_tools.HostToolUnavailableError, match="GPU_TOOL_ANDROID_ADB_PATH"):
         host_tools.resolve_host_tool("adb")
     assert not host_tools.host_tools_status()["adb"]["available"]
 

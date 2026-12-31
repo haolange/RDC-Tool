@@ -5,10 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.context_snapshot import clear_context_snapshot
-from rdc_tool.runtime_state import clear_context_state
-from rdc_tool.runtime import action_index, live_state, preview_sync, renderdoc_api, visual_target
-from rdc_tool.runtime.operations import capture as capture_ops
+from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.runtime_state import clear_context_state
+from gpu_tool.runtime import action_index, live_state, preview_sync, renderdoc_api, visual_target
+from gpu_tool.runtime.operations import capture as capture_ops
 
 
 class _FakeCaptureFile:
@@ -24,7 +24,7 @@ class _FakeCaptureFile:
         return "D3D12"
 
     def OpenCapture(self, *_args):
-        raise AssertionError("rd.capture.open_file must not call OpenCapture")
+        raise AssertionError("capture.open_file must not call OpenCapture")
 
     def CloseFile(self) -> None:
         self.calls.append("CloseFile")

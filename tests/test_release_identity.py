@@ -24,12 +24,12 @@ def identity_fixture(root: Path) -> Path:
         (directory / 'LICENSE').write_bytes(b'complete license fixture\n')
     (package / 'CHANGELOG.md').write_text(f'## {verify.TOOL_VERSION}\n', encoding='utf-8')
     for name in ('RELEASE_MANIFEST.json', 'SBOM.json'):
-        (package / name).write_text(json.dumps({'version': verify.TOOL_VERSION, 'source_revision': 'a' * 40, 'files': [], 'components': [{'name': 'rdc-tool', 'version': verify.TOOL_VERSION}]}), encoding='utf-8')
+        (package / name).write_text(json.dumps({'version': verify.TOOL_VERSION, 'source_revision': 'a' * 40, 'files': [], 'components': [{'name': 'gpu-tool', 'version': verify.TOOL_VERSION}]}), encoding='utf-8')
     (package / 'pyproject.toml').write_text(f'[project]\nversion = "{verify.TOOL_VERSION}"\n', encoding='utf-8')
-    metadata = package / f'binaries/windows/x64/python/Lib/site-packages/rdc_tool-{verify.TOOL_VERSION}.dist-info/METADATA'
+    metadata = package / f'binaries/windows/x64/python/Lib/site-packages/gpu_tool-{verify.TOOL_VERSION}.dist-info/METADATA'
     metadata.parent.mkdir(parents=True)
     metadata.write_text(f'Version: {verify.TOOL_VERSION}\n', encoding='utf-8')
-    (package / 'LICENSE_INVENTORY.json').write_text(json.dumps([{'name': 'rdc-tool', 'version': verify.TOOL_VERSION}]), encoding='utf-8')
+    (package / 'LICENSE_INVENTORY.json').write_text(json.dumps([{'name': 'gpu-tool', 'version': verify.TOOL_VERSION}]), encoding='utf-8')
     return package
 
 
@@ -181,7 +181,7 @@ def candidate_source_fixture(root, monkeypatch):
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('fixture', encoding='utf-8')
-    metadata = root / f'binaries/windows/x64/python/Lib/site-packages/rdc_tool-{verify.TOOL_VERSION}.dist-info/METADATA'
+    metadata = root / f'binaries/windows/x64/python/Lib/site-packages/gpu_tool-{verify.TOOL_VERSION}.dist-info/METADATA'
     metadata.parent.mkdir(parents=True)
     metadata.write_text(f'Version: {verify.TOOL_VERSION}\n', encoding='utf-8')
     monkeypatch.setattr(package_release, 'tools_root', lambda: root)

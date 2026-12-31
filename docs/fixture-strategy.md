@@ -11,9 +11,9 @@
   python -m pytest tests/test_fixture_integration.py --fixture-integration --fixture-root <installation>
   ```
 
-  `--fixture-root` 默认是当前检出，也可以指向本地候选等其他安装。测试对每个 fixture 打开 capture、读取 action tree 与管线、执行无窗口 `rd.session.observe` 并关闭回放，最后清理 context 与 daemon。未开启时跳过；一旦开启，安装无法本地回放即判为失败而不是跳过。软件驱动缺少的能力必须以 `capability` 类错误出现，不能崩溃。
+  `--fixture-root` 默认是当前检出，也可以指向本地候选等其他安装。测试对每个 fixture 打开 capture、读取 action tree 与管线、执行无窗口 `session.observe` 并关闭回放，最后清理 context 与 daemon。未开启时跳过；一旦开启，安装无法本地回放即判为失败而不是跳过。软件驱动缺少的能力必须以 `capability` 类错误出现，不能崩溃。
 - **本地完整 smoke**：有真实 RenderDoc 运行库时，用 `bash scripts/smoke_cli.sh --rdc <path>` 传入显式的桌面 capture。
-- **Android 远端 smoke**：经 CLI 传输，用显式 capture 路径执行 `rd.remote.connect`、`rd.remote.ping` 与 `rd.capture.open_replay`，流程见 [android-remote-cli-smoke-prompt.md](android-remote-cli-smoke-prompt.md)。
+- **Android 远端 smoke**：经 CLI 传输，用显式 capture 路径执行 `renderdoc.connect`、`renderdoc.ping` 与 `capture.open_replay`，流程见 [android-remote-cli-smoke-prompt.md](android-remote-cli-smoke-prompt.md)。
 
 真实 GPU、设备与远端验收依赖外部环境，不是干净检出的默认门禁。
 

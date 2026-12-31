@@ -7,13 +7,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.context_snapshot import clear_context_snapshot, load_context_snapshot
-from rdc_tool.preview_geometry import fit_size_within_bounds
-from rdc_tool.runtime_state import clear_context_state, load_context_state, save_context_state
-from rdc_tool.context_snapshot import normalize_context_id
-from rdc_tool.runtime import context_records, dispatch, envelope, live_state, preview_sync, renderdoc_api, replay_access, session_recovery, truth_matrix, visual_target
-from rdc_tool.runtime.operations import export as export_ops
-from rdc_tool.runtime.operations import texture as texture_ops
+from gpu_tool.context_snapshot import clear_context_snapshot, load_context_snapshot
+from gpu_tool.preview_geometry import fit_size_within_bounds
+from gpu_tool.runtime_state import clear_context_state, load_context_state, save_context_state
+from gpu_tool.context_snapshot import normalize_context_id
+from gpu_tool.runtime import context_records, dispatch, envelope, live_state, preview_sync, renderdoc_api, replay_access, session_recovery, truth_matrix, visual_target
+from gpu_tool.runtime.operations import export as export_ops
+from gpu_tool.runtime.operations import texture as texture_ops
 
 
 @pytest.fixture
@@ -78,7 +78,7 @@ def test_get_context_exposes_preview_defaults(monkeypatch: pytest.MonkeyPatch) -
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.get_context",
+            "session.get_context",
             {"context_id": "ctx-preview"},
             transport="test",
         )
@@ -127,7 +127,7 @@ def test_open_preview_rejects_non_current_session(monkeypatch: pytest.MonkeyPatc
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.open_preview",
+            "session.open_preview",
             {"context_id": "ctx-preview", "session_id": "sess_other"},
             transport="test",
         )
@@ -194,7 +194,7 @@ def test_open_preview_failure_does_not_leave_enabled_intent(monkeypatch: pytest.
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.open_preview",
+            "session.open_preview",
             {"context_id": "ctx-preview"},
             transport="test",
         )
@@ -260,7 +260,7 @@ def test_close_preview_clears_enabled_intent(monkeypatch: pytest.MonkeyPatch) ->
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.close_preview",
+            "session.close_preview",
             {"context_id": "ctx-preview"},
             transport="test",
         )
@@ -335,7 +335,7 @@ def test_open_preview_uses_selected_context(monkeypatch: pytest.MonkeyPatch) -> 
 
     opened = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.open_preview",
+            "session.open_preview",
             {"context_id": "ctx-preview"},
             transport="test",
         )
@@ -1091,7 +1091,7 @@ def test_set_active_waits_for_preview_sync(monkeypatch: pytest.MonkeyPatch) -> N
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.event.set_active",
+            "event.set_active",
             {"session_id": "sess_preview", "event_id": 77},
             transport="test",
         )
@@ -1141,7 +1141,7 @@ def test_set_frame_waits_for_preview_sync(monkeypatch: pytest.MonkeyPatch) -> No
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.replay.set_frame",
+            "capture.set_frame",
             {"session_id": "sess_preview", "frame_index": 0},
             transport="test",
         )
@@ -1178,7 +1178,7 @@ def test_select_session_waits_for_preview_sync(tmp_path: Path, monkeypatch: pyte
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.select_session",
+            "session.select_session",
             {"session_id": "sess_a"},
             transport="test",
         )
@@ -1231,7 +1231,7 @@ def test_resume_waits_for_preview_sync(monkeypatch: pytest.MonkeyPatch) -> None:
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.resume",
+            "session.resume",
             {},
             transport="test",
         )
@@ -1259,20 +1259,20 @@ def test_preview_docs_and_catalog_are_synchronized() -> None:
     catalog = json.loads((repo_root / "spec" / "tool_catalog.json").read_text(encoding="utf-8-sig"))
     tools = {item["name"]: item for item in catalog.get("tools") or []}
 
-    assert "`rd.session.open_preview`" in readme
-    assert "`rd.session.get_context.preview`" in readme
+    assert "`session.open_preview`" in readme
+    assert "`session.get_context.preview`" in readme
     assert "完整 framebuffer" in readme
     assert "session preview on" in quickstart
     assert "preview.display" in quickstart
     assert "preview" in session_model
     assert "viewport / scissor" in session_model
-    assert "`rd.session.open_preview`" in agent_model
+    assert "`session.open_preview`" in agent_model
     assert "preview.display" in agent_model
     assert "preview 打不开或自动失效" in troubleshooting
     assert "preview 看着不全、留黑边或像是畸形" in troubleshooting
-    assert "`rd.session.open_preview`" in tools_doc
+    assert "`session.open_preview`" in tools_doc
     assert "preview.display" in tools_doc
-    assert "`rd.session.open_preview`" in governance
+    assert "`session.open_preview`" in governance
     assert "preview_geometry_smoke.py" in governance
     assert "preview 运行约束" in configuration
     assert "screen_cap_ratio" in configuration
@@ -1280,9 +1280,8 @@ def test_preview_docs_and_catalog_are_synchronized() -> None:
     assert "preview_geometry_smoke.py" in android_smoke
     assert "preview_geometry_smoke.py" in scripts_readme
     assert "preview / 几何观察面改动" in agents
-    assert tools["rd.session.open_preview"]["group"].startswith("3.17")
-    assert "preview" in tools["rd.session.get_context"]["returns_raw"]
-    assert "framebuffer_extent" in tools["rd.session.get_context"]["returns_raw"]
+    assert "preview" in tools["session.get_context"]["returns_raw"]
+    assert "framebuffer_extent" in tools["session.get_context"]["returns_raw"]
 
 
 @pytest.mark.parametrize(

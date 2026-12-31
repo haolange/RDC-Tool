@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool import native_calls, progress
-from rdc_tool.progress import RequestScope
+from gpu_tool import native_calls, progress
+from gpu_tool.progress import RequestScope
 
-ROOT = Path(__file__).resolve().parents[1] / "rdc_tool"
+ROOT = Path(__file__).resolve().parents[1] / "gpu_tool"
 _MARKER: contextvars.ContextVar[str] = contextvars.ContextVar("native_calls_test_marker", default="")
 
 

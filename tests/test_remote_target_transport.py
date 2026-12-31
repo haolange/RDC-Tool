@@ -8,11 +8,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool import remote_bootstrap as android
-from rdc_tool import remote_bootstrap
-from rdc_tool.core.errors import RuntimeToolError
-from rdc_tool.runtime import live_state, remote_records, remote_session, remote_target, renderdoc_api
-from rdc_tool.runtime.operations import remote as remote_ops
+from gpu_tool import remote_bootstrap as android
+from gpu_tool import remote_bootstrap
+from gpu_tool.core.errors import RuntimeToolError
+from gpu_tool.runtime import live_state, remote_records, remote_session, remote_target, renderdoc_api
+from gpu_tool.runtime.operations import renderdoc as renderdoc_ops
 
 
 HEADER = "Num       RefCount Protocol Flags    Type St Inode Path\n"
@@ -68,7 +68,7 @@ def test_tcp_scan_and_control_use_host_only_and_release(native):
     targets = remote_target._remote_list_targets_sync(remote)
     controls, creates, enumerates = native
     assert enumerates == [("127.0.0.1", 0), ("127.0.0.1", 38920)]
-    assert creates == [("127.0.0.1", 38920, "rdc-tool-remote-target-test", False)]
+    assert creates == [("127.0.0.1", 38920, "gpu-tool-remote-target-test", False)]
     assert targets[0]["target_id"] == "38920"
     assert controls[0].shutdowns == 1
     assert not remote.target_control_leases
@@ -342,7 +342,7 @@ def test_disconnect_failure_keeps_handle_and_context_ownership(monkeypatch):
     monkeypatch.setattr(remote_records, "_remote_active_session_ids", lambda remote: [])
     monkeypatch.setattr(remote_session, "_clear_context_remote_live", lambda remote_id: pytest.fail("ownership cleared"))
     monkeypatch.setattr(remote_target, "_disconnect_remote_handle_sync", lambda remote: ["owned forward removal failed"])
-    result = asyncio.run(remote_ops.dispatch("disconnect", {"remote_id": remote.remote_id}))
+    result = asyncio.run(renderdoc_ops.dispatch("disconnect", {"remote_id": remote.remote_id}))
     assert not result.ok
     assert result.code == "remote_disconnect_failed"
     assert live_state._runtime.remotes[remote.remote_id] is remote
@@ -449,7 +449,7 @@ def test_set_capture_options_uses_current_binding_without_target(capture_options
     monkeypatch.setattr(live_state._runtime, "remotes", {remote.remote_id: remote})
     monkeypatch.setattr(remote_session, "_remote_consumed_payload", lambda remote_id: None)
     monkeypatch.setattr(remote_session, "_assert_remote_handle_context", lambda remote: None)
-    result = asyncio.run(remote_ops.dispatch("set_capture_options", {
+    result = asyncio.run(renderdoc_ops.dispatch("set_capture_options", {
         "remote_id": remote.remote_id, "options": {"api_validation": True, "delay_for_debugger": 3},
     }))
     assert result.ok is True

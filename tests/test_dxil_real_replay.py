@@ -8,15 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool.core.patch_engine import PatchEngine
-from rdc_tool.runtime_paths import HOST_LAYOUTS
+from gpu_tool.core.patch_engine import PatchEngine
+from gpu_tool.runtime_paths import HOST_LAYOUTS
 
 
 @pytest.mark.fixture_integration
 def test_dxil_ir_roundtrip_with_real_replay(request):
     if not request.config.getoption("--fixture-integration"):
         pytest.skip("real replay is opt-in via --fixture-integration")
-    required = ("RDC_TOOL_DXIL_FIXTURE", "RDC_TOOL_DXIL_EVENT", "RDC_TOOL_DXIL_OUTPUT", "RDC_TOOL_DXIL_RESTORE_EVENT")
+    required = ("GPU_TOOL_DXIL_FIXTURE", "GPU_TOOL_DXIL_EVENT", "GPU_TOOL_DXIL_OUTPUT", "GPU_TOOL_DXIL_RESTORE_EVENT")
     missing = [name for name in required if not os.environ.get(name)]
     if missing:
         pytest.fail("Missing real replay inputs: " + ", ".join(missing))
@@ -31,11 +31,11 @@ def test_dxil_ir_roundtrip_with_real_replay(request):
     try:
         rd.InitialiseReplay(rd.GlobalEnvironment(), [])
         cap = rd.OpenCaptureFile()
-        assert cap.OpenFile(os.environ["RDC_TOOL_DXIL_FIXTURE"], "", None) == rd.ResultCode.Succeeded
+        assert cap.OpenFile(os.environ["GPU_TOOL_DXIL_FIXTURE"], "", None) == rd.ResultCode.Succeeded
         status, controller = cap.OpenCapture(rd.ReplayOptions(), None)
         assert status == rd.ResultCode.Succeeded and controller is not None
-        event = int(os.environ["RDC_TOOL_DXIL_EVENT"])
-        output = [t.resourceId for t in controller.GetTextures() if str(t.resourceId) == os.environ["RDC_TOOL_DXIL_OUTPUT"]]
+        event = int(os.environ["GPU_TOOL_DXIL_EVENT"])
+        output = [t.resourceId for t in controller.GetTextures() if str(t.resourceId) == os.environ["GPU_TOOL_DXIL_OUTPUT"]]
         assert len(output) == 1
         controller.SetFrameEvent(event, True)
         pipe = controller.GetPipelineState()
@@ -66,7 +66,7 @@ def test_dxil_ir_roundtrip_with_real_replay(request):
                 controller.RemoveReplacement(shader)
             if target is not None and target != rd.ResourceId.Null():
                 controller.FreeTargetResource(target)
-            controller.SetFrameEvent(int(os.environ["RDC_TOOL_DXIL_RESTORE_EVENT"]), True)
+            controller.SetFrameEvent(int(os.environ["GPU_TOOL_DXIL_RESTORE_EVENT"]), True)
             controller.Shutdown()
         if cap is not None:
             cap.Shutdown()

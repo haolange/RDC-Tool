@@ -7,8 +7,8 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from rdc_tool.runtime import envelope, live_state
-from rdc_tool.runtime.operations import util as util_ops
+from gpu_tool.runtime import envelope, live_state
+from gpu_tool.runtime.operations import artifact as artifact_ops
 
 
 def compare(tmp_path: Path, a: np.ndarray, b: np.ndarray, metrics=None) -> envelope.Outcome:
@@ -19,7 +19,7 @@ def compare(tmp_path: Path, a: np.ndarray, b: np.ndarray, metrics=None) -> envel
             'output_path': str(tmp_path / 'diff.png')}
     if metrics is not None:
         args['metrics'] = metrics
-    return asyncio.run(util_ops.dispatch('diff_images', args))
+    return asyncio.run(artifact_ops.dispatch('diff_images', args))
 
 
 def test_missing_image_dependency_is_reported_before_read_or_write(monkeypatch, tmp_path):
@@ -39,7 +39,7 @@ def test_missing_image_dependency_is_reported_before_read_or_write(monkeypatch, 
             raise ImportError('fixture dependency unavailable')
         return original_import(name, *args, **kwargs)
     monkeypatch.setattr(builtins, '__import__', reject_pillow)
-    result = asyncio.run(util_ops.dispatch('diff_images', {'image_a_path': 'left', 'image_b_path': 'right',
+    result = asyncio.run(artifact_ops.dispatch('diff_images', {'image_a_path': 'left', 'image_b_path': 'right',
         'output_path': str(tmp_path / 'output.png')}))
     assert not result.ok
     assert result.code == 'image_diff_dependency_unavailable'
@@ -123,7 +123,7 @@ def test_ssim_constant_images_have_known_score(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize('metrics', [[], ['unknown'], 'psnr', [True]])
 def test_invalid_metrics_fail_before_file_access(tmp_path: Path, metrics) -> None:
-    result = asyncio.run(util_ops.dispatch('diff_images', {
+    result = asyncio.run(artifact_ops.dispatch('diff_images', {
         'image_a_path': str(tmp_path / 'missing-a.png'),
         'image_b_path': str(tmp_path / 'missing-b.png'), 'metrics': metrics,
         'output_path': str(tmp_path / 'diff.png'),
@@ -151,14 +151,14 @@ def test_region_separates_target_from_unchanged_control_without_resizing(tmp_pat
     args = {'image_a_path': str(tmp_path / 'left.png'), 'image_b_path': str(tmp_path / 'right.png'),
             'metrics': ['mse', 'max_abs'], 'output_path': str(tmp_path / 'region.png'),
             'region': {'x': 0, 'y': 0, 'width': 4, 'height': 4}}
-    target = asyncio.run(util_ops.dispatch('diff_images', args)).data['metrics']
+    target = asyncio.run(artifact_ops.dispatch('diff_images', args)).data['metrics']
     assert target['mse'] == 1 / (4 * 4 * 4) and target['max_abs'] == 1
     assert target['region'] == args['region']
     assert target['source_size'] == {'width': 16, 'height': 16}
     with Image.open(tmp_path / 'region.png') as image:
         assert image.size == (4, 4) and image.mode == 'RGB'
     args['region'] = {'x': 8, 'y': 8, 'width': 8, 'height': 8}
-    control = asyncio.run(util_ops.dispatch('diff_images', args)).data['metrics']
+    control = asyncio.run(artifact_ops.dispatch('diff_images', args)).data['metrics']
     assert control['identical'] is True and control['mse'] == control['max_abs'] == 0
     with Image.open(tmp_path / 'region.png') as image:
         assert image.size == (8, 8)
@@ -174,7 +174,7 @@ def test_region_separates_target_from_unchanged_control_without_resizing(tmp_pat
 def test_invalid_region_does_not_write_or_silently_clamp(tmp_path: Path, region) -> None:
     a = np.zeros((16, 16, 4), dtype=np.uint8)
     Image.fromarray(a).save(tmp_path / 'input.png')
-    result = asyncio.run(util_ops.dispatch('diff_images', {
+    result = asyncio.run(artifact_ops.dispatch('diff_images', {
         'image_a_path': str(tmp_path / 'input.png'), 'image_b_path': str(tmp_path / 'input.png'),
         'region': region, 'output_path': str(tmp_path / 'invalid.png'),
     }))

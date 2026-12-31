@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool.runtime import observation
-from rdc_tool.runtime import context_records, live_state, renderdoc_api, replay_access
+from gpu_tool.runtime import observation
+from gpu_tool.runtime import context_records, live_state, renderdoc_api, replay_access
 
 
 @pytest.fixture

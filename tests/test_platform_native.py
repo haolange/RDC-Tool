@@ -7,8 +7,8 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from rdc_tool.platform.native import LoaderReport
-from rdc_tool.runtime_paths import HOST_LAYOUTS
+from gpu_tool.platform.native import LoaderReport
+from gpu_tool.runtime_paths import HOST_LAYOUTS
 
 
 def test_linux_library_sits_where_the_binding_runpath_resolves():
@@ -21,7 +21,7 @@ def test_linux_library_sits_where_the_binding_runpath_resolves():
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX loader primitive")
 def test_posix_loader_validates_without_mapping_the_library(tmp_path):
-    from rdc_tool.platform import _posix
+    from gpu_tool.platform import _posix
 
     library = tmp_path / "lib" / "librenderdoc-probe.so"
     library.parent.mkdir()

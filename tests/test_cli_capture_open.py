@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 
-from rdc_tool import cli as rdc_tool_cli
+from gpu_tool import cli as gpu_tool_cli
 
 
 def test_capture_open_success_returns_machine_readable_payload(monkeypatch, tmp_path) -> None:
@@ -15,11 +15,11 @@ def test_capture_open_success_returns_machine_readable_payload(monkeypatch, tmp_
     def _fake_daemon_exec(operation: str, args: dict[str, object], *, remote: bool = False, context: str = "default"):  # type: ignore[no-untyped-def]
         assert context == "ctx-demo"
         seen_ops.append(operation)
-        if operation == "rd.core.init":
+        if operation == "system.init":
             return {"ok": True, "data": {}}
-        if operation == "rd.capture.open_file":
+        if operation == "capture.open_file":
             return {"ok": True, "data": {"capture_file_id": "capf_demo"}}
-        if operation == "rd.capture.open_replay":
+        if operation == "capture.open_replay":
             return {
                 "ok": True,
                 "data": {
@@ -29,9 +29,9 @@ def test_capture_open_success_returns_machine_readable_payload(monkeypatch, tmp_
                     "recovery_status": "ready",
                 },
             }
-        if operation == "rd.replay.set_frame":
+        if operation == "capture.set_frame":
             return {"ok": True, "data": {"active_event_id": 6152}}
-        if operation == "rd.session.get_context":
+        if operation == "session.get_context":
             return {
                 "ok": True,
                 "data": {
@@ -55,8 +55,8 @@ def test_capture_open_success_returns_machine_readable_payload(monkeypatch, tmp_
             }
         raise AssertionError(f"unexpected operation: {operation}")
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     args = argparse.Namespace(
         command="capture",
@@ -68,18 +68,18 @@ def test_capture_open_success_returns_machine_readable_payload(monkeypatch, tmp_
         remote_id=None,
         preview=False,
     )
-    exit_code = asyncio.run(rdc_tool_cli._cmd_capture_open(args))
+    exit_code = asyncio.run(gpu_tool_cli._cmd_capture_open(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
+    assert exit_code == gpu_tool_cli.EXIT_OK
     assert seen_ops == [
-        "rd.core.init",
-        "rd.capture.open_file",
-        "rd.capture.open_replay",
-        "rd.replay.set_frame",
-        "rd.session.get_context",
+        "system.init",
+        "capture.open_file",
+        "capture.open_replay",
+        "capture.set_frame",
+        "session.get_context",
     ]
     assert captured[0]["ok"] is True
-    assert captured[0]["result_kind"] == "rdc_tool.capture.open"
+    assert captured[0]["result_kind"] == "gpu_tool.capture.open"
     assert captured[0]["data"]["context_id"] == "ctx-demo"
     assert captured[0]["data"]["capture_file_id"] == "capf_demo"
     assert captured[0]["data"]["capture_path"] == str(capture_path.resolve())
@@ -100,11 +100,11 @@ def test_capture_open_passes_remote_id_to_open_replay(monkeypatch, tmp_path) -> 
 
     def _fake_daemon_exec(operation: str, args: dict[str, object], *, remote: bool = False, context: str = "default"):  # type: ignore[no-untyped-def]
         assert context == "ctx-remote"
-        if operation == "rd.core.init":
+        if operation == "system.init":
             return {"ok": True, "data": {}}
-        if operation == "rd.capture.open_file":
+        if operation == "capture.open_file":
             return {"ok": True, "data": {"capture_file_id": "capf_remote"}}
-        if operation == "rd.capture.open_replay":
+        if operation == "capture.open_replay":
             options = args.get("options")
             assert isinstance(options, dict)
             seen_replay_options.append(dict(options))
@@ -117,9 +117,9 @@ def test_capture_open_passes_remote_id_to_open_replay(monkeypatch, tmp_path) -> 
                     "recovery_status": "ready",
                 },
             }
-        if operation == "rd.replay.set_frame":
+        if operation == "capture.set_frame":
             return {"ok": True, "data": {"active_event_id": 10}}
-        if operation == "rd.session.get_context":
+        if operation == "session.get_context":
             return {
                 "ok": True,
                 "data": {
@@ -135,8 +135,8 @@ def test_capture_open_passes_remote_id_to_open_replay(monkeypatch, tmp_path) -> 
             }
         raise AssertionError(f"unexpected operation: {operation}")
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     args = argparse.Namespace(
         command="capture",
@@ -148,9 +148,9 @@ def test_capture_open_passes_remote_id_to_open_replay(monkeypatch, tmp_path) -> 
         remote_id="remote_abc",
         preview=False,
     )
-    exit_code = asyncio.run(rdc_tool_cli._cmd_capture_open(args))
+    exit_code = asyncio.run(gpu_tool_cli._cmd_capture_open(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
+    assert exit_code == gpu_tool_cli.EXIT_OK
     assert seen_replay_options == [{"remote_id": "remote_abc"}]
     assert captured[0]["data"]["backend"] == "remote"
     assert captured[0]["data"]["remote_id"] == "remote_abc"
@@ -164,11 +164,11 @@ def test_capture_open_wraps_open_replay_failure_with_step_state(monkeypatch, tmp
 
     def _fake_daemon_exec(operation: str, args: dict[str, object], *, remote: bool = False, context: str = "default"):  # type: ignore[no-untyped-def]
         assert context == "ctx-demo"
-        if operation == "rd.core.init":
+        if operation == "system.init":
             return {"ok": True, "data": {}}
-        if operation == "rd.capture.open_file":
+        if operation == "capture.open_file":
             return {"ok": True, "data": {"capture_file_id": "capf_demo"}}
-        if operation == "rd.capture.open_replay":
+        if operation == "capture.open_replay":
             return {
                 "ok": False,
                 "error": {
@@ -178,7 +178,7 @@ def test_capture_open_wraps_open_replay_failure_with_step_state(monkeypatch, tmp
                     "details": {"stage": "OpenCapture"},
                 },
             }
-        if operation == "rd.session.get_context":
+        if operation == "session.get_context":
             return {
                 "ok": True,
                 "data": {
@@ -194,9 +194,9 @@ def test_capture_open_wraps_open_replay_failure_with_step_state(monkeypatch, tmp
             }
         raise AssertionError(f"unexpected operation: {operation}")
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
     monkeypatch.setattr(
-        rdc_tool_cli,
+        gpu_tool_cli,
         "_daemon_status_payload",
         lambda context: {
             "ok": True,
@@ -212,11 +212,11 @@ def test_capture_open_wraps_open_replay_failure_with_step_state(monkeypatch, tmp
         },
     )
     monkeypatch.setattr(
-        rdc_tool_cli,
+        gpu_tool_cli,
         "_daemon_status_payload",
         lambda context: {"ok": True, "data": {"running": True, "state": {"context_id": context}}},
     )
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     args = argparse.Namespace(
         command="capture",
@@ -228,9 +228,9 @@ def test_capture_open_wraps_open_replay_failure_with_step_state(monkeypatch, tmp
         remote_id=None,
         preview=False,
     )
-    exit_code = asyncio.run(rdc_tool_cli._cmd_capture_open(args))
+    exit_code = asyncio.run(gpu_tool_cli._cmd_capture_open(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_RUNTIME_ERR
+    assert exit_code == gpu_tool_cli.EXIT_RUNTIME_ERR
     assert captured[0]["ok"] is False
     assert captured[0]["error"]["code"] == "renderdoc_error"
     assert captured[0]["error"]["details"]["failed_step"] == "open_replay"
@@ -246,13 +246,13 @@ def test_capture_open_wraps_open_replay_exception_with_step_state(monkeypatch, t
 
     def _fake_daemon_exec(operation: str, args: dict[str, object], *, remote: bool = False, context: str = "default"):  # type: ignore[no-untyped-def]
         assert context == "ctx-demo"
-        if operation == "rd.core.init":
+        if operation == "system.init":
             return {"ok": True, "data": {}}
-        if operation == "rd.capture.open_file":
+        if operation == "capture.open_file":
             return {"ok": True, "data": {"capture_file_id": "capf_demo"}}
-        if operation == "rd.capture.open_replay":
+        if operation == "capture.open_replay":
             raise TimeoutError("daemon timeout")
-        if operation == "rd.session.get_context":
+        if operation == "session.get_context":
             return {
                 "ok": True,
                 "data": {
@@ -267,9 +267,9 @@ def test_capture_open_wraps_open_replay_exception_with_step_state(monkeypatch, t
             }
         raise AssertionError(f"unexpected operation: {operation}")
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
     monkeypatch.setattr(
-        rdc_tool_cli,
+        gpu_tool_cli,
         "_daemon_status_payload",
         lambda context: {
             "ok": True,
@@ -286,7 +286,7 @@ def test_capture_open_wraps_open_replay_exception_with_step_state(monkeypatch, t
             },
         },
     )
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     args = argparse.Namespace(
         command="capture",
@@ -298,9 +298,9 @@ def test_capture_open_wraps_open_replay_exception_with_step_state(monkeypatch, t
         remote_id=None,
         preview=False,
     )
-    exit_code = asyncio.run(rdc_tool_cli._cmd_capture_open(args))
+    exit_code = asyncio.run(gpu_tool_cli._cmd_capture_open(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_RUNTIME_ERR
+    assert exit_code == gpu_tool_cli.EXIT_RUNTIME_ERR
     assert captured[0]["ok"] is False
     assert captured[0]["error"]["details"]["failed_step"] == "open_replay"
     assert captured[0]["error"]["details"]["capture_file_id"] == "capf_demo"
@@ -316,21 +316,21 @@ def test_capture_open_wraps_get_context_exception_with_step_state(monkeypatch, t
 
     def _fake_daemon_exec(operation: str, args: dict[str, object], *, remote: bool = False, context: str = "default"):  # type: ignore[no-untyped-def]
         assert context == "ctx-demo"
-        if operation == "rd.core.init":
+        if operation == "system.init":
             return {"ok": True, "data": {}}
-        if operation == "rd.capture.open_file":
+        if operation == "capture.open_file":
             return {"ok": True, "data": {"capture_file_id": "capf_demo"}}
-        if operation == "rd.capture.open_replay":
+        if operation == "capture.open_replay":
             return {"ok": True, "data": {"session_id": "sess_demo"}}
-        if operation == "rd.replay.set_frame":
+        if operation == "capture.set_frame":
             return {"ok": True, "data": {"active_event_id": 6152}}
-        if operation == "rd.session.get_context":
+        if operation == "session.get_context":
             raise RuntimeError("daemon timeout")
         raise AssertionError(f"unexpected operation: {operation}")
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
     monkeypatch.setattr(
-        rdc_tool_cli,
+        gpu_tool_cli,
         "_daemon_status_payload",
         lambda context: {
             "ok": True,
@@ -345,7 +345,7 @@ def test_capture_open_wraps_get_context_exception_with_step_state(monkeypatch, t
             },
         },
     )
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     args = argparse.Namespace(
         command="capture",
@@ -357,9 +357,9 @@ def test_capture_open_wraps_get_context_exception_with_step_state(monkeypatch, t
         remote_id=None,
         preview=False,
     )
-    exit_code = asyncio.run(rdc_tool_cli._cmd_capture_open(args))
+    exit_code = asyncio.run(gpu_tool_cli._cmd_capture_open(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_RUNTIME_ERR
+    assert exit_code == gpu_tool_cli.EXIT_RUNTIME_ERR
     assert captured[0]["ok"] is False
     assert captured[0]["error"]["details"]["failed_step"] == "get_context"
     assert captured[0]["error"]["details"]["session_id"] == "sess_demo"
@@ -376,17 +376,17 @@ def test_capture_open_with_preview_invokes_session_open_preview(monkeypatch, tmp
     def _fake_daemon_exec(operation: str, args: dict[str, object], *, remote: bool = False, context: str = "default"):  # type: ignore[no-untyped-def]
         assert context == "ctx-demo"
         seen_ops.append(operation)
-        if operation == "rd.core.init":
+        if operation == "system.init":
             return {"ok": True, "data": {}}
-        if operation == "rd.capture.open_file":
+        if operation == "capture.open_file":
             return {"ok": True, "data": {"capture_file_id": "capf_demo"}}
-        if operation == "rd.capture.open_replay":
+        if operation == "capture.open_replay":
             return {"ok": True, "data": {"session_id": "sess_demo"}}
-        if operation == "rd.replay.set_frame":
+        if operation == "capture.set_frame":
             return {"ok": True, "data": {"active_event_id": 6152}}
-        if operation == "rd.session.open_preview":
+        if operation == "session.open_preview":
             return {"ok": True, "data": {"preview": {"enabled": True, "state": "live"}}}
-        if operation == "rd.session.get_context":
+        if operation == "session.get_context":
             return {
                 "ok": True,
                 "data": {
@@ -407,8 +407,8 @@ def test_capture_open_with_preview_invokes_session_open_preview(monkeypatch, tmp
             }
         raise AssertionError(f"unexpected operation: {operation}")
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     args = argparse.Namespace(
         command="capture",
@@ -420,10 +420,10 @@ def test_capture_open_with_preview_invokes_session_open_preview(monkeypatch, tmp
         remote_id=None,
         preview=True,
     )
-    exit_code = asyncio.run(rdc_tool_cli._cmd_capture_open(args))
+    exit_code = asyncio.run(gpu_tool_cli._cmd_capture_open(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
-    assert "rd.session.open_preview" in seen_ops
+    assert exit_code == gpu_tool_cli.EXIT_OK
+    assert "session.open_preview" in seen_ops
     assert captured[0]["ok"] is True
     assert captured[0]["data"]["context"]["preview"]["enabled"] is True
 
@@ -432,7 +432,7 @@ def test_session_preview_status_reads_context_preview(monkeypatch) -> None:
     captured: list[dict] = []
 
     monkeypatch.setattr(
-        rdc_tool_cli,
+        gpu_tool_cli,
         "_daemon_exec",
         lambda operation, args, *, remote=False, context="default": {
             "ok": True,
@@ -457,11 +457,11 @@ def test_session_preview_status_reads_context_preview(monkeypatch) -> None:
         },
     )
     monkeypatch.setattr(
-        rdc_tool_cli,
+        gpu_tool_cli,
         "_daemon_status_payload",
         lambda context: {"ok": True, "data": {"running": True, "state": {"context_id": context}}},
     )
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     args = argparse.Namespace(
         command="session",
@@ -469,9 +469,9 @@ def test_session_preview_status_reads_context_preview(monkeypatch) -> None:
         session_preview_cmd="status",
         daemon_context="ctx-demo",
     )
-    exit_code = asyncio.run(rdc_tool_cli._cmd_session_preview(args))
+    exit_code = asyncio.run(gpu_tool_cli._cmd_session_preview(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
+    assert exit_code == gpu_tool_cli.EXIT_OK
     assert captured[0]["ok"] is True
     assert captured[0]["data"]["preview"]["enabled"] is True
     assert captured[0]["data"]["preview"]["state"] == "live"

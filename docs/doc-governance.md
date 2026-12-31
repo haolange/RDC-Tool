@@ -1,11 +1,11 @@
 ﻿# 文档治理
 
-本文规定 `rdc-tool` 文档的写法、真源与同步方式；长期工程规则见 [../AGENTS.md](../AGENTS.md)。
+本文规定 `gpu-tool` 文档的写法、真源与同步方式；长期工程规则见 [../AGENTS.md](../AGENTS.md)。
 
 ## 写法
 
-- 本库是 CLI-only。文档描述 shell 入口 `rdc-tool` 与 canonical JSON 行为；用户文档只写 CLI 命令，Python 启动细节只出现在维护者章节。
-- 全部文档用简洁直接的简体中文叙述；技术术语、标识符、命令、操作名（`rd.*`）、错误码、路径与 JSON 字段保留英文。
+- 本库是 CLI-only。文档描述 shell 入口 `gpu-tool` 与 canonical JSON 行为；用户文档只写 CLI 命令，Python 启动细节只出现在维护者章节。
+- 全部文档用简洁直接的简体中文叙述；技术术语、标识符、命令、操作名（`<领域>.<动作>`）、错误码、路径与 JSON 字段保留英文。
 - 每个 `.md` 以 UTF-8 BOM 开头。`scripts/check_markdown_health.py` 检查编码、BOM、乱码、本地链接与必需文档。
 - 不写开发机绝对路径；示例使用占位路径，如 `C:/path/sample.rdc`、`intermediate/<task>/...`。
 - 不硬编码 tool 数量或 catalog fingerprint；二者只来自生成的 catalog。
@@ -13,7 +13,7 @@
 
 ## 生成物
 
-`rdc_tool/operation_definitions.py` 是操作定义的唯一真源。`spec/tool_catalog.json` 与 `docs/tool-reference.md` 由它生成，不得手改，也不得叠加第二份 metadata overlay：
+`gpu_tool/operation_definitions.py` 是操作定义的唯一真源。`spec/tool_catalog.json` 与 `docs/tool-reference.md` 由它生成，不得手改，也不得叠加第二份 metadata overlay：
 
 ```bash
 python -B spec/build_catalog.py [--check]
@@ -33,13 +33,13 @@ python -B scripts/generate_tool_reference.py [--check]
 | RenderDoc 基线、原生运行库身份、发布资格与交付 | [release-baseline.md](release-baseline.md) | — |
 | 环境变量 | [configuration.md](configuration.md) | `tests/test_configuration_doc.py` |
 | 维护者脚本 | [scripts/README.md](../scripts/README.md) | `tests/test_scripts_governance.py` |
-| RDC-Agent 配对 | [agent-integration.md](agent-integration.md) | — |
+| GPU Agent 配对 | [agent-integration.md](agent-integration.md) | — |
 | 操作契约 | [tool-reference.md](tool-reference.md)（生成） | 生成器 `--check` |
 | 当前任务清单与验收事实 | [tool-convergence-tasks.md](tool-convergence-tasks.md) | — |
 
 ## preview
 
-触及 `rd.session.open_preview` 或 preview 几何的改动，必须同步 `preview_geometry_smoke.py` 与用户 preview 文档。
+触及 `session.open_preview` 或 preview 几何的改动，必须同步 `preview_geometry_smoke.py` 与用户 preview 文档。
 
 ## Fixture 与发布
 

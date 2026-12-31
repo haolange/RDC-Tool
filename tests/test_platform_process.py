@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from rdc_tool.platform import host, locks, process
+from gpu_tool.platform import host, locks, process
 
 
 def _sleeper(**kwargs) -> subprocess.Popen:
@@ -42,7 +42,7 @@ def test_exited_child_is_exited_before_reaping():
 
 @pytest.mark.skipif(host.IS_WINDOWS, reason="procfs is POSIX-only")
 def test_a_process_reaped_while_its_stat_is_read_is_exited(monkeypatch):
-    from rdc_tool.platform import _posix
+    from gpu_tool.platform import _posix
 
     class _ReapedDuringRead:
         def __truediv__(self, part):
@@ -77,7 +77,7 @@ def test_kill_tree_reaps_the_daemon_group():
 
 def test_held_lock_is_released_when_the_owner_process_dies(tmp_path):
     path = tmp_path / "owner.lock"
-    code = ("import sys, time; from pathlib import Path; from rdc_tool.platform.locks import HeldLock; "
+    code = ("import sys, time; from pathlib import Path; from gpu_tool.platform.locks import HeldLock; "
             "held = HeldLock.try_open(Path(sys.argv[1])); print('held' if held else 'busy', flush=True); time.sleep(60)")
     owner = subprocess.Popen([sys.executable, "-c", code, str(path)], stdout=subprocess.PIPE, text=True)
     try:
@@ -135,5 +135,5 @@ def test_kill_tree_of_a_worker_in_a_shared_group_kills_descendants_but_not_detac
             worker.wait(timeout=10)
         worker.stdout.close()
         if detached is not None and process.probe(detached) is process.Liveness.ALIVE:
-            from rdc_tool.platform import _posix
+            from gpu_tool.platform import _posix
             _posix._signal_confirmed(detached.pid, detached.birth, 9)

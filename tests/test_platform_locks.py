@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-from rdc_tool.platform import host, locks
+from gpu_tool.platform import host, locks
 
 
 def test_held_lock_excludes_second_handle_until_release(tmp_path):
@@ -61,7 +61,7 @@ def test_host_target_names_os_and_arch():
 def test_posix_non_contention_error_propagates(tmp_path):
     import os
 
-    from rdc_tool.platform import _posix
+    from gpu_tool.platform import _posix
 
     fd = os.open(tmp_path / 'closed.lock', os.O_CREAT | os.O_RDWR)
     os.close(fd)
@@ -72,7 +72,7 @@ def test_posix_non_contention_error_propagates(tmp_path):
 
 @pytest.mark.skipif(not host.IS_WINDOWS, reason='Windows lock primitive')
 def test_windows_access_denied_is_not_contention(monkeypatch, tmp_path):
-    from rdc_tool.platform import _windows
+    from gpu_tool.platform import _windows
 
     failure = OSError(errno.EACCES, 'denied')
     failure.winerror = 5
@@ -85,7 +85,7 @@ def test_windows_access_denied_is_not_contention(monkeypatch, tmp_path):
 
 @pytest.mark.skipif(not host.IS_WINDOWS, reason='Windows lock primitive')
 def test_windows_lock_violation_is_contention(monkeypatch, tmp_path):
-    from rdc_tool.platform import _windows
+    from gpu_tool.platform import _windows
 
     failure = OSError(errno.EACCES, 'locked')
     failure.winerror = 33

@@ -4,11 +4,11 @@ import asyncio
 
 import pytest
 
-from rdc_tool.runtime import dispatch, envelope, routing
-from rdc_tool.runtime.live_state import ExecutionContext
+from gpu_tool.runtime import dispatch, envelope, routing
+from gpu_tool.runtime.live_state import ExecutionContext
 
 
-def _execute_returning(monkeypatch, outcome: object, operation: str = "rd.test.result", **context) -> dict:
+def _execute_returning(monkeypatch, outcome: object, operation: str = "test.result", **context) -> dict:
     async def route(name: str, args: dict) -> object:
         return outcome
     monkeypatch.setattr(routing, "route", route)
@@ -18,7 +18,7 @@ def _execute_returning(monkeypatch, outcome: object, operation: str = "rd.test.r
 def test_success_metadata_survives_but_cannot_override_envelope_fields(monkeypatch) -> None:
     outcome = envelope.success(width=1920, height=1080, meta={"event_id": 202, "trace_id": "trc_untrusted",
                                                             "transport": "untrusted", "duration_ms": -1})
-    result = _execute_returning(monkeypatch, outcome, "rd.export.screenshot", transport="cli", trace_id="trc_meta_test")
+    result = _execute_returning(monkeypatch, outcome, "export.screenshot", transport="cli", trace_id="trc_meta_test")
 
     assert result["ok"] is True
     assert result["data"] == {"width": 1920, "height": 1080}
@@ -49,7 +49,7 @@ def test_anything_but_an_outcome_is_an_internal_error(monkeypatch, raw) -> None:
 
 def test_data_named_like_envelope_artifacts_stays_data(monkeypatch) -> None:
     listing = [{"artifact_path": "a.png"}]
-    result = _execute_returning(monkeypatch, envelope.success(artifacts=listing), "rd.util.list_artifacts")
+    result = _execute_returning(monkeypatch, envelope.success(artifacts=listing), "artifact.list")
 
     assert result["data"]["artifacts"] == listing
 

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool import cli, runtime_paths
-from rdc_tool.runtime_paths import HOST_LAYOUTS, UnsupportedHost
+from gpu_tool import cli, runtime_paths
+from gpu_tool.runtime_paths import HOST_LAYOUTS, UnsupportedHost
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -47,10 +47,10 @@ def test_doctor_reports_unsupported_host(monkeypatch, capsys):
 def test_python_children_import_this_installation_even_from_a_shadowing_cwd(tmp_path):
     import os
     import subprocess
-    shadow = tmp_path / "rdc_tool"
+    shadow = tmp_path / "gpu_tool"
     shadow.mkdir()
     (shadow / "__init__.py").write_text("raise ImportError('shadow package imported from the working directory')\n")
-    probe = runtime_paths.child_python_argv("rdc_tool.runtime_paths")
+    probe = runtime_paths.child_python_argv("gpu_tool.runtime_paths")
     assert probe[1] == "-P"
     result = subprocess.run(probe, cwd=tmp_path, env=runtime_paths.child_python_env(os.environ),
                             capture_output=True, text=True, timeout=60, check=False)

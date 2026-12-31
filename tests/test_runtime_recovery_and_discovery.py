@@ -6,11 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.core.session_manager import SessionError
-from rdc_tool.context_snapshot import clear_context_snapshot
-from rdc_tool.models import PatchResult
-from rdc_tool.runtime_state import clear_context_state, save_context_state
-from rdc_tool.runtime import action_index, context_records, dispatch, live_state, remote_target, renderdoc_api, runtime_lifecycle, session_recovery, settings
+from gpu_tool.core.session_manager import SessionError
+from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.models import PatchResult
+from gpu_tool.runtime_state import clear_context_state, save_context_state
+from gpu_tool.runtime import action_index, context_records, dispatch, live_state, remote_target, renderdoc_api, runtime_lifecycle, session_recovery, settings
 
 
 class _FakeRecoveryController:
@@ -140,21 +140,21 @@ def _reset_runtime_state() -> None:
 def test_operation_history_and_runtime_metrics_are_exposed() -> None:
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.update_context",
+            "session.update_context",
             {"key": "notes", "value": "history-check"},
             transport="test",
         )
     )
     assert payload["ok"] is True
 
-    history = asyncio.run(dispatch.dispatch_operation("rd.core.get_operation_history", {"max_items": 8}, transport="test"))
+    history = asyncio.run(dispatch.dispatch_operation("system.get_operation_history", {"max_items": 8}, transport="test"))
     assert history["ok"] is True
     operations = history["data"]["operations"]
     assert operations
     assert operations[0]["trace_id"].startswith("trc_")
     assert operations[0]["status"] in {"completed", "running"}
 
-    metrics = asyncio.run(dispatch.dispatch_operation("rd.core.get_runtime_metrics", {}, transport="test"))
+    metrics = asyncio.run(dispatch.dispatch_operation("system.get_runtime_metrics", {}, transport="test"))
     assert metrics["ok"] is True
     assert metrics["data"]["metrics"]["operation_count"] >= 2
     assert "operation_duration_summary" in metrics["data"]["metrics"]
@@ -164,80 +164,80 @@ def test_operation_history_and_runtime_metrics_are_exposed() -> None:
 def test_tool_discovery_query_and_graph_use_retained_operations() -> None:
     listed = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.core.list_tools",
-            {"namespace": "rd.core", "detail_level": "summary"},
+            "system.list_tools",
+            {"namespace": "system", "detail_level": "summary"},
             transport="test",
         )
     )
     assert listed["ok"] is True
     core_names = {tool["name"] for tool in listed["data"]["tools"]}
-    assert "rd.core.get_runtime_metrics" in core_names
-    assert "rd.core.list_tools" in core_names
-    assert "rd.core.search_tools" not in core_names
-    assert not any(name.startswith("rd.app.") for name in core_names)
+    assert "system.get_runtime_metrics" in core_names
+    assert "system.list_tools" in core_names
+    assert "system.search_tools" not in core_names
+    assert not any(name.startswith("app.") for name in core_names)
 
     searched = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.core.list_tools",
+            "system.list_tools",
             {"query": "pixel", "detail_level": "summary"},
             transport="test",
         )
     )
     assert searched["ok"] is True
     search_names = {tool["name"] for tool in searched["data"]["tools"]}
-    assert "rd.texture.get_pixel_history" in search_names
-    assert "rd.macro.explain_pixel" not in search_names
-    assert "rd.debug.pixel_history" not in search_names
-    assert not any(name.startswith("rd.app.") for name in search_names)
+    assert "texture.get_pixel_history" in search_names
+    assert "pipeline.explain_pixel" not in search_names
+    assert "shader_debug.pixel_history" not in search_names
+    assert not any(name.startswith("app.") for name in search_names)
 
     graph = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.core.get_tool_graph",
+            "system.get_tool_graph",
             {"query": "pixel"},
             transport="test",
         )
     )
     assert graph["ok"] is True
     assert not any(edge["type"] == "macro_expands_to" for edge in graph["data"]["edges"])
-    assert not any(tool["name"].startswith("rd.app.") for tool in graph["data"]["tools"])
+    assert not any(tool["name"].startswith("app.") for tool in graph["data"]["tools"])
     graph_names = {tool["name"] for tool in graph["data"]["tools"]}
-    assert "rd.texture.get_pixel_history" in graph_names
+    assert "texture.get_pixel_history" in graph_names
 
 
 def test_tool_discovery_intents_follow_export_and_analysis_boundaries() -> None:
     export_list = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.core.list_tools",
+            "system.list_tools",
             {"intent": "export", "detail_level": "summary"},
             transport="test",
         )
     )
     assert export_list["ok"] is True
     export_names = {tool["name"] for tool in export_list["data"]["tools"]}
-    assert {"rd.export.texture", "rd.export.buffer", "rd.export.mesh"} <= export_names
-    assert "rd.texture.save_to_file" not in export_names
-    assert "rd.buffer.save_to_file" not in export_names
-    assert "rd.mesh.export" not in export_names
+    assert {"export.texture", "export.buffer", "export.mesh"} <= export_names
+    assert "texture.save_to_file" not in export_names
+    assert "buffer.save_to_file" not in export_names
+    assert "mesh.export" not in export_names
 
     analysis_list = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.core.list_tools",
+            "system.list_tools",
             {"intent": "analysis", "detail_level": "summary"},
             transport="test",
         )
     )
     assert analysis_list["ok"] is True
     analysis_names = {tool["name"] for tool in analysis_list["data"]["tools"]}
-    assert {"rd.diag.scan_common_issues", "rd.texture.compute_stats", "rd.texture.get_pixel_history"} <= analysis_names
-    assert "rd.macro.explain_pixel" not in analysis_names
-    assert "rd.debug.pixel_history" not in analysis_names
-    assert not any(name.startswith("rd.analysis.") for name in analysis_names)
+    assert {"capture.scan_common_issues", "texture.compute_stats", "texture.get_pixel_history"} <= analysis_names
+    assert "pipeline.explain_pixel" not in analysis_names
+    assert "shader_debug.pixel_history" not in analysis_names
+    assert not any(name.startswith("analysis.") for name in analysis_names)
 
 
 def test_tool_discovery_default_priority_and_navigation_projection_hints() -> None:
     listed = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.core.list_tools",
+            "system.list_tools",
             {"detail_level": "summary"},
             transport="test",
         )
@@ -245,21 +245,21 @@ def test_tool_discovery_default_priority_and_navigation_projection_hints() -> No
     assert listed["ok"] is True
     tools = listed["data"]["tools"]
     ordered_names = [tool["name"] for tool in tools]
-    from rdc_tool.operation_definitions import OPERATIONS
+    from gpu_tool.operation_definitions import OPERATIONS
     assert len(ordered_names) == len(set(ordered_names)) == len(OPERATIONS)
     assert set(ordered_names) == {item["name"] for item in OPERATIONS}
-    assert "rd.macro.scan_pipeline_state" in ordered_names
-    assert "rd.macro.explain_pixel" not in ordered_names
+    assert "pipeline.scan_state" in ordered_names
+    assert "pipeline.explain_pixel" not in ordered_names
 
     vfs_list = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.core.list_tools",
+            "system.list_tools",
             {"role": "navigation", "detail_level": "summary"},
             transport="test",
         )
     )
     assert vfs_list["ok"] is True
-    vfs_tool = next(tool for tool in vfs_list["data"]["tools"] if tool["name"] == "rd.vfs.ls")
+    vfs_tool = next(tool for tool in vfs_list["data"]["tools"] if tool["name"] == "vfs.ls")
     assert vfs_tool["role"] == "navigation"
     assert isinstance(vfs_tool["discovery_rank"], int)
     assert vfs_tool["supports_projection"] == {"tabular": True}
@@ -268,23 +268,23 @@ def test_tool_discovery_default_priority_and_navigation_projection_hints() -> No
 
     browse_search = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.core.list_tools",
+            "system.list_tools",
             {"query": "browse", "detail_level": "summary"},
             transport="test",
         )
     )
     assert browse_search["ok"] is True
-    assert browse_search["data"]["tools"][0]["name"].startswith("rd.vfs.")
+    assert browse_search["data"]["tools"][0]["name"].startswith("vfs.")
 
     tsv_search = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.core.list_tools",
+            "system.list_tools",
             {"query": "tsv", "detail_level": "summary"},
             transport="test",
         )
     )
     assert tsv_search["ok"] is True
-    assert tsv_search["data"]["tools"][0]["name"] == "rd.vfs.ls"
+    assert tsv_search["data"]["tools"][0]["name"] == "vfs.ls"
     assert tsv_search["data"]["tools"][0]["supports_projection"] == {"tabular": True}
 
 
@@ -336,7 +336,7 @@ def test_session_resume_restores_persisted_local_session(monkeypatch: pytest.Mon
     monkeypatch.setattr(renderdoc_api, "_offload", _inline_offload)
     live_state._session_manager = fake_manager
 
-    payload = asyncio.run(dispatch.dispatch_operation("rd.session.get_context", {}, transport="test"))
+    payload = asyncio.run(dispatch.dispatch_operation("session.get_context", {}, transport="test"))
 
     assert payload["ok"] is True
     assert payload["data"]["current_session_id"] == "sess_resume"
@@ -402,7 +402,7 @@ def test_get_context_defers_remote_session_recovery(monkeypatch: pytest.MonkeyPa
     live_state._session_manager = fake_manager
 
     asyncio.run(session_recovery._recover_context_sessions("default"))
-    payload = asyncio.run(dispatch.dispatch_operation("rd.session.get_context", {}, transport="test"))
+    payload = asyncio.run(dispatch.dispatch_operation("session.get_context", {}, transport="test"))
 
     assert payload["ok"] is True
     assert payload["data"]["current_session_id"] == "sess_remote"
@@ -490,7 +490,7 @@ def test_session_resume_reapplies_persisted_shader_replacements(
     live_state._session_manager = fake_manager
     live_state._patch_engine = fake_patch_engine
 
-    payload = asyncio.run(dispatch.dispatch_operation("rd.session.resume", {"session_id": "sess_resume"}, transport="test"))
+    payload = asyncio.run(dispatch.dispatch_operation("session.resume", {"session_id": "sess_resume"}, transport="test"))
 
     assert payload["ok"] is True
     assert fake_patch_engine.calls
@@ -609,7 +609,7 @@ def test_session_resume_restores_persisted_remote_session_and_metadata(
     monkeypatch.setattr(session_recovery, "_restore_remote_handle_from_session_record", _fake_restore_remote)
     live_state._session_manager = fake_manager
 
-    payload = asyncio.run(dispatch.dispatch_operation("rd.session.resume", {"session_id": "sess_remote"}, transport="test"))
+    payload = asyncio.run(dispatch.dispatch_operation("session.resume", {"session_id": "sess_remote"}, transport="test"))
 
     assert payload["ok"] is True
     assert payload["data"]["current_session_id"] == "sess_remote"
@@ -817,7 +817,7 @@ def test_dispatch_operation_preserves_session_error_details(monkeypatch: pytest.
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.capture.open_replay",
+            "capture.open_replay",
             {"capture_file_id": "capf_remote"},
             transport="test",
         )
@@ -847,12 +847,12 @@ def test_session_select_switches_pointer_without_dropping_other_sessions(tmp_pat
     context_records._set_context_runtime_session("sess_a", capture_file_id="capf_a", backend_type="local", frame_index=0, active_event_id=11)
     context_records._set_context_runtime_session("sess_b", capture_file_id="capf_b", backend_type="local", frame_index=0, active_event_id=22)
 
-    listed = asyncio.run(dispatch.dispatch_operation("rd.session.list_sessions", {}, transport="test"))
+    listed = asyncio.run(dispatch.dispatch_operation("session.list_sessions", {}, transport="test"))
     assert listed["ok"] is True
     assert len(listed["data"]["sessions"]) == 2
     assert listed["data"]["current_session_id"] == "sess_b"
 
-    selected = asyncio.run(dispatch.dispatch_operation("rd.session.select_session", {"session_id": "sess_a"}, transport="test"))
+    selected = asyncio.run(dispatch.dispatch_operation("session.select_session", {"session_id": "sess_a"}, transport="test"))
     assert selected["ok"] is True
     assert selected["data"]["current_session_id"] == "sess_a"
     assert len(selected["data"]["sessions"]) == 2
@@ -875,7 +875,7 @@ def test_open_replay_rejects_estimated_memory_limit(tmp_path: Path) -> None:
         }
     )
 
-    payload = asyncio.run(dispatch.dispatch_operation("rd.capture.open_replay", {"capture_file_id": "capf_limit", "options": {}}, transport="test"))
+    payload = asyncio.run(dispatch.dispatch_operation("capture.open_replay", {"capture_file_id": "capf_limit", "options": {}}, transport="test"))
 
     assert payload["ok"] is False
     assert payload["error"]["code"] == "replay_memory_limit_exceeded"
@@ -907,7 +907,7 @@ def test_open_replay_uses_default_event_picker_for_initial_active_event(
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.capture.open_replay",
+            "capture.open_replay",
             {"capture_file_id": "capf_preview", "options": {}},
             transport="test",
         )

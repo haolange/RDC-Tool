@@ -13,10 +13,10 @@ SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 if str(SCRIPT_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPT_ROOT))
 
-from rdc_tool.host_tools import HostToolUnavailableError, resolve_host_tool
-from rdc_tool.platform import preview as platform_preview
-from rdc_tool.platform import process
-from rdc_tool.runtime_paths import artifacts_dir, host_layout, logs_dir
+from gpu_tool.host_tools import HostToolUnavailableError, resolve_host_tool
+from gpu_tool.platform import preview as platform_preview
+from gpu_tool.platform import process
+from gpu_tool.runtime_paths import artifacts_dir, host_layout, logs_dir
 
 
 DEFAULT_LOCAL_MARKERS = ["RenderGBuffer", "RenderForward"]
@@ -192,7 +192,7 @@ def _capture_desktop_image(path: Path) -> Optional[str]:
 
 
 def _find_preview_window_rect(context_id: str) -> Optional[tuple[int, int, int, int]]:
-    return platform_preview.find_window_rect("RDC-Tool Preview [", f"[{context_id}]")
+    return platform_preview.find_window_rect("GPU Tool Preview [", f"[{context_id}]")
 
 
 def _capture_preview_window(context_id: str, path: Path) -> Optional[str]:
@@ -269,11 +269,11 @@ def _write_report(report: Dict[str, Any], out_json: Path, out_md: Path) -> None:
 
 
 def _set_active(context: str, session_id: str, event_id: int) -> None:
-    _call(context, "rd.event.set_active", {"session_id": session_id, "event_id": int(event_id)})
+    _call(context, "event.set_active", {"session_id": session_id, "event_id": int(event_id)})
 
 
 def _preview_status(context: str) -> Dict[str, Any]:
-    payload = _call(context, "rd.session.get_context", {})
+    payload = _call(context, "session.get_context", {})
     return dict(payload.get("data") or {})
 
 
@@ -283,7 +283,7 @@ def _step_draws(context: str, session_id: str, draws: List[Dict[str, Any]], *, h
         event_id = int(draw.get("event_id") or draw.get("eventId") or 0)
         if event_id <= 0:
             continue
-        payload = _call(context, "rd.event.set_active", {"session_id": session_id, "event_id": event_id})
+        payload = _call(context, "event.set_active", {"session_id": session_id, "event_id": event_id})
         hop_log.append(
             {
                 "event_id": event_id,
@@ -309,7 +309,7 @@ def _export_screenshot_for_draws(
             continue
         payload = _call(
             context,
-            "rd.export.screenshot",
+            "export.screenshot",
             {
                 "session_id": session_id,
                 "event_id": event_id,
@@ -343,13 +343,13 @@ def _smoke_preview_draw_sequence(
     if not draws:
         return {"name": scenario_name, "status": "issue", "message": "no_draws"}
     _set_active(context, session_id, _event_id(draws[0]))
-    _call(context, "rd.session.open_preview", {})
+    _call(context, "session.open_preview", {})
     hop_log = _step_draws(context, session_id, draws, hop_delay_ms=hop_delay_ms)
     safe_name = _normalize_name(scenario_name)
     shot_path = artifact_dir / f"{safe_name}_rt0.png"
     screenshot, screenshot_event_id, screenshot_attempts = _export_screenshot_for_draws(context, session_id, draws, shot_path)
     _set_active(context, session_id, screenshot_event_id)
-    _call(context, "rd.session.open_preview", {})
+    _call(context, "session.open_preview", {})
     context_snapshot = _preview_status(context)
     preview_state = str((context_snapshot.get("preview") or {}).get("state") or "")
     if preview_state != "live":
@@ -402,12 +402,12 @@ def _smoke_local(
     _context_clear(daemon_context)
     _daemon_action(daemon_context, "stop", expect_ok=False)
     try:
-        _call(daemon_context, "rd.core.init", {})
-        capture = _call(daemon_context, "rd.capture.open_file", {"file_path": str(capture_path)})
+        _call(daemon_context, "system.init", {})
+        capture = _call(daemon_context, "capture.open_file", {"file_path": str(capture_path)})
         capture_file_id = str((capture.get("data") or {}).get("capture_file_id") or "")
-        replay = _call(daemon_context, "rd.capture.open_replay", {"capture_file_id": capture_file_id})
+        replay = _call(daemon_context, "capture.open_replay", {"capture_file_id": capture_file_id})
         session_id = str((replay.get("data") or {}).get("session_id") or "")
-        tree = _call(daemon_context, "rd.event.get_action_tree", {"session_id": session_id, "max_depth": 32, "max_nodes": 30000})
+        tree = _call(daemon_context, "event.get_action_tree", {"session_id": session_id, "max_depth": 32, "max_nodes": 30000})
         root = dict((tree.get("data") or {}).get("root") or {})
         flat_nodes = _flatten_actions(root.get("children") or [])
         scenarios: List[Dict[str, Any]] = []
@@ -448,8 +448,8 @@ def _smoke_local(
                         hop_delay_ms=hop_delay_ms,
                     )
                 )
-        _call(daemon_context, "rd.session.close_preview", {}, expect_ok=False)
-        _call(daemon_context, "rd.core.shutdown", {}, expect_ok=False)
+        _call(daemon_context, "session.close_preview", {}, expect_ok=False)
+        _call(daemon_context, "system.shutdown", {}, expect_ok=False)
         result["status"] = "pass" if any(item.get("status") == "pass" for item in scenarios) else "issue"
         result["message"] = ""
         result["scenarios"] = scenarios
@@ -490,10 +490,10 @@ def _smoke_remote(
     _context_clear(daemon_context)
     _daemon_action(daemon_context, "stop", expect_ok=False)
     try:
-        _call(daemon_context, "rd.core.init", {})
+        _call(daemon_context, "system.init", {})
         remote_connect = _call(
             daemon_context,
-            "rd.remote.connect",
+            "renderdoc.connect",
             {
                 "options": {
                     "transport": "adb_android",
@@ -502,16 +502,16 @@ def _smoke_remote(
             },
         )
         remote_id = str((remote_connect.get("data") or {}).get("remote_id") or "")
-        _call(daemon_context, "rd.remote.ping", {"remote_id": remote_id})
-        capture = _call(daemon_context, "rd.capture.open_file", {"file_path": str(capture_path)})
+        _call(daemon_context, "renderdoc.ping", {"remote_id": remote_id})
+        capture = _call(daemon_context, "capture.open_file", {"file_path": str(capture_path)})
         capture_file_id = str((capture.get("data") or {}).get("capture_file_id") or "")
         replay = _call(
             daemon_context,
-            "rd.capture.open_replay",
+            "capture.open_replay",
             {"capture_file_id": capture_file_id, "options": {"remote_id": remote_id}},
         )
         session_id = str((replay.get("data") or {}).get("session_id") or "")
-        tree = _call(daemon_context, "rd.event.get_action_tree", {"session_id": session_id, "max_depth": 32, "max_nodes": 30000})
+        tree = _call(daemon_context, "event.get_action_tree", {"session_id": session_id, "max_depth": 32, "max_nodes": 30000})
         root = dict((tree.get("data") or {}).get("root") or {})
         flat_nodes = _flatten_actions(root.get("children") or [])
         draws = _first_draws(flat_nodes, max_count=10)
@@ -532,8 +532,8 @@ def _smoke_remote(
         result["status"] = "pass"
         result["message"] = ""
         result["scenarios"] = [scenario]
-        _call(daemon_context, "rd.session.close_preview", {}, expect_ok=False)
-        _call(daemon_context, "rd.core.shutdown", {}, expect_ok=False)
+        _call(daemon_context, "session.close_preview", {}, expect_ok=False)
+        _call(daemon_context, "system.shutdown", {}, expect_ok=False)
         return result
     except Exception as exc:
         result["status"] = "issue"
@@ -560,7 +560,7 @@ def main() -> int:
     parser.add_argument("--daemon-context-prefix", default="preview-geometry-smoke")
     parser.add_argument("--local-marker-hints", default=",".join(DEFAULT_LOCAL_MARKERS))
     parser.add_argument("--hop-delay-ms", type=int, default=50)
-    parser.add_argument("--remote-device-serial", default=str(os.environ.get("RDC_TOOL_REMOTE_DEVICE_SERIAL") or ""))
+    parser.add_argument("--remote-device-serial", default=str(os.environ.get("GPU_TOOL_REMOTE_DEVICE_SERIAL") or ""))
     args = parser.parse_args()
 
     artifact_dir = Path(args.artifact_dir).resolve()

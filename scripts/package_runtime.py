@@ -25,12 +25,12 @@ SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 if str(SCRIPT_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPT_ROOT))
 
-from rdc_tool import runtime_identity  # noqa: E402
-from rdc_tool.host_tools import bundled_host_files  # noqa: E402
-from rdc_tool.io_utils import sha256_file  # noqa: E402
-from rdc_tool.platform import process  # noqa: E402
-from rdc_tool.platform import host as platform_host  # noqa: E402
-from rdc_tool.runtime_paths import HOST_LAYOUTS, HostLayout, tools_root  # noqa: E402
+from gpu_tool import runtime_identity  # noqa: E402
+from gpu_tool.host_tools import bundled_host_files  # noqa: E402
+from gpu_tool.io_utils import sha256_file  # noqa: E402
+from gpu_tool.platform import process  # noqa: E402
+from gpu_tool.platform import host as platform_host  # noqa: E402
+from gpu_tool.runtime_paths import HOST_LAYOUTS, HostLayout, tools_root  # noqa: E402
 from scripts._shared import ensure_within_root, resolve_repo_path, task_directory, write_text  # noqa: E402
 from scripts.distribution_metadata import write_distribution_metadata  # noqa: E402
 
@@ -348,7 +348,7 @@ def _assemble_runtime(root: Path, staged_root: Path, args: argparse.Namespace, w
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Assemble this host's rdc-tool runtime")
+    parser = argparse.ArgumentParser(description="Assemble this host's gpu-tool runtime")
     parser.add_argument("--host", default=platform_host.host_target(), choices=sorted(HOST_LAYOUTS),
                         help="Runtime layout to assemble; must be this host, whose interpreter installs the dependencies")
     parser.add_argument("--source", dest="renderdoc_source", default="",

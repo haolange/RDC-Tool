@@ -5,9 +5,9 @@ from enum import IntEnum
 from types import SimpleNamespace
 
 import pytest
-from rdc_tool.core import patch_engine
-from rdc_tool.runtime import live_state, renderdoc_api, replay_access, truth_matrix
-from rdc_tool.runtime.operations import shader as shader_ops
+from gpu_tool.core import patch_engine
+from gpu_tool.runtime import live_state, renderdoc_api, replay_access, truth_matrix
+from gpu_tool.runtime.operations import shader as shader_ops
 
 
 class Encoding(IntEnum):
@@ -72,7 +72,7 @@ def test_raw_asm_compiles_as_native_spirv_build_input(compile_env, tmp_path):
 
 @pytest.mark.parametrize("stage", ["assembly", "validation"])
 def test_dxil_prebuild_failure_reports_native_diagnostics_and_preserves_replay(compile_env, monkeypatch, stage):
-    from rdc_tool.platform.dxc import DxcError
+    from gpu_tool.platform.dxc import DxcError
     controller, calls = compile_env
     controller.GetTargetShaderEncodings = lambda: [Encoding.DXIL]
     def fail(*args):
@@ -89,7 +89,7 @@ def test_dxil_prebuild_failure_reports_native_diagnostics_and_preserves_replay(c
 
 
 def test_dxil_missing_toolchain_is_capability_failure_without_replay_effects(compile_env, monkeypatch):
-    from rdc_tool.host_tools import HostToolUnavailableError
+    from gpu_tool.host_tools import HostToolUnavailableError
     controller, calls = compile_env
     controller.GetTargetShaderEncodings = lambda: [Encoding.DXIL]
     def missing(*args):
@@ -150,7 +150,7 @@ def test_spirv_tools_use_scoped_runtime_and_cleanup(monkeypatch, tmp_path, opera
     from pathlib import Path
     root = tmp_path / "owned-runtime"
     monkeypatch.setattr(patch_engine, "cli_runtime_dir", lambda: root)
-    from rdc_tool import host_tools
+    from gpu_tool import host_tools
     monkeypatch.setattr(host_tools, "resolve_host_tool", lambda name: Path(name))
     paths = []
     def run(argv, **kwargs):

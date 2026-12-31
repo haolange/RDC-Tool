@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a self-contained release zip of rdc-tool for this host."""
+"""Build a self-contained release zip of gpu-tool for this host."""
 
 from __future__ import annotations
 
@@ -17,19 +17,19 @@ SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 if str(SCRIPT_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPT_ROOT))
 
-from rdc_tool import __version__ as TOOL_VERSION
-from rdc_tool.io_utils import sha256_file
-from rdc_tool.platform import host as platform_host
-from rdc_tool.runtime_identity import ANDROID_TARGETS, RECEIPT_PATH, native_manifest_status
-from rdc_tool.runtime_paths import host_layout, tools_root
+from gpu_tool import __version__ as TOOL_VERSION
+from gpu_tool.io_utils import sha256_file
+from gpu_tool.platform import host as platform_host
+from gpu_tool.runtime_identity import ANDROID_TARGETS, RECEIPT_PATH, native_manifest_status
+from gpu_tool.runtime_paths import host_layout, tools_root
 from scripts._shared import task_directory, write_text
 
 
-PACKAGE_PREFIX = "rdc-tool"
-ENTRYPOINTS = ["bin/rdc-tool.cmd", "bin/rdc-tool", "cli/run_cli.py", "install.cmd"]
+PACKAGE_PREFIX = "gpu-tool"
+ENTRYPOINTS = ["bin/gpu-tool.cmd", "bin/gpu-tool", "cli/run_cli.py", "install.cmd"]
 # The SBOM document identifier names the document kind, not a format revision;
 # the package version travels in the SBOM's own "version" field.
-SBOM_SCHEMA = "rdc-tool.sbom"
+SBOM_SCHEMA = "gpu-tool.sbom"
 EXCLUDE_DIRS = {
     ".git",
     ".mypy_cache",
@@ -50,7 +50,7 @@ RELEASE_ROOT_FILES = {
     "THIRD_PARTY_NOTICES.md",
     "README.md",
     "pyproject.toml",
-    "bin/rdc-tool.cmd",
+    "bin/gpu-tool.cmd",
     "install.cmd",
 }
 RELEASE_DIRS = {
@@ -58,7 +58,7 @@ RELEASE_DIRS = {
     "binaries",
     "cli",
     "docs",
-    "rdc_tool",
+    "gpu_tool",
     "scripts",
     "spec",
 }
@@ -127,7 +127,7 @@ def _copy_release_tree(root: Path, staging_root: Path, *, runtime_root: Path | N
 
 
 def _license_inventory(staging_root: Path) -> list[dict[str, str]]:
-    rows = [{"name": "rdc-tool", "version": TOOL_VERSION, "license": "Apache-2.0", "path": "LICENSE"}]
+    rows = [{"name": "gpu-tool", "version": TOOL_VERSION, "license": "Apache-2.0", "path": "LICENSE"}]
     layout = host_layout()
     site_packages = staging_root / layout.runtime_dir / layout.python["site_packages"]
     if not site_packages.is_dir():
@@ -176,7 +176,7 @@ def _write_release_metadata(staging_root: Path, files: list[dict[str, object]], 
         "version": TOOL_VERSION,
         "platform": platform_host.host_target(),
         "source_revision": revision,
-        "public_commands": ["rdc-tool"],
+        "public_commands": ["gpu-tool"],
         "entrypoints": ENTRYPOINTS,
         "file_count": len(files),
         "files": files,
@@ -307,8 +307,8 @@ def _accept_release(staged_zip: Path, package_path: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build rdc-tool release package")
-    parser.add_argument("--out-dir", default="dist", help="Output directory under the rdc-tool root")
+    parser = argparse.ArgumentParser(description="Build gpu-tool release package")
+    parser.add_argument("--out-dir", default="dist", help="Output directory under the gpu-tool root")
     parser.add_argument("--version", default=TOOL_VERSION, help="Expected package version")
     parser.add_argument("--candidate-dir", default="", help="Build a non-release local validation directory under intermediate/ or dist/")
     parser.add_argument("--runtime-root", default="", help="Candidate-only verified runtime root under intermediate/ or dist/")
@@ -351,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
             if source.stat().st_size != item["size"] or sha256_file(source) != item["sha256"]:
                 raise RuntimeError(f"Release input changed while packaging: {item['path']}")
         report = [
-            "# rdc-tool Release Report", "",
+            "# gpu-tool Release Report", "",
             f"- version: {TOOL_VERSION}", f"- platform: {platform_host.host_target()}",
             f"- package: {package_path}", f"- sha256: {sha}",
             f"- files: {len(files)}", "",

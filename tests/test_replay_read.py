@@ -3,8 +3,8 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from rdc_tool.core.replay_read import InitialContentsUnavailable, ReplayRestoreError, initial_provenance, preserving_event
-from rdc_tool.runtime_catalog import validate_operation_arguments
+from gpu_tool.core.replay_read import InitialContentsUnavailable, ReplayRestoreError, initial_provenance, preserving_event
+from gpu_tool.runtime_catalog import validate_operation_arguments
 
 
 def test_read_failure_restores_event_before_propagating():
@@ -64,15 +64,15 @@ def test_restore_failure_never_returns_success():
 
 def test_api_query_exclusive_selection_and_bounds():
     valid = {"session_id": "s", "chunk_indices": [0]}
-    validate_operation_arguments("rd.event.get_api_calls", valid)
+    validate_operation_arguments("event.get_api_calls", valid)
     for invalid in ({"session_id": "s"}, {**valid, "event_id": 1},
                     {**valid, "chunk_indices": []}, {**valid, "chunk_indices": [0] * 1025}):
         with pytest.raises(ValueError):
-            validate_operation_arguments("rd.event.get_api_calls", invalid)
+            validate_operation_arguments("event.get_api_calls", invalid)
 
 
-@pytest.mark.parametrize("operation,resource", [("rd.texture.get_data", "texture_id"),
-                                               ("rd.buffer.get_data", "buffer_id")])
+@pytest.mark.parametrize("operation,resource", [("texture.get_data", "texture_id"),
+                                               ("buffer.get_data", "buffer_id")])
 def test_initial_state_rejects_event_override(operation, resource):
     with pytest.raises(ValueError):
         validate_operation_arguments(operation, {"session_id": "s", resource: "1",

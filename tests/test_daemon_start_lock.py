@@ -12,14 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool import cli
-from rdc_tool.daemon import client
-from rdc_tool.platform import locks
+from gpu_tool import cli
+from gpu_tool.daemon import client
+from gpu_tool.platform import locks
 
 
 @pytest.fixture(autouse=True)
 def lock_dir(monkeypatch, tmp_path):
-    monkeypatch.setenv('RDC_TOOL_INTERMEDIATE_ROOT', str(tmp_path))
+    monkeypatch.setenv('GPU_TOOL_INTERMEDIATE_ROOT', str(tmp_path))
 
 
 class FakeBackend:
@@ -78,7 +78,7 @@ def test_timeout_never_enters_startup_or_unlocks(monkeypatch, fake_clock):
         client.ensure_daemon(context='busy')
     assert fake_clock[0] == pytest.approx(.125)
     assert set(backend.calls) == {'try'}
-    payload = cli._exception_error_payload('rdc_tool.cli', caught.value)
+    payload = cli._exception_error_payload('gpu_tool.cli', caught.value)
     assert payload['error']['code'] == 'daemon_start_lock_timeout'
     assert caught.value.details['waiting_for'] == 'file_lock'
     assert caught.value.details['elapsed_seconds'] == pytest.approx(.125)
@@ -163,7 +163,7 @@ def test_cli_start_timeout_does_not_clean_state(monkeypatch, capsys):
     def timeout(**kw):
         raise client.DaemonStartLockTimeout('cli-busy', 'file_lock', 30.0, 30)
     monkeypatch.setattr(cli, 'ensure_daemon', timeout)
-    monkeypatch.setattr(sys, 'argv', ['rdc-tool', '--daemon-context', 'cli-busy', 'daemon', 'start'])
+    monkeypatch.setattr(sys, 'argv', ['gpu-tool', '--daemon-context', 'cli-busy', 'daemon', 'start'])
     with pytest.raises(SystemExit) as caught:
         cli.main()
     assert caught.value.code == cli.EXIT_RUNTIME_ERR
@@ -175,8 +175,8 @@ _CHILD = r'''
 import json,os,sys,time
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])
-from rdc_tool.daemon import client
-from rdc_tool.platform import process
+from gpu_tool.daemon import client
+from gpu_tool.platform import process
 mode=sys.argv[3]
 if mode=='hold':
  with client._locked_daemon_start('shared'):
@@ -209,8 +209,8 @@ else:
 
 def _spawn(tmp_path, mode):
     root = Path(__file__).resolve().parents[1]
-    env = dict(os.environ, RDC_TOOL_INTERMEDIATE_ROOT=str(tmp_path))
-    state = tmp_path / 'runtime' / 'rdc_tool_cli'
+    env = dict(os.environ, GPU_TOOL_INTERMEDIATE_ROOT=str(tmp_path))
+    state = tmp_path / 'runtime' / 'gpu_tool_cli'
     return subprocess.Popen([sys.executable, '-u', '-c', _CHILD, str(root), str(state), mode, str(os.getpid())],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
 
@@ -233,8 +233,8 @@ def _line(process, timeout=20):
 
 def _stop_forensics(context):
     """What the OS reports about a daemon whose stop could not be confirmed."""
-    from rdc_tool.daemon import state as daemon_state
-    from rdc_tool.platform import process
+    from gpu_tool.daemon import state as daemon_state
+    from gpu_tool.platform import process
     try:
         state = daemon_state.load_state(context)
     except Exception as exc:  # noqa: BLE001 - reported, not handled
@@ -315,7 +315,7 @@ def test_process_owner_exit_releases_lock(tmp_path):
 
 
 def test_slow_real_daemon_is_reused_across_processes(monkeypatch, tmp_path):
-    monkeypatch.setenv('RDC_TOOL_INTERMEDIATE_ROOT', str(tmp_path))
+    monkeypatch.setenv('GPU_TOOL_INTERMEDIATE_ROOT', str(tmp_path))
     owner = _spawn(tmp_path, 'slow')
     waiter = None
     try:
@@ -340,8 +340,8 @@ def test_slow_real_daemon_is_reused_across_processes(monkeypatch, tmp_path):
 
 
 def test_process_default_deadline_preserves_slow_live_owner(monkeypatch, tmp_path):
-    from rdc_tool.platform import process
-    monkeypatch.setenv('RDC_TOOL_INTERMEDIATE_ROOT', str(tmp_path))
+    from gpu_tool.platform import process
+    monkeypatch.setenv('GPU_TOOL_INTERMEDIATE_ROOT', str(tmp_path))
     owner = _spawn(tmp_path, 'slow')
     waiter = None
     try:

@@ -15,21 +15,21 @@ SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 if str(SCRIPT_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPT_ROOT))
 
-from rdc_tool.platform import process
-from rdc_tool.platform import host as platform_host
-from rdc_tool.python_runtime import bundled_python_executable, validate_bundled_python_layout
-from rdc_tool.runtime_catalog import catalog_payload
-from rdc_tool.runtime_identity import native_manifest_status
+from gpu_tool.platform import process
+from gpu_tool.platform import host as platform_host
+from gpu_tool.python_runtime import bundled_python_executable, validate_bundled_python_layout
+from gpu_tool.runtime_catalog import catalog_payload
+from gpu_tool.runtime_identity import native_manifest_status
 from scripts import package_release as release_packager
 from scripts._shared import run_subprocess, write_text
 from scripts.generate_tool_reference import generate_tool_reference
 from scripts.release_runtime import isolated_release_runtime
-from rdc_tool.io_utils import sha256_file
-from rdc_tool.runtime_paths import binaries_root, host_layout, tools_root
+from gpu_tool.io_utils import sha256_file
+from gpu_tool.runtime_paths import binaries_root, host_layout, tools_root
 
 
 REQUIRED_DIRS = [
-    "rdc_tool",
+    "gpu_tool",
     "bin",
     "cli",
     "spec",
@@ -41,12 +41,12 @@ REQUIRED_FILES = [
     "pyproject.toml",
     "CHANGELOG.md",
     "THIRD_PARTY_NOTICES.md",
-    "docs/rdc-tool-native-agent-playbook.md",
+    "docs/gpu-tool-native-agent-playbook.md",
     "docs/tool-reference.md",
 ]
 
 BASH_SMOKE_LOG = "intermediate/logs/smoke_cli.log"
-PUBLIC_COMMAND = "rdc-tool"
+PUBLIC_COMMAND = "gpu-tool"
 BUILD_ONLY_SUFFIXES = {".pdb", ".lib", ".exp", ".ilk", ".h"}
 USER_DOCS = [
     "README.md",
@@ -141,7 +141,7 @@ def _check_manifest(root: Path) -> tuple[bool, str]:
 
 
 def _check_bundled_host_tools() -> tuple[bool, str]:
-    from rdc_tool.host_tools import validate_bundled_host_tools
+    from gpu_tool.host_tools import validate_bundled_host_tools
     ok, failures = validate_bundled_host_tools()
     return ok, "; ".join(failures) if failures else "bundled ADB and SPIR-V tools verified"
 
@@ -174,9 +174,9 @@ def _check_user_docs_no_python_bootstrap(root: Path) -> tuple[bool, str]:
 
 
 def _check_help_uses_public_command(help_text: str) -> tuple[bool, str]:
-    if "usage: rdc-tool" not in help_text:
-        return False, "help output does not advertise usage: rdc-tool"
-    return True, "help output advertises rdc-tool"
+    if "usage: gpu-tool" not in help_text:
+        return False, "help output does not advertise usage: gpu-tool"
+    return True, "help output advertises gpu-tool"
 
 
 def _check_catalog_public_surface(root: Path) -> tuple[bool, str]:
@@ -247,7 +247,7 @@ def _find_release_package(root: Path, raw_package: str) -> Path | None:
     dist = root / "dist"
     if not dist.is_dir():
         return None
-    packages = sorted(dist.glob(f"rdc-tool-*-{platform_host.host_target()}.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
+    packages = sorted(dist.glob(f"gpu-tool-*-{platform_host.host_target()}.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
     return packages[0].resolve() if packages else None
 
 
@@ -261,7 +261,7 @@ def _check_release_package(root: Path, *, raw_package: str, required: bool) -> t
     package_path = _find_release_package(root, raw_package)
     if package_path is None:
         if required:
-            return False, f"missing release package under dist/rdc-tool-*-{platform_host.host_target()}.zip"
+            return False, f"missing release package under dist/gpu-tool-*-{platform_host.host_target()}.zip"
         return True, "release package check skipped; pass --require-release-package for GA"
     if not package_path.is_file():
         return False, f"release package not found: {package_path}"
@@ -294,7 +294,7 @@ def _release_source_manifest(root: Path) -> list[dict[str, object]]:
 def _check_package_matches_source(root: Path, package_path: Path) -> tuple[bool, str]:
     try:
         with zipfile.ZipFile(package_path, "r") as archive:
-            payload = json.loads(archive.read("rdc-tool/RELEASE_MANIFEST.json").decode("utf-8"))
+            payload = json.loads(archive.read("gpu-tool/RELEASE_MANIFEST.json").decode("utf-8"))
     except Exception as exc:
         return False, f"release package manifest unreadable: {exc}"
 
@@ -342,7 +342,7 @@ def _run_gate(argv: list[str] | None = None) -> tuple[list[tuple[str, bool, str]
     parser.add_argument(
         "--require-release-package",
         action="store_true",
-        help="Fail unless a verified rdc-tool release package for this host exists.",
+        help="Fail unless a verified gpu-tool release package for this host exists.",
     )
     parser.add_argument(
         "--release-package",
@@ -380,33 +380,33 @@ def _run_gate(argv: list[str] | None = None) -> tuple[list[tuple[str, bool, str]
     results.append(("manifest:bundled-python", ok_bundled_python, bundled_python_detail))
 
     ok_public_help, public_help = _run_public_command(["--help"], cwd=root)
-    results.append(("entry:rdc-tool --help", ok_public_help, public_help))
+    results.append(("entry:gpu-tool --help", ok_public_help, public_help))
     ok_help_contract, help_contract = _check_help_uses_public_command(public_help)
     results.append(("help:public-command", ok_public_help and ok_help_contract, help_contract))
     ok_public_doctor, public_doctor = _run_public_command(["--json", "doctor"], cwd=root)
-    results.append(("entry:rdc-tool --json doctor", ok_public_doctor, public_doctor))
+    results.append(("entry:gpu-tool --json doctor", ok_public_doctor, public_doctor))
     ok_public_version, public_version = _run_public_command(["--version"], cwd=root)
-    results.append(("entry:rdc-tool --version", ok_public_version, public_version))
+    results.append(("entry:gpu-tool --version", ok_public_version, public_version))
     ok_public_version_json, public_version_json = _run_public_command(["version", "--json"], cwd=root)
-    results.append(("entry:rdc-tool version --json", ok_public_version_json, public_version_json))
+    results.append(("entry:gpu-tool version --json", ok_public_version_json, public_version_json))
     ok_public_tools, public_tools = _run_public_command(["tools", "list", "--json"], cwd=root)
-    results.append(("entry:rdc-tool tools list --json", ok_public_tools, public_tools))
+    results.append(("entry:gpu-tool tools list --json", ok_public_tools, public_tools))
     ok_context_status, context_status = _run_public_command(["context", "status", "--json"], cwd=root)
-    results.append(("entry:rdc-tool context status --json", ok_context_status, context_status))
+    results.append(("entry:gpu-tool context status --json", ok_context_status, context_status))
     ok_context_list, context_list = _run_public_command(["context", "list", "--json"], cwd=root)
-    results.append(("entry:rdc-tool context list --json", ok_context_list, context_list))
+    results.append(("entry:gpu-tool context list --json", ok_context_list, context_list))
     ok_context_update, context_update = _run_public_command(
         ["--daemon-context", "release-gate-context", "context", "update", "--key", "notes", "--value", "release-gate", "--json"],
         cwd=root,
     )
-    results.append(("entry:rdc-tool context update --json", ok_context_update, context_update))
+    results.append(("entry:gpu-tool context update --json", ok_context_update, context_update))
     ok_context_clear, context_clear = _run_public_command(
         ["--daemon-context", "release-gate-context", "context", "clear", "--json"],
         cwd=root,
     )
-    results.append(("entry:rdc-tool context clear --json", ok_context_clear, context_clear))
+    results.append(("entry:gpu-tool context clear --json", ok_context_clear, context_clear))
     ok_vfs_tsv, vfs_tsv = _run_public_command(["vfs", "ls", "--path", "/", "--format", "tsv"], cwd=root)
-    results.append(("entry:rdc-tool vfs ls --format tsv", ok_vfs_tsv, vfs_tsv))
+    results.append(("entry:gpu-tool vfs ls --format tsv", ok_vfs_tsv, vfs_tsv))
     ok_physical_launcher, physical_launcher = _run_launcher_file(["--json", "doctor"], cwd=root)
     results.append((f"launcher-file:{layout.launcher} --json doctor", ok_physical_launcher, physical_launcher))
     ok_vfs_bad_tsv, vfs_bad_tsv = _run_public_command_expect_error(
@@ -416,7 +416,7 @@ def _run_gate(argv: list[str] | None = None) -> tuple[list[tuple[str, bool, str]
     )
     results.append(("negative:vfs tree tsv projection", ok_vfs_bad_tsv, vfs_bad_tsv))
     ok_call_bad_tsv, call_bad_tsv = _run_public_command_expect_error(
-        ["call", "rd.session.get_context", "--format", "tsv"],
+        ["call", "session.get_context", "--format", "tsv"],
         cwd=root,
         expected_codes={"tabular_projection_missing"},
     )

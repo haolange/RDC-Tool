@@ -13,8 +13,8 @@ from types import SimpleNamespace
 import pytest
 
 from scripts import package_runtime
-from rdc_tool import __version__, python_runtime
-from rdc_tool.runtime_paths import HOST_LAYOUTS
+from gpu_tool import __version__, python_runtime
+from gpu_tool.runtime_paths import HOST_LAYOUTS
 from scripts.distribution_metadata import write_distribution_metadata
 from test_runtime_identity import WINDOWS_TARGETS, native_inputs
 
@@ -100,9 +100,9 @@ def test_windows_interpreter_is_assembled_from_its_pinned_archive(tmp_path, monk
     assert (python / "Lib/site-packages/numpy/__init__.py").is_file()
     assert (python / "python314._pth").read_text(encoding="utf-8").splitlines() == [
         ".", "DLLs", "Lib", "Lib/site-packages", "../../../..", "import site"]
-    metadata = python / f"Lib/site-packages/rdc_tool-{__version__}.dist-info"
-    assert "Name: rdc-tool" in (metadata / "METADATA").read_text(encoding="utf-8")
-    assert "rdc-tool = rdc_tool.cli:main" in (metadata / "entry_points.txt").read_text(encoding="utf-8")
+    metadata = python / f"Lib/site-packages/gpu_tool-{__version__}.dist-info"
+    assert "Name: gpu-tool" in (metadata / "METADATA").read_text(encoding="utf-8")
+    assert "gpu-tool = gpu_tool.cli:main" in (metadata / "entry_points.txt").read_text(encoding="utf-8")
     assert b"\r" not in (metadata / "RECORD").read_bytes()
     manifest = json.loads((out_root / "manifest.runtime.json").read_text(encoding="utf-8"))
     assert manifest["bundled_python"]["python_version"] == "3.14.9"
@@ -125,10 +125,10 @@ def test_runtime_regeneration_updates_distribution_version(tmp_path, monkeypatch
     assert package_runtime.main([]) == 0
     out = tmp_path / "binaries/windows/x64"
     site = out / "python/Lib/site-packages"
-    assert not (site / f"rdc_tool-{__version__}.dist-info").exists()
-    assert "Version: 9.9.9\n" in (site / "rdc_tool-9.9.9.dist-info/METADATA").read_text(encoding="utf-8")
+    assert not (site / f"gpu_tool-{__version__}.dist-info").exists()
+    assert "Version: 9.9.9\n" in (site / "gpu_tool-9.9.9.dist-info/METADATA").read_text(encoding="utf-8")
     manifest = json.loads((out / "manifest.runtime.json").read_text(encoding="utf-8"))
-    assert any(item["path"].endswith("rdc_tool-9.9.9.dist-info/METADATA") for item in manifest["files"])
+    assert any(item["path"].endswith("gpu_tool-9.9.9.dist-info/METADATA") for item in manifest["files"])
 
 
 def test_linux_interpreter_keeps_regular_files_and_points_site_at_the_installation(tmp_path, monkeypatch, pin_host):
@@ -147,7 +147,7 @@ def test_linux_interpreter_keeps_regular_files_and_points_site_at_the_installati
     assert not (stdlib / "lib-dynload/_tkinter.cpython-314-x86_64-linux-gnu.so").exists()
     assert not (stdlib / "config-3.14-x86_64-linux-gnu").exists()
     assert not (python / "lib/libpython3.14.so.1.0").exists() and not (python / "include").exists()
-    assert (stdlib / "site-packages/rdc_tool_root.pth").read_text(encoding="utf-8") == "../../../../../../..\n"
+    assert (stdlib / "site-packages/gpu_tool_root.pth").read_text(encoding="utf-8") == "../../../../../../..\n"
     monkeypatch.setattr(python_runtime, "host_layout", lambda: HOST_LAYOUTS["linux-x64"])
     monkeypatch.setattr(python_runtime, "binaries_root", lambda: out_root)
     ok, failures, _ = python_runtime.validate_bundled_python_layout()
@@ -159,11 +159,11 @@ def test_linux_interpreter_keeps_regular_files_and_points_site_at_the_installati
 def test_metadata_upgrade_replaces_only_owned_previous_version(tmp_path: Path) -> None:
     import pytest
     root = Path(__file__).resolve().parents[1]
-    previous = tmp_path / 'rdc_tool-0.0.0.dist-info'
-    _write(previous / 'INSTALLER', 'rdc-tool-runtime\n')
+    previous = tmp_path / 'gpu_tool-0.0.0.dist-info'
+    _write(previous / 'INSTALLER', 'gpu-tool-runtime\n')
     write_distribution_metadata(root, tmp_path)
     assert not previous.exists()
-    assert len(list(tmp_path.glob('rdc_tool-*.dist-info'))) == 1
+    assert len(list(tmp_path.glob('gpu_tool-*.dist-info'))) == 1
     _write(previous / 'INSTALLER', 'external-installer\n')
     with pytest.raises(RuntimeError, match='non-generated'):
         write_distribution_metadata(root, tmp_path)

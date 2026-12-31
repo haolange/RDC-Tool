@@ -15,9 +15,9 @@ from pathlib import Path
 import pytest
 
 from conftest import TEST_ROOT
-from rdc_tool.platform import host as platform_host
-from rdc_tool.platform import process
-from rdc_tool.runtime_paths import host_layout
+from gpu_tool.platform import host as platform_host
+from gpu_tool.platform import process
+from gpu_tool.runtime_paths import host_layout
 
 pytestmark = pytest.mark.fixture_integration
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -31,7 +31,7 @@ class Installation:
         self.root, self.state = root, state
 
     def run(self, *args: str, timeout: int = 600) -> dict:
-        env = {**os.environ, "RDC_TOOL_INTERMEDIATE_ROOT": str(self.state)}
+        env = {**os.environ, "GPU_TOOL_INTERMEDIATE_ROOT": str(self.state)}
         completed = subprocess.run([*process.launcher_argv(str(self.root / host_layout().launcher)), *args],
                                    cwd=self.state, env=env, capture_output=True, text=True, encoding="utf-8",
                                    errors="replace", timeout=timeout, check=False)
@@ -82,15 +82,15 @@ def test_capture_replays_and_observes_through_the_launcher(
                                   "--frame-index", "0")
         assert opened["ok"], json.dumps(opened)[:4000]
         session_id = opened["data"]["session_id"]
-        tree = installation.call(context, "rd.event.get_action_tree", session_id=session_id)
+        tree = installation.call(context, "event.get_action_tree", session_id=session_id)
         assert tree["ok"] and tree["data"], json.dumps(tree)[:2000]
-        _capability_or_ok(installation.call(context, "rd.pipeline.get_state", session_id=session_id))
+        _capability_or_ok(installation.call(context, "pipeline.get_state", session_id=session_id))
         image = installation.state / f"{context}.png"
-        observed = installation.call(context, "rd.session.observe", out_path=str(image))
+        observed = installation.call(context, "session.observe", out_path=str(image))
         _capability_or_ok(observed)
         if observed["ok"]:
             assert image.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-        closed = installation.call(context, "rd.capture.close_replay", session_id=session_id)
+        closed = installation.call(context, "capture.close_replay", session_id=session_id)
         assert closed["ok"], json.dumps(closed)[:2000]
     finally:
         installation.run("--daemon-context", context, "context", "clear", timeout=120)

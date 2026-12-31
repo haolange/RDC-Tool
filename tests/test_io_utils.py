@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 
-from rdc_tool.io_utils import safe_json_text
+from gpu_tool.io_utils import safe_json_text
 
 
 def test_safe_json_text_sanitizes_unpaired_surrogates() -> None:

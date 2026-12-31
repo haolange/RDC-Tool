@@ -1,4 +1,4 @@
-"""Business code never inspects the host OS; rdc_tool.platform owns every OS difference."""
+"""Business code never inspects the host OS; gpu_tool.platform owns every OS difference."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PLATFORM = ROOT / "rdc_tool" / "platform"
-SCANNED = ("rdc_tool", "cli", "scripts")
+PLATFORM = ROOT / "gpu_tool" / "platform"
+SCANNED = ("gpu_tool", "cli", "scripts")
 
 FORBIDDEN_MODULES = {"msvcrt", "fcntl", "winreg", "_winapi", "ctypes", "ctypes.wintypes"}
 FORBIDDEN_ATTRIBUTES = {

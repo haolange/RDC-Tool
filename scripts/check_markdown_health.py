@@ -9,8 +9,8 @@ SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 if str(SCRIPT_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPT_ROOT))
 
-from rdc_tool.runtime_catalog import catalog_payload
-from rdc_tool.runtime_paths import tools_root
+from gpu_tool.runtime_catalog import catalog_payload
+from gpu_tool.runtime_paths import tools_root
 
 
 RISKY_PATTERNS = (
@@ -150,11 +150,11 @@ def _read_text(root: Path, rel: str) -> str:
 def _check_no_tool_totals(root: Path, issues: list[str]) -> None:
     for rel in TOOL_TOTAL_DOCS:
         for match in TOOL_TOTAL_RE.finditer(_read_text(root, rel)):
-            issues.append(f"{rel}: hardcoded tool total `{match.group(0)}`; point to `rdc-tool tools list` or docs/tool-reference.md")
+            issues.append(f"{rel}: hardcoded tool total `{match.group(0)}`; point to `gpu-tool tools list` or docs/tool-reference.md")
 
 
 def _check_session_tool_mentions(root: Path, issues: list[str], tool_names: set[str]) -> None:
-    if not {"rd.session.get_context", "rd.session.update_context"}.issubset(tool_names):
+    if not {"session.get_context", "session.update_context"}.issubset(tool_names):
         return
     for rel in ("README.md", "docs/quickstart.md", "docs/session-model.md", "docs/agent-model.md", "docs/troubleshooting.md"):
         text = _read_text(root, rel)
@@ -165,7 +165,7 @@ def _check_session_tool_mentions(root: Path, issues: list[str], tool_names: set[
         if "context update" not in text:
             issues.append(f"{rel}: missing required canonical context command `context update`")
     tools_text = _read_text(root, "docs/tools.md")
-    if "rd.session.get_context" not in tools_text or "rd.session.update_context" not in tools_text:
+    if "session.get_context" not in tools_text or "session.update_context" not in tools_text:
         issues.append("docs/tools.md: raw session context tools must remain documented in low-level reference")
 
 
@@ -184,9 +184,9 @@ def _check_agent_self_test_guidance(root: Path, issues: list[str]) -> None:
         "docs/troubleshooting.md",
         "docs/doc-governance.md",
         "docs/android-remote-cli-smoke-prompt.md",
-        "rd.remote.connect",
-        "rd.remote.ping",
-        "rd.capture.open_replay",
+        "renderdoc.connect",
+        "renderdoc.ping",
+        "capture.open_replay",
     )
     for snippet in required:
         if snippet not in text:

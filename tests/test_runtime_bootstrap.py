@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool.runtime_bootstrap import bootstrap_renderdoc_runtime
-from rdc_tool.runtime_paths import binaries_root, binding_module_path, pymodules_dir
+from gpu_tool.runtime_bootstrap import bootstrap_renderdoc_runtime
+from gpu_tool.runtime_paths import binaries_root, binding_module_path, pymodules_dir
 
 
 def test_bootstrap_uses_only_this_installations_runtime() -> None:

@@ -6,17 +6,17 @@ import sys
 
 import pytest
 
-from rdc_tool.core.errors import CoreError
-from rdc_tool.platform import host, preview
-from rdc_tool.platform import process
-from rdc_tool.runtime import dispatch, live_state, preview_sync, runtime_lifecycle
+from gpu_tool.core.errors import CoreError
+from gpu_tool.platform import host, preview
+from gpu_tool.platform import process
+from gpu_tool.runtime import dispatch, live_state, preview_sync, runtime_lifecycle
 
 
 @pytest.mark.skipif(not host.IS_WINDOWS, reason="Windows native preview host")
 def test_preview_window_is_visible_in_hidden_console_worker():
     code = """
-from rdc_tool.platform._windows_preview import PreviewWindowHost, _user32
-window = PreviewWindowHost(title='rdc-tool preview visibility test')
+from gpu_tool.platform._windows_preview import PreviewWindowHost, _user32
+window = PreviewWindowHost(title='gpu-tool preview visibility test')
 try:
     hwnd = window.start()
     assert _user32.IsWindowVisible(hwnd)
@@ -47,7 +47,7 @@ def test_preview_binding_maps_unsupported_host_to_capability_error(monkeypatch):
     assert caught.value.code == "preview_unsupported_platform"
     assert caught.value.category == "capability"
     assert caught.value.details["capability"] == "preview_window"
-    assert caught.value.details["alternative"] == "rd.session.observe"
+    assert caught.value.details["alternative"] == "session.observe"
     assert "ctx-preview" not in live_state._runtime.previews
 
 
@@ -55,7 +55,7 @@ def test_capabilities_declare_preview_window(monkeypatch):
     asyncio.run(runtime_lifecycle.runtime_startup())
     monkeypatch.setattr(host, "IS_WINDOWS", False)
     monkeypatch.setattr(host, "host_target", lambda: "linux-x64")
-    result = asyncio.run(dispatch.dispatch_operation("rd.core.get_capabilities", {}, transport="test"))
+    result = asyncio.run(dispatch.dispatch_operation("system.get_capabilities", {}, transport="test"))
     assert result["ok"] is True
     entry = result["data"]["capabilities"]["preview_window"]
     assert entry["available"] is False

@@ -3,11 +3,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 
-from rdc_tool import cli as rdc_tool_cli
+from gpu_tool import cli as gpu_tool_cli
 
 
 def test_build_parser_accepts_vfs_tree_command() -> None:
-    parser = rdc_tool_cli._build_parser()
+    parser = gpu_tool_cli._build_parser()
     args = parser.parse_args(["vfs", "tree", "--path", "/draws", "--depth", "3"])
 
     assert args.command == "vfs"
@@ -18,7 +18,7 @@ def test_build_parser_accepts_vfs_tree_command() -> None:
 
 
 def test_build_parser_accepts_facade_commands() -> None:
-    parser = rdc_tool_cli._build_parser()
+    parser = gpu_tool_cli._build_parser()
 
     event_list = parser.parse_args(["event", "list", "--format", "tsv"])
     event_show = parser.parse_args(["event", "show", "--event-id", "7"])
@@ -41,7 +41,7 @@ def test_build_parser_accepts_facade_commands() -> None:
 
 
 def test_build_parser_accepts_cli_first_doctor_and_tools() -> None:
-    parser = rdc_tool_cli._build_parser()
+    parser = gpu_tool_cli._build_parser()
 
     doctor = parser.parse_args(["--json", "doctor"])
     version = parser.parse_args(["version", "--json"])
@@ -52,7 +52,7 @@ def test_build_parser_accepts_cli_first_doctor_and_tools() -> None:
     context_clear = parser.parse_args(["context", "clear", "--json"])
     tools_list = parser.parse_args(["tools", "list", "--json", "--limit", "3"])
     tools_search = parser.parse_args(["tools", "search", "pipeline", "--json"])
-    tools_describe = parser.parse_args(["tools", "describe", "rd.pipeline.get_state", "--json"])
+    tools_describe = parser.parse_args(["tools", "describe", "pipeline.get_state", "--json"])
 
     assert doctor.command == "doctor"
     assert doctor.json is True
@@ -73,11 +73,11 @@ def test_build_parser_accepts_cli_first_doctor_and_tools() -> None:
     assert tools_search.tools_cmd == "search"
     assert tools_search.query == "pipeline"
     assert tools_describe.tools_cmd == "describe"
-    assert tools_describe.operation == "rd.pipeline.get_state"
+    assert tools_describe.operation == "pipeline.get_state"
 
 
 def test_doctor_reports_cli_only_contract(monkeypatch, tmp_path, pin_host) -> None:
-    from rdc_tool import host_tools, runtime_paths
+    from gpu_tool import host_tools, runtime_paths
     pin_host("windows-x64")
     layout = runtime_paths.HOST_LAYOUTS["windows-x64"]
     for relative in (layout.launcher, "cli/run_cli.py", f"{layout.runtime_dir}/{layout.native_library}",
@@ -86,23 +86,23 @@ def test_doctor_reports_cli_only_contract(monkeypatch, tmp_path, pin_host) -> No
         (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / relative).write_bytes(b"fixture")
     captured: list[dict] = []
-    monkeypatch.setattr(rdc_tool_cli, "tools_root", lambda: tmp_path)
+    monkeypatch.setattr(gpu_tool_cli, "tools_root", lambda: tmp_path)
     monkeypatch.setattr(runtime_paths, "tools_root", lambda: tmp_path)
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_status_payload", lambda context: {"ok": True, "data": {"running": False, "context_id": context}})
-    monkeypatch.setattr(rdc_tool_cli, "missing_dependencies", lambda: [])
-    monkeypatch.setattr(rdc_tool_cli, "validate_bundled_python_layout",
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_status_payload", lambda context: {"ok": True, "data": {"running": False, "context_id": context}})
+    monkeypatch.setattr(gpu_tool_cli, "missing_dependencies", lambda: [])
+    monkeypatch.setattr(gpu_tool_cli, "validate_bundled_python_layout",
                         lambda: (True, [], {"bundled_python": {"python_version": "test", "executable": "python.exe"}}))
-    monkeypatch.setattr(rdc_tool_cli, "native_manifest_status", lambda root: {"status": "verified"})
-    monkeypatch.setattr(rdc_tool_cli, "loaded_runtime_identity", lambda binaries, modules: {"status": "not_loaded"})
+    monkeypatch.setattr(gpu_tool_cli, "native_manifest_status", lambda root: {"status": "verified"})
+    monkeypatch.setattr(gpu_tool_cli, "loaded_runtime_identity", lambda binaries, modules: {"status": "not_loaded"})
     tool = {"source": "bundled", "path": "tool", "available": True}
     monkeypatch.setattr(host_tools, "host_tools_status", lambda: {name: dict(tool) for name in ("adb", "spirv_as", "spirv_dis")})
     monkeypatch.setattr(host_tools, "validate_bundled_host_tools", lambda: (True, []))
 
     args = argparse.Namespace(command="doctor", daemon_context="ctx-doctor", json=True)
-    exit_code = asyncio.run(rdc_tool_cli._main_async(args))
+    exit_code = asyncio.run(gpu_tool_cli._main_async(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_OK, captured
+    assert exit_code == gpu_tool_cli.EXIT_OK, captured
     assert captured[0]["ok"] is True
     details = captured[0]["data"]
     assert details["context_id"] == "ctx-doctor"
@@ -115,14 +115,14 @@ def test_tools_list_and_search_emit_catalog_summaries(monkeypatch) -> None:
     captured: list[dict] = []
     fake_catalog = [
         {
-            "name": "rd.pipeline.get_state",
+            "name": "pipeline.get_state",
             "namespace": "pipeline",
             "group": "Pipeline",
             "description": "Get pipeline state",
             "param_names": ["session_id"],
         },
         {
-            "name": "rd.capture.status",
+            "name": "capture.status",
             "namespace": "capture",
             "group": "Capture",
             "description": "Get capture status",
@@ -130,77 +130,77 @@ def test_tools_list_and_search_emit_catalog_summaries(monkeypatch) -> None:
         },
     ]
 
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
-    monkeypatch.setattr(rdc_tool_cli, "load_tool_catalog", lambda: fake_catalog)
-    monkeypatch.setattr(rdc_tool_cli, "catalog_payload", lambda: {"schema_version": "1", "fingerprint": "abc123"})
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "load_tool_catalog", lambda: fake_catalog)
+    monkeypatch.setattr(gpu_tool_cli, "catalog_payload", lambda: {"schema_version": "1", "fingerprint": "abc123"})
 
     list_code = asyncio.run(
-        rdc_tool_cli._main_async(argparse.Namespace(command="tools", tools_cmd="list", namespace="", limit=0, daemon_context="default")),
+        gpu_tool_cli._main_async(argparse.Namespace(command="tools", tools_cmd="list", namespace="", limit=0, daemon_context="default")),
     )
     search_code = asyncio.run(
-        rdc_tool_cli._main_async(argparse.Namespace(command="tools", tools_cmd="search", query="pipeline", limit=20, daemon_context="default")),
+        gpu_tool_cli._main_async(argparse.Namespace(command="tools", tools_cmd="search", query="pipeline", limit=20, daemon_context="default")),
     )
 
-    assert list_code == rdc_tool_cli.EXIT_OK
-    assert search_code == rdc_tool_cli.EXIT_OK
-    assert captured[0]["result_kind"] == "rdc_tool.tools.list"
+    assert list_code == gpu_tool_cli.EXIT_OK
+    assert search_code == gpu_tool_cli.EXIT_OK
+    assert captured[0]["result_kind"] == "gpu_tool.tools.list"
     assert captured[0]["data"]["tool_count"] == 2
     assert captured[0]["data"]["fingerprint"] == "abc123"
-    assert captured[1]["result_kind"] == "rdc_tool.tools.search"
+    assert captured[1]["result_kind"] == "gpu_tool.tools.search"
     assert captured[1]["data"]["tool_count"] == 1
-    assert captured[1]["data"]["tools"][0]["name"] == "rd.pipeline.get_state"
+    assert captured[1]["data"]["tools"][0]["name"] == "pipeline.get_state"
 
 
 def test_tools_describe_returns_full_contract_and_rejects_unknown(monkeypatch) -> None:
     captured: list[dict] = []
     definition = {
-        "name": "rd.pipeline.get_state",
+        "name": "pipeline.get_state",
         "input_schema": {"type": "object", "properties": {"session_id": {"type": "string"}}},
         "scope": "replay",
         "effects": ["replay_position"],
     }
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
-    monkeypatch.setattr(rdc_tool_cli, "describe_operation", lambda name: definition if name == definition["name"] else (_ for _ in ()).throw(ValueError("unknown")))
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "describe_operation", lambda name: definition if name == definition["name"] else (_ for _ in ()).throw(ValueError("unknown")))
 
-    known = asyncio.run(rdc_tool_cli._main_async(argparse.Namespace(command="tools", tools_cmd="describe", operation=definition["name"], daemon_context="default")))
-    unknown = asyncio.run(rdc_tool_cli._main_async(argparse.Namespace(command="tools", tools_cmd="describe", operation="rd.unknown.nope", daemon_context="default")))
+    known = asyncio.run(gpu_tool_cli._main_async(argparse.Namespace(command="tools", tools_cmd="describe", operation=definition["name"], daemon_context="default")))
+    unknown = asyncio.run(gpu_tool_cli._main_async(argparse.Namespace(command="tools", tools_cmd="describe", operation="unknown.nope", daemon_context="default")))
 
-    assert known == rdc_tool_cli.EXIT_OK
-    assert captured[0]["result_kind"] == "rdc_tool.tools.describe"
+    assert known == gpu_tool_cli.EXIT_OK
+    assert captured[0]["result_kind"] == "gpu_tool.tools.describe"
     assert captured[0]["data"] == definition
-    assert unknown == rdc_tool_cli.EXIT_RUNTIME_ERR
+    assert unknown == gpu_tool_cli.EXIT_RUNTIME_ERR
     assert captured[1]["error"]["code"] == "operation_not_found"
 
 
 def test_version_command_emits_stable_json(monkeypatch) -> None:
     captured: list[dict] = []
 
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     exit_code = asyncio.run(
-        rdc_tool_cli._main_async(argparse.Namespace(command="version", json=True, daemon_context="default")),
+        gpu_tool_cli._main_async(argparse.Namespace(command="version", json=True, daemon_context="default")),
     )
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
+    assert exit_code == gpu_tool_cli.EXIT_OK
     assert captured[0]["ok"] is True
-    assert captured[0]["result_kind"] == "rdc_tool.version"
-    assert captured[0]["data"]["public_commands"] == ["rdc-tool"]
+    assert captured[0]["result_kind"] == "gpu_tool.version"
+    assert captured[0]["data"]["public_commands"] == ["gpu-tool"]
     assert {"windows_cmd", "posix_shell", "python_cli"} <= set(captured[0]["data"]["entrypoints"])
     assert captured[0]["data"]["compatibility"]["json_envelope"] == "stable"
     assert captured[0]["data"]["compatibility"]["stability"] == "current-contract"
 
 
 def test_completion_command_outputs_shell_script(monkeypatch, capsys) -> None:
-    monkeypatch.setattr(rdc_tool_cli, "load_tool_catalog", lambda: [{"name": "rd.session.get_context"}])
+    monkeypatch.setattr(gpu_tool_cli, "load_tool_catalog", lambda: [{"name": "session.get_context"}])
 
     exit_code = asyncio.run(
-        rdc_tool_cli._main_async(argparse.Namespace(command="completion", shell="powershell", daemon_context="default")),
+        gpu_tool_cli._main_async(argparse.Namespace(command="completion", shell="powershell", daemon_context="default")),
     )
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
+    assert exit_code == gpu_tool_cli.EXIT_OK
     output = capsys.readouterr().out
     assert "Register-ArgumentCompleter" in output
-    assert "rd.session.get_context" in output
+    assert "session.get_context" in output
 
 
 def test_context_commands_route_status_read_only_and_edits_to_session_tools(monkeypatch) -> None:
@@ -211,16 +211,16 @@ def test_context_commands_route_status_read_only_and_edits_to_session_tools(monk
         seen.append((operation, dict(args), context))
         return {"ok": True, "result_kind": operation, "data": {"context_id": context}, "artifacts": [], "error": None, "meta": {}, "projections": {}}
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
     # Status is the read-only daemon view, never an operation that could start a worker.
-    monkeypatch.setattr(rdc_tool_cli, "read_context_status", lambda context: {"context_id": context, "source": "daemon"})
+    monkeypatch.setattr(gpu_tool_cli, "read_context_status", lambda context: {"context_id": context, "source": "daemon"})
 
     status_code = asyncio.run(
-        rdc_tool_cli._main_async(argparse.Namespace(command="context", context_cmd="status", daemon_context="ctx-agent", json=True)),
+        gpu_tool_cli._main_async(argparse.Namespace(command="context", context_cmd="status", daemon_context="ctx-agent", json=True)),
     )
     update_code = asyncio.run(
-        rdc_tool_cli._main_async(
+        gpu_tool_cli._main_async(
             argparse.Namespace(
                 command="context",
                 context_cmd="update",
@@ -232,17 +232,17 @@ def test_context_commands_route_status_read_only_and_edits_to_session_tools(monk
         ),
     )
     list_code = asyncio.run(
-        rdc_tool_cli._main_async(argparse.Namespace(command="context", context_cmd="list", daemon_context="ctx-agent", json=True)),
+        gpu_tool_cli._main_async(argparse.Namespace(command="context", context_cmd="list", daemon_context="ctx-agent", json=True)),
     )
 
-    assert status_code == rdc_tool_cli.EXIT_OK
-    assert update_code == rdc_tool_cli.EXIT_OK
-    assert list_code == rdc_tool_cli.EXIT_OK
+    assert status_code == gpu_tool_cli.EXIT_OK
+    assert update_code == gpu_tool_cli.EXIT_OK
+    assert list_code == gpu_tool_cli.EXIT_OK
     assert seen == [
-        ("rd.session.update_context", {"key": "notes", "value": {"summary": "triaged"}}, "ctx-agent"),
-        ("rd.session.list_contexts", {}, "ctx-agent"),
+        ("session.update_context", {"key": "notes", "value": {"summary": "triaged"}}, "ctx-agent"),
+        ("session.list_contexts", {}, "ctx-agent"),
     ]
-    assert captured[0]["result_kind"] == "rdc_tool.context.status"
+    assert captured[0]["result_kind"] == "gpu_tool.context.status"
     assert captured[0]["data"] == {"context_id": "ctx-agent", "source": "daemon"}
 
 
@@ -250,14 +250,14 @@ def test_session_preview_status_without_daemon_is_successful_status(monkeypatch)
     captured: list[dict] = []
 
     monkeypatch.setattr(
-        rdc_tool_cli,
+        gpu_tool_cli,
         "_daemon_status_payload",
         lambda context: {"ok": True, "data": {"running": False, "state": {"context_id": context}}},
     )
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     exit_code = asyncio.run(
-        rdc_tool_cli._main_async(
+        gpu_tool_cli._main_async(
             argparse.Namespace(
                 command="session",
                 session_cmd="preview",
@@ -267,8 +267,8 @@ def test_session_preview_status_without_daemon_is_successful_status(monkeypatch)
         ),
     )
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
-    assert captured[0]["result_kind"] == "rdc_tool.session.preview.status"
+    assert exit_code == gpu_tool_cli.EXIT_OK
+    assert captured[0]["result_kind"] == "gpu_tool.session.preview.status"
     assert captured[0]["data"]["running"] is False
     assert captured[0]["data"]["has_session"] is False
 
@@ -277,13 +277,13 @@ def test_vfs_command_routes_to_direct_exec(monkeypatch) -> None:
     captured: list[dict] = []
 
     def _fake_daemon_exec(operation: str, args: dict[str, object], *, remote: bool = False, context: str = "default"):  # type: ignore[no-untyped-def]
-        assert operation == "rd.vfs.resolve"
+        assert operation == "vfs.resolve"
         assert args == {"path": "/pipeline", "session_id": "sess_demo"}
         assert context == "default"
         return {"ok": True, "data": {"node": {"path": "/pipeline"}}, "projections": {}, "meta": {}}
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     args = argparse.Namespace(
         command="vfs",
@@ -293,9 +293,9 @@ def test_vfs_command_routes_to_direct_exec(monkeypatch) -> None:
         format="json",
         daemon_context="default",
     )
-    exit_code = asyncio.run(rdc_tool_cli._main_async(args))
+    exit_code = asyncio.run(gpu_tool_cli._main_async(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
+    assert exit_code == gpu_tool_cli.EXIT_OK
     assert captured[0]["ok"] is True
     assert captured[0]["data"]["node"]["path"] == "/pipeline"
 
@@ -304,13 +304,13 @@ def test_vfs_command_routes_to_daemon_exec(monkeypatch) -> None:
     captured: list[dict] = []
 
     def _fake_daemon_exec(operation: str, args: dict[str, object], *, remote: bool = False, context: str = "default"):  # type: ignore[no-untyped-def]
-        assert operation == "rd.vfs.tree"
+        assert operation == "vfs.tree"
         assert args == {"path": "/draws", "depth": 2, "max_nodes": 2000}
         assert context == "ctx-vfs"
         return {"ok": True, "data": {"tree": {"path": "/draws"}}}
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     args = argparse.Namespace(
         command="vfs",
@@ -322,16 +322,16 @@ def test_vfs_command_routes_to_daemon_exec(monkeypatch) -> None:
         format="json",
         daemon_context="ctx-vfs",
     )
-    exit_code = asyncio.run(rdc_tool_cli._main_async(args))
+    exit_code = asyncio.run(gpu_tool_cli._main_async(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
+    assert exit_code == gpu_tool_cli.EXIT_OK
     assert captured[0]["ok"] is True
     assert captured[0]["data"]["tree"]["path"] == "/draws"
 
 
 def test_vfs_ls_tsv_renders_daemon_projection(monkeypatch, capsys) -> None:
     def _fake_daemon_exec(operation: str, args: dict[str, object], *, remote: bool = False, context: str = "default"):  # type: ignore[no-untyped-def]
-        assert operation == "rd.vfs.ls"
+        assert operation == "vfs.ls"
         assert args["projection"] == {"kind": "tabular", "include_tsv_text": True}
         return {
             "ok": True,
@@ -350,7 +350,7 @@ def test_vfs_ls_tsv_renders_daemon_projection(monkeypatch, capsys) -> None:
             },
         }
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
 
     args = argparse.Namespace(
         command="vfs",
@@ -361,9 +361,9 @@ def test_vfs_ls_tsv_renders_daemon_projection(monkeypatch, capsys) -> None:
         daemon_context="ctx-vfs",
     )
 
-    exit_code = asyncio.run(rdc_tool_cli._main_async(args))
+    exit_code = asyncio.run(gpu_tool_cli._main_async(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
+    assert exit_code == gpu_tool_cli.EXIT_OK
     assert "format_version\tname\tpath" in capsys.readouterr().out
 
 
@@ -374,14 +374,14 @@ def test_tsv_missing_projection_returns_stable_validation_error(monkeypatch) -> 
         assert args["projection"] == {"kind": "tabular", "include_tsv_text": True}
         return {"ok": True, "result_kind": operation, "data": {"context_id": context}, "artifacts": [], "error": None, "meta": {}, "projections": {}}
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     exit_code = asyncio.run(
-        rdc_tool_cli._main_async(
+        gpu_tool_cli._main_async(
             argparse.Namespace(
                 command="call",
-                operation="rd.session.get_context",
+                operation="session.get_context",
                 args_json=None,
                 args_file=None,
                 format="tsv",
@@ -391,7 +391,7 @@ def test_tsv_missing_projection_returns_stable_validation_error(monkeypatch) -> 
         ),
     )
 
-    assert exit_code == rdc_tool_cli.EXIT_RUNTIME_ERR
+    assert exit_code == gpu_tool_cli.EXIT_RUNTIME_ERR
     assert captured[0]["ok"] is False
     assert captured[0]["error"]["code"] == "tabular_projection_missing"
     assert captured[0]["error"]["details"]["requested_format"] == "tsv"
@@ -400,11 +400,11 @@ def test_tsv_missing_projection_returns_stable_validation_error(monkeypatch) -> 
 def test_pipeline_diff_and_assert_without_session_return_session_required(monkeypatch) -> None:
     captured: list[dict] = []
 
-    monkeypatch.setattr(rdc_tool_cli, "_default_session_id", lambda value, context="default": (_ for _ in ()).throw(RuntimeError("No session_id available.")))
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_default_session_id", lambda value, context="default": (_ for _ in ()).throw(RuntimeError("No session_id available.")))
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     diff_code = asyncio.run(
-        rdc_tool_cli._main_async(
+        gpu_tool_cli._main_async(
             argparse.Namespace(
                 command="diff",
                 diff_cmd="pipeline",
@@ -417,7 +417,7 @@ def test_pipeline_diff_and_assert_without_session_return_session_required(monkey
         ),
     )
     assert_code = asyncio.run(
-        rdc_tool_cli._main_async(
+        gpu_tool_cli._main_async(
             argparse.Namespace(
                 command="assert",
                 assert_cmd="pipeline",
@@ -430,15 +430,15 @@ def test_pipeline_diff_and_assert_without_session_return_session_required(monkey
         ),
     )
 
-    assert diff_code == rdc_tool_cli.EXIT_RUNTIME_ERR
-    assert assert_code == rdc_tool_cli.EXIT_RUNTIME_ERR
+    assert diff_code == gpu_tool_cli.EXIT_RUNTIME_ERR
+    assert assert_code == gpu_tool_cli.EXIT_RUNTIME_ERR
     assert captured[0]["error"]["code"] == "session_required"
     assert captured[0]["error"]["details"]["context_id"] == "ctx-agent"
     assert captured[1]["error"]["code"] == "session_required"
 
 
 def test_facade_commands_dispatch_to_canonical_tools(monkeypatch) -> None:
-    parser = rdc_tool_cli._build_parser()
+    parser = gpu_tool_cli._build_parser()
     seen: list[tuple[str, dict[str, object], str]] = []
     captured: list[dict] = []
 
@@ -446,48 +446,48 @@ def test_facade_commands_dispatch_to_canonical_tools(monkeypatch) -> None:
         seen.append((operation, dict(args), context))
         return {"ok": True, "result_kind": operation, "data": {"operation": operation}, "artifacts": [], "error": None, "meta": {}, "projections": {}}
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
 
     cases = [
-        (["event", "list"], "rd.event.get_action_tree", {"session_id": "sess_demo"}),
-        (["event", "show", "--event-id", "7"], "rd.event.get_action_details", {"session_id": "sess_demo", "event_id": 7}),
-        (["pipeline", "show", "--event-id", "7"], "rd.pipeline.get_state", {"session_id": "sess_demo", "event_id": 7, "context_id": "ctx-agent", "detail": "summary"}),
-        (["pipeline", "section", "--event-id", "7", "--stage", "ps"], "rd.pipeline.get_stage_state", {"session_id": "sess_demo", "event_id": 7, "stage": "ps"}),
-        (["shader", "source", "--event-id", "7", "--stage", "ps"], "rd.shader.get_source", {"session_id": "sess_demo", "event_id": 7, "stage": "ps"}),
-        (["shader", "disasm", "--event-id", "7", "--stage", "ps"], "rd.shader.get_disassembly", {"session_id": "sess_demo", "event_id": 7, "stage": "ps"}),
-        (["shader", "constants", "--event-id", "7", "--stage", "ps", "--slot", "0"], "rd.shader.get_constant_buffer_contents", {"session_id": "sess_demo", "event_id": 7, "stage": "ps", "slot": 0}),
-        (["export", "screenshot", "--event-id", "7", "--out", "shot.png"], "rd.export.screenshot", {"session_id": "sess_demo", "event_id": 7}),
-        (["export", "texture", "--resource-id", "tex1", "--out", "tex.png"], "rd.export.texture", {"session_id": "sess_demo", "texture_id": "tex1"}),
-        (["export", "buffer", "--resource-id", "buf1", "--out", "buf.bin"], "rd.export.buffer", {"session_id": "sess_demo", "buffer_id": "buf1"}),
-        (["export", "mesh", "--event-id", "7", "--out", "mesh.obj"], "rd.export.mesh", {"session_id": "sess_demo", "event_id": 7}),
-        (["pixel", "value", "--event-id", "7", "--resource-id", "tex1", "--x", "1", "--y", "2"], "rd.texture.get_pixel_value", {"session_id": "sess_demo", "event_id": 7, "texture_id": "tex1", "x": 1, "y": 2}),
-        (["pixel", "history", "--event-id", "7", "--resource-id", "tex1", "--x", "1", "--y", "2"], "rd.texture.get_pixel_history", {"session_id": "sess_demo", "event_id": 7, "texture_id": "tex1", "x": 1, "y": 2}),
-        (["resource", "list"], "rd.resource.list_all", {"session_id": "sess_demo"}),
-        (["resource", "show", "--resource-id", "tex1"], "rd.resource.get_details", {"session_id": "sess_demo", "resource_id": "tex1"}),
-        (["resource", "usage", "--resource-id", "tex1"], "rd.resource.get_usage", {"session_id": "sess_demo", "resource_id": "tex1"}),
+        (["event", "list"], "event.get_action_tree", {"session_id": "sess_demo"}),
+        (["event", "show", "--event-id", "7"], "event.get_action_details", {"session_id": "sess_demo", "event_id": 7}),
+        (["pipeline", "show", "--event-id", "7"], "pipeline.get_state", {"session_id": "sess_demo", "event_id": 7, "context_id": "ctx-agent", "detail": "summary"}),
+        (["pipeline", "section", "--event-id", "7", "--stage", "ps"], "pipeline.get_stage_state", {"session_id": "sess_demo", "event_id": 7, "stage": "ps"}),
+        (["shader", "source", "--event-id", "7", "--stage", "ps"], "shader.get_source", {"session_id": "sess_demo", "event_id": 7, "stage": "ps"}),
+        (["shader", "disasm", "--event-id", "7", "--stage", "ps"], "shader.get_disassembly", {"session_id": "sess_demo", "event_id": 7, "stage": "ps"}),
+        (["shader", "constants", "--event-id", "7", "--stage", "ps", "--slot", "0"], "shader.get_constant_buffer_contents", {"session_id": "sess_demo", "event_id": 7, "stage": "ps", "slot": 0}),
+        (["export", "screenshot", "--event-id", "7", "--out", "shot.png"], "export.screenshot", {"session_id": "sess_demo", "event_id": 7}),
+        (["export", "texture", "--resource-id", "tex1", "--out", "tex.png"], "export.texture", {"session_id": "sess_demo", "texture_id": "tex1"}),
+        (["export", "buffer", "--resource-id", "buf1", "--out", "buf.bin"], "export.buffer", {"session_id": "sess_demo", "buffer_id": "buf1"}),
+        (["export", "mesh", "--event-id", "7", "--out", "mesh.obj"], "export.mesh", {"session_id": "sess_demo", "event_id": 7}),
+        (["pixel", "value", "--event-id", "7", "--resource-id", "tex1", "--x", "1", "--y", "2"], "texture.get_pixel_value", {"session_id": "sess_demo", "event_id": 7, "texture_id": "tex1", "x": 1, "y": 2}),
+        (["pixel", "history", "--event-id", "7", "--resource-id", "tex1", "--x", "1", "--y", "2"], "texture.get_pixel_history", {"session_id": "sess_demo", "event_id": 7, "texture_id": "tex1", "x": 1, "y": 2}),
+        (["resource", "list"], "resource.list_all", {"session_id": "sess_demo"}),
+        (["resource", "show", "--resource-id", "tex1"], "resource.get_details", {"session_id": "sess_demo", "resource_id": "tex1"}),
+        (["resource", "usage", "--resource-id", "tex1"], "resource.get_usage", {"session_id": "sess_demo", "resource_id": "tex1"}),
     ]
 
     for argv, expected_operation, expected_subset in cases:
         args = parser.parse_args(["--daemon-context", "ctx-agent", *argv, "--session-id", "sess_demo"])
-        exit_code = asyncio.run(rdc_tool_cli._main_async(args))
-        assert exit_code == rdc_tool_cli.EXIT_OK
+        exit_code = asyncio.run(gpu_tool_cli._main_async(args))
+        assert exit_code == gpu_tool_cli.EXIT_OK
         operation, call_args, context = seen[-1]
         assert operation == expected_operation
         assert context == "ctx-agent"
         for key, value in expected_subset.items():
             assert call_args[key] == value
-        if expected_operation.startswith("rd.export."):
+        if expected_operation.startswith("export."):
             assert "output_path" in call_args
 
     assert len(captured) == len(cases)
 
 
 def test_facade_list_tsv_requests_and_renders_projection(monkeypatch, capsys) -> None:
-    parser = rdc_tool_cli._build_parser()
+    parser = gpu_tool_cli._build_parser()
 
     def _fake_daemon_exec(operation: str, args: dict[str, object], *, remote: bool = False, context: str = "default"):  # type: ignore[no-untyped-def]
-        assert operation == "rd.event.get_action_tree"
+        assert operation == "event.get_action_tree"
         assert args["projection"] == {"kind": "tabular", "include_tsv_text": True}
         return {
             "ok": True,
@@ -499,42 +499,42 @@ def test_facade_list_tsv_requests_and_renders_projection(monkeypatch, capsys) ->
             "projections": {"tabular": {"columns": ["event_id", "name"], "rows": [[7, "draw"]], "tsv_text": "event_id\tname\n7\tdraw"}},
         }
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _fake_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _fake_daemon_exec)
     args = parser.parse_args(["event", "list", "--session-id", "sess_demo", "--format", "tsv"])
 
-    exit_code = asyncio.run(rdc_tool_cli._main_async(args))
+    exit_code = asyncio.run(gpu_tool_cli._main_async(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_OK
+    assert exit_code == gpu_tool_cli.EXIT_OK
     assert "event_id	name" in capsys.readouterr().out
 
 
 def test_facade_nested_tsv_returns_projection_not_supported(monkeypatch) -> None:
-    parser = rdc_tool_cli._build_parser()
+    parser = gpu_tool_cli._build_parser()
     captured: list[dict] = []
 
     def _unexpected_daemon_exec(*args, **kwargs):  # type: ignore[no-untyped-def]
         raise AssertionError("nested TSV facade should fail before daemon dispatch")
 
-    monkeypatch.setattr(rdc_tool_cli, "_daemon_exec", _unexpected_daemon_exec)
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_daemon_exec", _unexpected_daemon_exec)
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
     args = parser.parse_args(["pipeline", "show", "--session-id", "sess_demo", "--format", "tsv"])
 
-    exit_code = asyncio.run(rdc_tool_cli._main_async(args))
+    exit_code = asyncio.run(gpu_tool_cli._main_async(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_RUNTIME_ERR
+    assert exit_code == gpu_tool_cli.EXIT_RUNTIME_ERR
     assert captured[0]["error"]["code"] == "projection_not_supported"
 
 
 def test_facade_without_session_returns_session_required(monkeypatch) -> None:
-    parser = rdc_tool_cli._build_parser()
+    parser = gpu_tool_cli._build_parser()
     captured: list[dict] = []
 
-    monkeypatch.setattr(rdc_tool_cli, "_default_session_id", lambda value, context="default": (_ for _ in ()).throw(RuntimeError("No session_id available.")))
-    monkeypatch.setattr(rdc_tool_cli, "_print_json", lambda payload: captured.append(payload))
+    monkeypatch.setattr(gpu_tool_cli, "_default_session_id", lambda value, context="default": (_ for _ in ()).throw(RuntimeError("No session_id available.")))
+    monkeypatch.setattr(gpu_tool_cli, "_print_json", lambda payload: captured.append(payload))
     args = parser.parse_args(["event", "list"])
 
-    exit_code = asyncio.run(rdc_tool_cli._main_async(args))
+    exit_code = asyncio.run(gpu_tool_cli._main_async(args))
 
-    assert exit_code == rdc_tool_cli.EXIT_RUNTIME_ERR
-    assert captured[0]["result_kind"] == "rdc_tool.event.list"
+    assert exit_code == gpu_tool_cli.EXIT_RUNTIME_ERR
+    assert captured[0]["result_kind"] == "gpu_tool.event.list"
     assert captured[0]["error"]["code"] == "session_required"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safe cleanup helper for rdc-tool temporary files."""
+"""Safe cleanup helper for gpu-tool temporary files."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 if str(SCRIPT_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPT_ROOT))
 
-from rdc_tool.platform import process
-from rdc_tool.platform.process import ProcessIdentity
-from rdc_tool.runtime_paths import tools_root, worker_state_dir
+from gpu_tool.platform import process
+from gpu_tool.platform.process import ProcessIdentity
+from gpu_tool.runtime_paths import tools_root, worker_state_dir
 
 
 TARGET_NAMES = {".venv", ".pytest_cache", "__pycache__"}
@@ -69,7 +69,7 @@ def _collect_worker_targets(root: Path) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Clean temporary files inside rdc-tool")
+    parser = argparse.ArgumentParser(description="Clean temporary files inside gpu-tool")
     parser.add_argument("--apply", action="store_true", help="Delete after printing candidate list")
     args = parser.parse_args(argv)
 

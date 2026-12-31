@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from rdc_tool.core import render_service
+from gpu_tool.core import render_service
 
 
 def _pack(r: int, g: int, b: int, a: int) -> bytes:

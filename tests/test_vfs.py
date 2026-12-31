@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
-from rdc_tool.runtime import dispatch, replay_access
-from rdc_tool.runtime.operations import vfs as vfs_ops
+from gpu_tool.runtime import dispatch, replay_access
+from gpu_tool.runtime.operations import vfs as vfs_ops
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def test_vfs_ls_root_lists_top_level_domains() -> None:
 @pytest.mark.unit
 def test_vfs_cat_context_uses_context_snapshot(monkeypatch) -> None:
     async def _fake_dispatch(tool_name: str, args: dict[str, object], **_: object) -> dict[str, object]:
-        assert tool_name == "rd.session.get_context"
+        assert tool_name == "session.get_context"
         return {
             "ok": True,
             "data": {
@@ -57,7 +57,7 @@ def test_vfs_draw_shader_path_routes_through_pipeline_tools(monkeypatch, draw_42
 
     async def _fake_dispatch(tool_name: str, args: dict[str, object], **_: object) -> dict[str, object]:
         calls.append((tool_name, dict(args)))
-        if tool_name == "rd.pipeline.get_state":
+        if tool_name == "pipeline.get_state":
             return {
                 "ok": True,
                 "data": {
@@ -71,7 +71,7 @@ def test_vfs_draw_shader_path_routes_through_pipeline_tools(monkeypatch, draw_42
                 "error": {},
                 "meta": {},
             }
-        if tool_name == "rd.pipeline.get_shader":
+        if tool_name == "pipeline.get_shader":
             return {
                 "ok": True,
                 "data": {"shader": {"stage": "PS", "entry": "psMain", "shader_id": "shader-ps"}},
@@ -91,21 +91,21 @@ def test_vfs_draw_shader_path_routes_through_pipeline_tools(monkeypatch, draw_42
 
     assert payload.ok is True
     assert payload.data['node']["data"]["shader_id"] == "shader-ps"
-    assert calls[0] == ("rd.pipeline.get_state", {"session_id": "sess_demo", "event_id": 42})
-    assert calls[1] == ("rd.pipeline.get_shader", {"session_id": "sess_demo", "event_id": 42, "stage": "ps"})
+    assert calls[0] == ("pipeline.get_state", {"session_id": "sess_demo", "event_id": 42})
+    assert calls[1] == ("pipeline.get_shader", {"session_id": "sess_demo", "event_id": 42, "stage": "ps"})
 
 
 @pytest.mark.unit
 def test_vfs_shader_not_bound_becomes_unavailable_node(monkeypatch, draw_42_exists) -> None:
     async def _fake_dispatch(tool_name: str, args: dict[str, object], **_: object) -> dict[str, object]:
-        if tool_name == "rd.pipeline.get_state":
+        if tool_name == "pipeline.get_state":
             return {
                 "ok": True,
                 "data": {"pipeline_state": {"shaders": [{"stage": "PS", "entry": "psMain"}]}},
                 "error": {},
                 "meta": {},
             }
-        if tool_name == "rd.pipeline.get_shader":
+        if tool_name == "pipeline.get_shader":
             return {
                 "ok": False,
                 "data": {},
@@ -157,7 +157,7 @@ def test_vfs_tree_respects_max_nodes_budget() -> None:
 @pytest.mark.unit
 def test_vfs_tree_draws_defers_action_details(monkeypatch) -> None:
     async def _fake_dispatch(tool_name: str, args: dict[str, object], **_: object) -> dict[str, object]:
-        if tool_name == "rd.event.get_action_tree":
+        if tool_name == "event.get_action_tree":
             return {
                 "ok": True,
                 "data": {
@@ -173,7 +173,7 @@ def test_vfs_tree_draws_defers_action_details(monkeypatch) -> None:
                 "error": {},
                 "meta": {},
             }
-        if tool_name == "rd.event.get_action_details":
+        if tool_name == "event.get_action_details":
             raise AssertionError("vfs tree should not materialize full action details for /draws/<event>")
         raise AssertionError(f"unexpected tool: {tool_name}")
 
@@ -192,7 +192,7 @@ def test_vfs_tree_draws_defers_action_details(monkeypatch) -> None:
     assert child["data"] == {
         "event_id": 101,
         "detail_deferred": True,
-        "recommended_next_tool": "rd.event.get_action_details",
+        "recommended_next_tool": "event.get_action_details",
         "unavailable_reason": "vfs_tree_summary_mode",
     }
     assert child.get("children", []) == []

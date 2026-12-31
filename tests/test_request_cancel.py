@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool import timeout_policy
-from rdc_tool.daemon import server as daemon_server
-from rdc_tool.daemon import worker as daemon_worker
-from rdc_tool.platform import host, process
-from rdc_tool.platform.ipc import Endpoint
-from rdc_tool.platform.process import Liveness, ProcessIdentity
-from rdc_tool.runtime import dispatch as runtime_dispatch
-from rdc_tool.runtime import runtime_lifecycle, worker_main
+from gpu_tool import timeout_policy
+from gpu_tool.daemon import server as daemon_server
+from gpu_tool.daemon import worker as daemon_worker
+from gpu_tool.platform import host, process
+from gpu_tool.platform.ipc import Endpoint
+from gpu_tool.platform.process import Liveness, ProcessIdentity
+from gpu_tool.runtime import dispatch as runtime_dispatch
+from gpu_tool.runtime import runtime_lifecycle, worker_main
 
 FAKES = Path(__file__).resolve().parent / "fakes"
 
@@ -69,7 +69,7 @@ def test_queued_request_is_cancelled_without_running(monkeypatch):
     monkeypatch.setattr(daemon, "_request_worker", lambda *a, **k: pytest.fail("a queued cancelled request ran"))
     daemon._exec_lock.acquire()
     try:
-        conn, thread = _start_exec(daemon, "rd.texture.get_data", "queued-1")
+        conn, thread = _start_exec(daemon, "texture.get_data", "queued-1")
         while "queued-1" not in daemon._requests:
             time.sleep(0.01)
         receipt = daemon._cancel({"request_id": "queued-1"})["result"]
@@ -79,7 +79,7 @@ def test_queued_request_is_cancelled_without_running(monkeypatch):
     assert receipt["outcome"] == "cancelled"
     assert receipt["request_id"] == "queued-1" and receipt["trace_id"].startswith("trc_")
     envelope = conn.reply["result"]
-    assert (envelope["result_kind"], envelope["error"]["code"]) == ("rd.texture.get_data", "operation_cancelled")
+    assert (envelope["result_kind"], envelope["error"]["code"]) == ("texture.get_data", "operation_cancelled")
     assert envelope["error"]["details"]["outcome"] == "not_started"
     # A late cancel for the same request reports how it ended; an unknown one is not_found.
     assert daemon._cancel({"request_id": "queued-1"})["result"]["outcome"] == "cancelled"
@@ -87,7 +87,7 @@ def test_queued_request_is_cancelled_without_running(monkeypatch):
 
 
 def test_cancel_line_that_overtakes_its_request_refuses_it_before_it_starts(monkeypatch):
-    monkeypatch.setenv("RDC_TOOL_CONTEXT_ID", "default")
+    monkeypatch.setenv("GPU_TOOL_CONTEXT_ID", "default")
     async def dispatch(*args, **kwargs):
         pytest.fail("a request cancelled before it started ran")
     async def shutdown(**kwargs):
@@ -95,7 +95,7 @@ def test_cancel_line_that_overtakes_its_request_refuses_it_before_it_starts(monk
     monkeypatch.setattr(runtime_dispatch, "dispatch_operation", dispatch)
     monkeypatch.setattr(runtime_lifecycle, "runtime_shutdown", shutdown)
     lines = [{"kind": "cancel", "request_id": "req-early"},
-             {"id": "wrk_1", "method": "exec", "params": {"operation": "rd.debug.run_to", "request_id": "req-early",
+             {"id": "wrk_1", "method": "exec", "params": {"operation": "shader_debug.run_to", "request_id": "req-early",
                                                            "trace_id": "trc_early"}},
              {"id": "stop", "method": "shutdown"}]
     monkeypatch.setattr(worker_main.sys, "stdin", io.StringIO("\n".join(json.dumps(line) for line in lines)))
@@ -164,7 +164,7 @@ def test_unsettled_cancel_terminates_the_worker_as_stuck(monkeypatch, scripted_w
 
 
 def test_connection_budget_shares_the_request_cancellation():
-    from rdc_tool import progress, remote_bootstrap
+    from gpu_tool import progress, remote_bootstrap
     scope = progress.RequestScope(request_id="req", trace_id="trc", no_progress_ms=60000)
     token = progress._CURRENT_REQUEST.set(scope)
     try:
@@ -184,8 +184,8 @@ def test_debug_states_produced_during_a_cancelled_step_stay_with_the_handle():
     import asyncio
     from collections import deque
     from types import SimpleNamespace
-    from rdc_tool import native_calls
-    from rdc_tool.runtime.operations import debug
+    from gpu_tool import native_calls
+    from gpu_tool.runtime.operations import shader_debug
     entered, release = threading.Event(), threading.Event()
     def ContinueDebug(debugger):
         entered.set()
@@ -193,7 +193,7 @@ def test_debug_states_produced_during_a_cancelled_step_stay_with_the_handle():
         return ["state-1", "state-2"]
     handle = SimpleNamespace(debugger=object(), pending_states=deque())
     async def scenario():
-        task = asyncio.create_task(native_calls.offload(debug._continue_debug_into, SimpleNamespace(ContinueDebug=ContinueDebug), handle))
+        task = asyncio.create_task(native_calls.offload(shader_debug._continue_debug_into, SimpleNamespace(ContinueDebug=ContinueDebug), handle))
         while not entered.is_set():
             await asyncio.sleep(0.01)
         task.cancel()

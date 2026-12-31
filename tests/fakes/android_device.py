@@ -57,15 +57,15 @@ class FakeAndroidDevice:
     chunk = 4
 
     def __init__(self, monkeypatch, tmp_path, *, existing=False, verified=True, window_s=0.2):
-        import rdc_tool.core.session_manager as module
-        from rdc_tool.core.session_manager import SessionState
-        from rdc_tool.models import BackendType
+        import gpu_tool.core.session_manager as module
+        from gpu_tool.core.session_manager import SessionState
+        from gpu_tool.models import BackendType
         self.capture = tmp_path / "binary capture.rdc"
         self.content = b"capture\x00\xff\xfe\r\n\x80 with more bytes"
         self.capture.write_bytes(self.content)
         self.digest = hashlib.sha256(self.content).hexdigest()
-        self.destination = f"{self.private_root}/files/rdc_tool_captures/{self.digest}.rdc"
-        self.shell_dir = f"/data/local/tmp/rdc-tool-transfer-{self.nonce}"
+        self.destination = f"{self.private_root}/files/gpu_tool_captures/{self.digest}.rdc"
+        self.shell_dir = f"/data/local/tmp/gpu-tool-transfer-{self.nonce}"
         self.shell_source = self.shell_dir + "/source.rdc"
         self.shell_directories = set()
         self.files = {self.destination: self.content} if existing else {}
@@ -94,7 +94,7 @@ class FakeAndroidDevice:
         monkeypatch.setattr(module.timeout_policy, "cooperative_no_progress_s", lambda budget_ms: window_s)
 
     def transfer(self):
-        from rdc_tool.core.session_manager import SessionManager
+        from gpu_tool.core.session_manager import SessionManager
         return SessionManager()._copy_android_capture_with_adb(self.state, str(self.capture))
 
     def _progress(self, stage, fraction):
@@ -209,7 +209,7 @@ class FakeAndroidDevice:
             data = self.files[path] if path != self.destination or self.verified or not self.new_file_created else b"corrupt"
             return _result(stdout=hashlib.sha256(data).hexdigest() + "  " + path + "\n")
         if operation[0] == "mkdir":
-            assert operation == ["mkdir", "-p", self.private_root + "/files/rdc_tool_captures"]
+            assert operation == ["mkdir", "-p", self.private_root + "/files/gpu_tool_captures"]
             return _result()
         assert operation[:2] == ["sh", "-c"]
         script = shlex.split(operation[2])[0]

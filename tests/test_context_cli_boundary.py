@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool.context_snapshot import clear_context_snapshot
-from rdc_tool.runtime_state import clear_context_state
-from rdc_tool.runtime import dispatch, live_state
+from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.runtime_state import clear_context_state
+from gpu_tool.runtime import dispatch, live_state
 
 
 @pytest.fixture(autouse=True)
@@ -51,7 +51,7 @@ def _reset_runtime_state() -> None:
 def test_context_lifecycle_tools_report_session_locators() -> None:
     created = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.create_context",
+            "session.create_context",
             {"new_context_id": "ctx-alpha"},
             transport="test",
         )
@@ -61,7 +61,7 @@ def test_context_lifecycle_tools_report_session_locators() -> None:
 
     updated = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.update_context",
+            "session.update_context",
             {"key": "notes", "value": "alpha-notes", "context_id": "ctx-alpha"},
             transport="test",
         )
@@ -69,13 +69,13 @@ def test_context_lifecycle_tools_report_session_locators() -> None:
     assert updated["ok"] is True
     assert updated["data"]["notes"] == "alpha-notes"
 
-    default_snapshot = asyncio.run(dispatch.dispatch_operation("rd.session.get_context", {}, transport="test"))
+    default_snapshot = asyncio.run(dispatch.dispatch_operation("session.get_context", {}, transport="test"))
     assert default_snapshot["ok"] is True
     assert default_snapshot["data"]["context_id"] == "default"
     assert default_snapshot["data"]["notes"] == ""
     assert default_snapshot["data"]["session_locator"] == {"rdc_path": "", "session_id": "", "frame_index": 0, "active_event_id": 0}
 
-    listed = asyncio.run(dispatch.dispatch_operation("rd.session.list_contexts", {}, transport="test"))
+    listed = asyncio.run(dispatch.dispatch_operation("session.list_contexts", {}, transport="test"))
     assert listed["ok"] is True
     contexts = listed["data"]["contexts"]
     context_ids = {item["context_id"] for item in contexts}
@@ -84,7 +84,7 @@ def test_context_lifecycle_tools_report_session_locators() -> None:
 
     selected = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.get_context",
+            "session.get_context",
             {},
             transport="test",
             context_id="ctx-alpha",
@@ -96,7 +96,7 @@ def test_context_lifecycle_tools_report_session_locators() -> None:
 
     cleared = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.session.clear_context",
+            "session.clear_context",
             {"target_context_id": "ctx-alpha"},
             transport="test",
         )
@@ -112,5 +112,5 @@ def test_docs_and_catalog_describe_the_session_locator() -> None:
         assert "session_locator" in (repo_root / doc).read_text(encoding="utf-8-sig")
     catalog = json.loads((repo_root / "spec" / "tool_catalog.json").read_text(encoding="utf-8-sig"))
     tools = {item["name"]: item for item in catalog.get("tools") or []}
-    assert "session_locator" in tools["rd.session.get_context"]["returns_raw"]
-    assert "session_locator" in tools["rd.session.list_contexts"]["returns_raw"]
+    assert "session_locator" in tools["session.get_context"]["returns_raw"]
+    assert "session_locator" in tools["session.list_contexts"]["returns_raw"]

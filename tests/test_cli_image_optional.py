@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
-from rdc_tool import cli
-from rdc_tool.runtime_catalog import validate_operation_arguments
+from gpu_tool import cli
+from gpu_tool.runtime_catalog import validate_operation_arguments
 
 
 @pytest.mark.parametrize("command", ["diff", "assert"])
@@ -26,7 +26,7 @@ def test_image_facades_omit_only_missing_output_path(command, with_output, tmp_p
     monkeypatch.setattr(cli, "_daemon_exec", invoke)
     handler = cli._cmd_diff_image if command == "diff" else cli._cmd_assert_image
     assert asyncio.run(handler(args)) == cli.EXIT_OK
-    assert calls[0][0] == "rd.util.diff_images"
+    assert calls[0][0] == "artifact.diff_images"
     assert ("output_path" in calls[0][1]) is with_output
     if with_output:
         assert calls[0][1]["output_path"] == str(output.resolve())

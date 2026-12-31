@@ -2,9 +2,8 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-from rdc_tool.runtime import live_state, renderdoc_api, replay_access
-from rdc_tool.runtime.operations import debug as debug_ops
-from rdc_tool.runtime.operations import shader as shader_ops
+from gpu_tool.runtime import live_state, renderdoc_api, replay_access
+from gpu_tool.runtime.operations import shader_debug as shader_debug_ops
 
 
 @pytest.fixture
@@ -39,7 +38,7 @@ def native_debug(monkeypatch):
     monkeypatch.setattr(replay_access, '_get_controller', get_controller)
     monkeypatch.setattr(renderdoc_api, '_offload', offload)
     def call(action, **args):
-        return asyncio.run(debug_ops.dispatch(action, {'session_id': 'replay', 'shader_debug_id': 'trace', **args}))
+        return asyncio.run(shader_debug_ops.dispatch(action, {'session_id': 'replay', 'shader_debug_id': 'trace', **args}))
     return SimpleNamespace(call=call, handle=handle, advances=advances, freed=freed, controller=controller)
 
 
@@ -124,23 +123,23 @@ def test_release_failure_keeps_handle(native_debug):
 
 
 def test_current_catalog_admits_trace_pc_and_rejects_unimplemented_modes():
-    from rdc_tool.runtime_catalog import validate_operation_arguments
+    from gpu_tool.runtime_catalog import validate_operation_arguments
     identity = {'session_id': 'replay', 'shader_debug_id': 'trace'}
-    validate_operation_arguments('rd.debug.run_to', {**identity, 'target': {'pc': 17}})
-    validate_operation_arguments('rd.debug.set_breakpoints', {**identity, 'breakpoints': [{'pc': 17}]})
-    validate_operation_arguments('rd.debug.step', {**identity, 'step_mode': 'instruction'})
+    validate_operation_arguments('shader_debug.run_to', {**identity, 'target': {'pc': 17}})
+    validate_operation_arguments('shader_debug.set_breakpoints', {**identity, 'breakpoints': [{'pc': 17}]})
+    validate_operation_arguments('shader_debug.step', {**identity, 'step_mode': 'instruction'})
     for operation, args in [
-        ('rd.debug.run_to', {'target': {'texture_id': 'wrong-target'}}),
-        ('rd.debug.run_to', {'target': {'pc': -1}}),
-        ('rd.debug.set_breakpoints', {'breakpoints': [{'file': 'shader', 'line': 1}]}),
-        ('rd.debug.step', {'step_mode': 'line'}),
+        ('shader_debug.run_to', {'target': {'texture_id': 'wrong-target'}}),
+        ('shader_debug.run_to', {'target': {'pc': -1}}),
+        ('shader_debug.set_breakpoints', {'breakpoints': [{'file': 'shader', 'line': 1}]}),
+        ('shader_debug.step', {'step_mode': 'line'}),
     ]:
         with pytest.raises(ValueError):
             validate_operation_arguments(operation, {**identity, **args})
 
 
 def shader_state(d, **args):
-    return asyncio.run(shader_ops.dispatch('get_debug_state', {
+    return asyncio.run(shader_debug_ops.dispatch('get_state', {
         'session_id': 'replay', 'shader_debug_id': 'trace', **args}))
 
 
@@ -226,12 +225,12 @@ def test_step_state_exposes_location_without_changing_pc_target(native_debug):
 
 
 def test_catalog_rejects_unknown_state_detail():
-    from rdc_tool.runtime_catalog import validate_operation_arguments
+    from gpu_tool.runtime_catalog import validate_operation_arguments
     identity = {'session_id': 'replay', 'shader_debug_id': 'trace'}
     for detail in ['summary', 'full']:
-        validate_operation_arguments('rd.shader.get_debug_state', {**identity, 'detail_level': detail})
+        validate_operation_arguments('shader_debug.get_state', {**identity, 'detail_level': detail})
     with pytest.raises(ValueError):
-        validate_operation_arguments('rd.shader.get_debug_state', {**identity, 'detail_level': 'registers'})
+        validate_operation_arguments('shader_debug.get_state', {**identity, 'detail_level': 'registers'})
 
 
 def test_debug_variable_snapshots_include_immutable_native_inputs(native_debug):
@@ -252,7 +251,7 @@ def test_debug_variable_snapshots_include_immutable_native_inputs(native_debug):
 
 @pytest.mark.parametrize("action, args", [("run_to", {"target": {"pc": 10_000}}), ("continue", {})])
 def test_exhausted_stepping_budget_reports_where_the_debugger_stopped(native_debug, monkeypatch, action, args):
-    from rdc_tool.runtime import settings
+    from gpu_tool.runtime import settings
     d = native_debug
     pcs = iter(range(1, 100))
     d.controller.ContinueDebug = lambda debugger: [SimpleNamespace(stepIndex=next(pcs), changes=[], callstack=['main'])]

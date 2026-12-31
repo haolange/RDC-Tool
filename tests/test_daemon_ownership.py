@@ -11,19 +11,19 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool import cli
-from rdc_tool.daemon import client
-from rdc_tool.daemon import state as daemon_state
-from rdc_tool.daemon.ownership import DaemonOwnerUnavailable, owner_is_busy
+from gpu_tool import cli
+from gpu_tool.daemon import client
+from gpu_tool.daemon import state as daemon_state
+from gpu_tool.daemon.ownership import DaemonOwnerUnavailable, owner_is_busy
 
 
 _CHILD = r'''
 import json,os,sys
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])
-from rdc_tool.daemon import server,state
-from rdc_tool.daemon.ownership import OwnerLease,DaemonOwnerUnavailable
-from rdc_tool.platform.ipc import Endpoint
+from gpu_tool.daemon import server,state
+from gpu_tool.daemon.ownership import OwnerLease,DaemonOwnerUnavailable
+from gpu_tool.platform.ipc import Endpoint
 path=state.state_path('isolated-owner')
 mode=sys.argv[2]
 if mode=='owner':
@@ -55,13 +55,13 @@ elif mode=='teardown':
 
 @pytest.fixture
 def isolated(monkeypatch, tmp_path):
-    monkeypatch.setenv('RDC_TOOL_INTERMEDIATE_ROOT', str(tmp_path))
+    monkeypatch.setenv('GPU_TOOL_INTERMEDIATE_ROOT', str(tmp_path))
     return tmp_path
 
 
 def _spawn(tmp_path, mode, *, popen=subprocess.Popen):
     root = Path(__file__).resolve().parents[1]
-    env = dict(os.environ, RDC_TOOL_INTERMEDIATE_ROOT=str(tmp_path))
+    env = dict(os.environ, GPU_TOOL_INTERMEDIATE_ROOT=str(tmp_path))
     return popen(
         [sys.executable, '-u', '-c', _CHILD, str(root), mode],
         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -120,7 +120,7 @@ def test_live_process_owner_blocks_start_and_clear_without_readable_state(monkey
         for operation in (lambda: client.ensure_daemon(context='isolated-owner'), lambda: client.clear_context('isolated-owner')):
             with pytest.raises(DaemonOwnerUnavailable) as caught:
                 operation()
-            payload = cli._exception_error_payload('rdc_tool.cli', caught.value)
+            payload = cli._exception_error_payload('gpu_tool.cli', caught.value)
             assert payload['error']['code'] == 'daemon_owner_unavailable'
             assert 'token' not in caught.value.details
         assert proc.poll() is None

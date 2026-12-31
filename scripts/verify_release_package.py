@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a self-contained rdc-tool release zip in an extracted path."""
+"""Verify a self-contained gpu-tool release zip in an extracted path."""
 
 from __future__ import annotations
 
@@ -21,15 +21,15 @@ if str(SCRIPT_ROOT) not in sys.path:
 
 from scripts._shared import extract_json_payload
 from scripts.release_runtime import isolated_release_runtime
-from rdc_tool import __version__ as TOOL_VERSION
-from rdc_tool.io_utils import sha256_file
-from rdc_tool.platform import process
-from rdc_tool.runtime_identity import native_manifest_status
-from rdc_tool.runtime_paths import host_layout
+from gpu_tool import __version__ as TOOL_VERSION
+from gpu_tool.io_utils import sha256_file
+from gpu_tool.platform import process
+from gpu_tool.runtime_identity import native_manifest_status
+from gpu_tool.runtime_paths import host_layout
 from scripts.package_release import ENTRYPOINTS, SBOM_SCHEMA, certified_targets
 
 
-PUBLIC_COMMAND = "rdc-tool"
+PUBLIC_COMMAND = "gpu-tool"
 EXPECTED_PUBLIC_COMMANDS = [PUBLIC_COMMAND]
 
 
@@ -126,18 +126,18 @@ def _verify_release_identity(root: Path, source: Path = SCRIPT_ROOT,
         if payload.get("version") != TOOL_VERSION:
             raise RuntimeError(f"{name} version does not match release source")
     inventory = json.loads((root / "LICENSE_INVENTORY.json").read_text(encoding="utf-8"))
-    rows = [row for row in inventory if row.get("name") == "rdc-tool"]
+    rows = [row for row in inventory if row.get("name") == "gpu-tool"]
     if len(rows) != 1 or rows[0].get("version") != TOOL_VERSION:
         raise RuntimeError("license inventory version does not match release source")
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     if project["project"]["version"] != TOOL_VERSION:
         raise RuntimeError("pyproject version does not match release source")
     layout = host_layout()
-    metadata = list((root / layout.runtime_dir / layout.python["site_packages"]).glob("rdc_tool-*.dist-info/METADATA"))
+    metadata = list((root / layout.runtime_dir / layout.python["site_packages"]).glob("gpu_tool-*.dist-info/METADATA"))
     if len(metadata) != 1 or f"Version: {TOOL_VERSION}\n" not in metadata[0].read_text(encoding="utf-8"):
         raise RuntimeError("bundled distribution version does not match release source")
     sbom = json.loads((root / "SBOM.json").read_text(encoding="utf-8"))
-    components = [row for row in sbom.get("components", []) if row.get("name") == "rdc-tool"]
+    components = [row for row in sbom.get("components", []) if row.get("name") == "gpu-tool"]
     if len(components) != 1 or components[0].get("version") != TOOL_VERSION:
         raise RuntimeError("SBOM component version does not match release source")
     if f"## {TOOL_VERSION}" not in (root / "CHANGELOG.md").read_text(encoding="utf-8-sig"):
@@ -190,20 +190,20 @@ def _verify_license_inventory(root: Path) -> None:
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
     if not isinstance(inventory, list):
         raise RuntimeError("license inventory is not a list")
-    project_rows = [row for row in inventory if isinstance(row, dict) and row.get("name") == "rdc-tool"]
+    project_rows = [row for row in inventory if isinstance(row, dict) and row.get("name") == "gpu-tool"]
     if not project_rows:
-        raise RuntimeError("license inventory missing rdc-tool row")
+        raise RuntimeError("license inventory missing gpu-tool row")
     if project_rows[0].get("license") != "Apache-2.0" or project_rows[0].get("path") != "LICENSE":
-        raise RuntimeError(f"rdc-tool license inventory mismatch: {project_rows[0]!r}")
+        raise RuntimeError(f"gpu-tool license inventory mismatch: {project_rows[0]!r}")
     sbom = json.loads(sbom_path.read_text(encoding="utf-8"))
     if not isinstance(sbom, dict) or sbom.get("schema") != SBOM_SCHEMA:
         raise RuntimeError(f"SBOM schema is not {SBOM_SCHEMA!r}")
     components = sbom.get("components")
     if not isinstance(components, list):
         raise RuntimeError("SBOM components field is missing or invalid")
-    sbom_rows = [row for row in components if isinstance(row, dict) and row.get("name") == "rdc-tool"]
+    sbom_rows = [row for row in components if isinstance(row, dict) and row.get("name") == "gpu-tool"]
     if not sbom_rows or sbom_rows[0].get("license") != "Apache-2.0":
-        raise RuntimeError("SBOM does not report Apache-2.0 for rdc-tool")
+        raise RuntimeError("SBOM does not report Apache-2.0 for gpu-tool")
 
 
 def _verify_doctor(root: Path) -> None:
@@ -211,7 +211,7 @@ def _verify_doctor(root: Path) -> None:
     payload = extract_json_payload(output)
     if code != 0 or not payload or payload.get("ok") is not True:
         raise RuntimeError(f"doctor failed: exit={code}\n{output}")
-    if payload.get("result_kind") != "rdc_tool.doctor":
+    if payload.get("result_kind") != "gpu_tool.doctor":
         raise RuntimeError(f"doctor returned wrong result_kind: {json.dumps(payload)[:500]}")
 
 
@@ -220,7 +220,7 @@ def _verify_physical_launcher_file(root: Path) -> None:
     payload = extract_json_payload(output)
     if code != 0 or not payload or payload.get("ok") is not True:
         raise RuntimeError(f"launcher file doctor failed: exit={code}\n{output}")
-    if payload.get("result_kind") != "rdc_tool.doctor":
+    if payload.get("result_kind") != "gpu_tool.doctor":
         raise RuntimeError(f"launcher file returned wrong result_kind: {json.dumps(payload)[:500]}")
 
 
@@ -230,7 +230,7 @@ def _verify_native_loader(root: Path) -> None:
     python = native_root / layout.python["executable"]
     code = (
         "import sys,json;from pathlib import Path;sys.path.insert(0,str(Path.cwd()));"
-        "from rdc_tool.runtime_bootstrap import bootstrap_renderdoc_runtime;"
+        "from gpu_tool.runtime_bootstrap import bootstrap_renderdoc_runtime;"
         "report=bootstrap_renderdoc_runtime(probe_import=True);"
         "print(json.dumps({'import_ok':report.import_ok,'error':report.import_error,"
         "'loaded':report.loaded_runtime}))"
@@ -295,10 +295,10 @@ def _verify_tools_catalog(root: Path) -> None:
 
 def _verify_cli_contract(root: Path) -> None:
     checks = [
-        (["context", "status", "--json"], "rdc_tool.context.status"),
-        (["context", "list", "--json"], "rd.session.list_contexts"),
-        (["--daemon-context", "package-contract", "context", "update", "--key", "notes", "--value", "package-verify", "--json"], "rd.session.update_context"),
-        (["--daemon-context", "package-contract", "context", "clear", "--json"], "rdc_tool.context.clear"),
+        (["context", "status", "--json"], "gpu_tool.context.status"),
+        (["context", "list", "--json"], "session.list_contexts"),
+        (["--daemon-context", "package-contract", "context", "update", "--key", "notes", "--value", "package-verify", "--json"], "session.update_context"),
+        (["--daemon-context", "package-contract", "context", "clear", "--json"], "gpu_tool.context.clear"),
         (["vfs", "ls", "--path", "/", "--format", "tsv"], ""),
     ]
     for args, result_kind in checks:
@@ -311,7 +311,7 @@ def _verify_cli_contract(root: Path) -> None:
                 raise RuntimeError(f"contract check returned wrong payload for {' '.join(args)}:\n{output}")
     negative_checks = [
         (["vfs", "tree", "--path", "/", "--format", "tsv"], {"projection_not_supported"}),
-        (["call", "rd.session.get_context", "--format", "tsv"], {"tabular_projection_missing"}),
+        (["call", "session.get_context", "--format", "tsv"], {"tabular_projection_missing"}),
         (["--daemon-context", "package-empty", "diff", "pipeline", "--event-a", "1", "--event-b", "2"], {"session_required"}),
     ]
     for args, expected_codes in negative_checks:
@@ -319,7 +319,7 @@ def _verify_cli_contract(root: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Verify an rdc-tool release package")
+    parser = argparse.ArgumentParser(description="Verify an gpu-tool release package")
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--zip", dest="zip_path", help="Release zip path")
     inputs.add_argument("--candidate-dir", help="Non-release local candidate directory")
@@ -351,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[verify] missing package: {zip_path}")
         return 2
 
-    temp_dir = Path(tempfile.mkdtemp(prefix="rdc-tool package verify "))
+    temp_dir = Path(tempfile.mkdtemp(prefix="gpu-tool package verify "))
     try:
         _verify_archive_checksum(zip_path)
         _extract_package(zip_path, temp_dir)

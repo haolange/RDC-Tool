@@ -8,9 +8,9 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from rdc_tool.core import pipeline_service as pipeline
-from rdc_tool.runtime import context_records, dispatch, envelope, live_state, renderdoc_api, replay_access, routing, truth_matrix
-from rdc_tool.runtime.operations import shader as shader_ops
+from gpu_tool.core import pipeline_service as pipeline
+from gpu_tool.runtime import context_records, dispatch, envelope, live_state, renderdoc_api, replay_access, routing, truth_matrix
+from gpu_tool.runtime.operations import shader_debug as shader_debug_ops
 
 
 class Code(IntEnum):
@@ -62,18 +62,18 @@ def _route_namespace(monkeypatch, namespace, handler):
 
 
 def execute(monkeypatch, operation, handler):
-    _route_namespace(monkeypatch, operation.split('.')[1], handler)
+    _route_namespace(monkeypatch, operation.split('.')[0], handler)
     args = {'session_id': 'native-session'}
-    if operation == 'rd.texture.get_pixel_value':
+    if operation == 'texture.get_pixel_value':
         args.update(texture_id='ResourceId::187074', x=685, y=70, event_id=1716)
-    elif operation == 'rd.session.observe':
+    elif operation == 'session.observe':
         args = {'out_path': '/qa/observation.png'}
-    elif operation == 'rd.pipeline.get_state':
+    elif operation == 'pipeline.get_state':
         args.update(event_id=1716, detail='summary', sections=['blend'])
     return asyncio.run(dispatch._execute(operation, args, live_state.ExecutionContext()))
 
 
-@pytest.mark.parametrize('operation', ['rd.texture.get_pixel_value', 'rd.pipeline.get_state', 'rd.session.observe'])
+@pytest.mark.parametrize('operation', ['texture.get_pixel_value', 'pipeline.get_state', 'session.observe'])
 def test_existing_native_fatal_rejects_before_read(monkeypatch, runtime, operation):
     controller, updates = runtime
     controller.status = Status(Code.RemoteServerConnectionLost)
@@ -93,7 +93,7 @@ def test_existing_native_fatal_rejects_before_read(monkeypatch, runtime, operati
     assert updates[-1][1]['recovery_status'] == 'requires_restart'
 
 
-@pytest.mark.parametrize('operation', ['rd.texture.get_pixel_value', 'rd.pipeline.get_state', 'rd.session.observe'])
+@pytest.mark.parametrize('operation', ['texture.get_pixel_value', 'pipeline.get_state', 'session.observe'])
 def test_native_fatal_during_call_rejects_default_success(monkeypatch, runtime, operation):
     controller, updates = runtime
 
@@ -117,7 +117,7 @@ def test_native_fatal_explains_secondary_projection_exception(monkeypatch, runti
         controller.status = Status(Code.RemoteServerConnectionLost)
         raise AttributeError("'NoneType' object has no attribute 'outputMerger'")
 
-    result = execute(monkeypatch, 'rd.pipeline.get_state', handler)
+    result = execute(monkeypatch, 'pipeline.get_state', handler)
     assert result['error']['code'] == 'replay_fatal_error'
     assert 'Connection lost' in result['error']['message']
 
@@ -129,7 +129,7 @@ def test_healthy_native_zero_is_valid_readback(monkeypatch, runtime):
         await replay_access._get_controller(args.get("session_id", "native-session"))
         return envelope.success(r=0, g=0, b=0, a=0)
 
-    result = execute(monkeypatch, 'rd.texture.get_pixel_value', handler)
+    result = execute(monkeypatch, 'texture.get_pixel_value', handler)
     assert result['ok'] is True and result['data']['r'] == 0
     assert controller.probes >= 2 and updates == []
 
@@ -145,7 +145,7 @@ def test_missing_or_unknown_health_is_not_assumed_success(monkeypatch, runtime, 
         called.append(action)
         return envelope.success(r=0)
 
-    result = execute(monkeypatch, 'rd.texture.get_pixel_value', handler)
+    result = execute(monkeypatch, 'texture.get_pixel_value', handler)
     assert result['ok'] is False
     assert result['error']['code'] == 'replay_health_unavailable'
     assert called == []
@@ -156,7 +156,7 @@ def test_non_native_projection_error_keeps_original_error(monkeypatch, runtime):
         await replay_access._get_controller(args.get("session_id", "native-session"))
         raise AttributeError('independent projection failure')
 
-    result = execute(monkeypatch, 'rd.pipeline.get_state', handler)
+    result = execute(monkeypatch, 'pipeline.get_state', handler)
     assert result['error']['code'] == 'internal_error'
     assert result['error']['message'] == 'independent projection failure'
 
@@ -170,7 +170,7 @@ def test_global_capture_close_remains_available_after_native_fatal(monkeypatch, 
         called.append(action)
         return envelope.success(released=True)
 
-    result = execute(monkeypatch, 'rd.capture.close_replay', handler)
+    result = execute(monkeypatch, 'capture.close_replay', handler)
     assert result['ok'] is True and called == ['close_replay']
     assert controller.probes == 0
 
@@ -235,7 +235,7 @@ def test_concurrent_health_scopes_do_not_mix_controllers(monkeypatch):
 
         _route_namespace(monkeypatch, 'texture', handler)
         async def query(key):
-            return await dispatch._execute('rd.texture.get_pixel_value', {
+            return await dispatch._execute('texture.get_pixel_value', {
                 'session_id': key, 'texture_id': 'ResourceId::187074', 'x': 0, 'y': 0}, live_state.ExecutionContext())
         broken, healthy = await asyncio.gather(query('broken'), query('healthy'))
         assert broken['error']['code'] == 'replay_fatal_error'
@@ -279,7 +279,7 @@ def test_debug_start_capability_probe_uses_owning_replay_executor(monkeypatch):
         monkeypatch.setattr(renderdoc_api, '_get_rd', lambda: NS())
         monkeypatch.setattr(truth_matrix, '_session_remote_capability_matrix', capabilities)
         monkeypatch.setattr(live_state, '_runtime_context_id', lambda: 'native-caps-context')
-        result = await shader_ops.dispatch('debug_start', {
+        result = await shader_debug_ops.dispatch('start', {
             'session_id': 'native-session', 'event_id': 1716, 'params': {'x': 685, 'y': 70}})
         assert result.code == 'shader_debug_backend_unsupported'
 

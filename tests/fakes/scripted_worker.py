@@ -22,10 +22,10 @@ import time
 
 
 def main() -> int:
-    from rdc_tool import native_calls
-    from rdc_tool.platform import process
-    from rdc_tool.progress import ProgressEvent
-    from rdc_tool.runtime import dispatch, runtime_lifecycle, worker_main
+    from gpu_tool import native_calls
+    from gpu_tool.platform import process
+    from gpu_tool.progress import ProgressEvent
+    from gpu_tool.runtime import dispatch, runtime_lifecycle, worker_main
 
     async def scripted_operation(operation, args, *, progress_sink=None, trace_id=None, **kwargs):
         def progress(stage):

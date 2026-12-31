@@ -19,7 +19,7 @@ def write_distribution_metadata(root: Path, site_packages: Path) -> None:
             continue
         if previous.is_symlink() or previous.resolve().parent != site_packages.resolve():
             raise RuntimeError(f'Unsafe distribution metadata path: {previous}')
-        if (previous / 'INSTALLER').read_text(encoding='utf-8').strip() != 'rdc-tool-runtime':
+        if (previous / 'INSTALLER').read_text(encoding='utf-8').strip() != 'gpu-tool-runtime':
             raise RuntimeError(f'Refusing to replace non-generated metadata: {previous}')
         shutil.rmtree(previous)
     directory.mkdir(parents=True, exist_ok=True)
@@ -29,10 +29,10 @@ def write_distribution_metadata(root: Path, site_packages: Path) -> None:
     fields.extend(f'Requires-Dist: {dependency}' for dependency in project['dependencies'])
     files = {
         'METADATA': '\n'.join(fields) + '\n',
-        'WHEEL': 'Wheel-Version: 1.0\nGenerator: RDC-Tool runtime packaging\nRoot-Is-Purelib: true\nTag: py3-none-any\n',
-        'INSTALLER': 'rdc-tool-runtime\n',
-        'top_level.txt': 'rdc_tool\n',
-        'entry_points.txt': '[console_scripts]\nrdc-tool = rdc_tool.cli:main\n',
+        'WHEEL': 'Wheel-Version: 1.0\nGenerator: GPU Tool runtime packaging\nRoot-Is-Purelib: true\nTag: py3-none-any\n',
+        'INSTALLER': 'gpu-tool-runtime\n',
+        'top_level.txt': 'gpu_tool\n',
+        'entry_points.txt': '[console_scripts]\ngpu-tool = gpu_tool.cli:main\n',
     }
     rows = []
     for filename, text in files.items():

@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.core import session_manager as sm
-from rdc_tool.core.errors import CoreError
+from gpu_tool.core import session_manager as sm
+from gpu_tool.core.errors import CoreError
 
 
 class _Capture:
@@ -54,7 +54,7 @@ def test_unsupported_local_api_fails_before_any_replay_is_created(monkeypatch, p
     assert (error.code, error.category) == ("local_replay_unsupported", "capability")
     assert error.details["capture_api"] == "D3D11"
     assert error.details["host_target"] == "linux-x64"
-    assert "rd.remote.connect" in error.details["recovery_hint"]
+    assert "renderdoc.connect" in error.details["recovery_hint"]
     assert not capture.opened_replay
 
 

@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.core import perf_service
-from rdc_tool.core.perf_service import PerfService
+from gpu_tool.core import perf_service
+from gpu_tool.core.perf_service import PerfService
 
 
 class _SessionManager:

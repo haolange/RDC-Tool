@@ -12,7 +12,7 @@ from scripts.release_runtime import isolated_release_runtime
 
 class ReleaseRuntimeTests(unittest.TestCase):
     def state(self, root: Path, context: str) -> None:
-        directory = root / "runtime/rdc_tool_cli"
+        directory = root / "runtime/gpu_tool_cli"
         directory.mkdir(parents=True, exist_ok=True)
         (directory / f"daemon_state_{context}.json").write_text(
             json.dumps({"context_id": context}), encoding="utf-8")
@@ -33,7 +33,7 @@ class ReleaseRuntimeTests(unittest.TestCase):
     def test_failure_and_cancellation_both_cleanup_and_restore_environment(self):
         for error in (ValueError("verification failed"), KeyboardInterrupt()):
             with self.subTest(error=type(error)), patch.dict(os.environ, {
-                "RDC_TOOL_INTERMEDIATE_ROOT": "caller-state",
+                "GPU_TOOL_INTERMEDIATE_ROOT": "caller-state",
             }), patch("scripts.release_runtime.subprocess.run", side_effect=self.result) as run:
                 with self.assertRaises(type(error)):
                     with isolated_release_runtime(Path.cwd()) as state:
@@ -41,7 +41,7 @@ class ReleaseRuntimeTests(unittest.TestCase):
                         raise error
                 self.assertEqual(run.call_count, 2)
                 self.assertFalse(state.exists())
-                self.assertEqual(os.environ["RDC_TOOL_INTERMEDIATE_ROOT"], "caller-state")
+                self.assertEqual(os.environ["GPU_TOOL_INTERMEDIATE_ROOT"], "caller-state")
 
     def test_clear_failure_still_stops_all_daemons_and_preserves_evidence(self):
         def run(cmd, **kwargs):
@@ -75,7 +75,7 @@ class ReleaseRuntimeTests(unittest.TestCase):
                 with isolated_release_runtime(Path.cwd()) as inner:
                     self.assertNotEqual(inner, outer)
                 self.assertEqual(run.call_count, 0)
-                self.assertEqual(os.environ["RDC_TOOL_INTERMEDIATE_ROOT"], str(outer))
+                self.assertEqual(os.environ["GPU_TOOL_INTERMEDIATE_ROOT"], str(outer))
             self.assertEqual(run.call_count, 2)
 
     def test_missing_stop_receipt_is_failure(self):

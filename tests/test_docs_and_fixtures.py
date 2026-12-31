@@ -6,7 +6,7 @@ from pathlib import Path
 
 from conftest import DEFAULT_FIXTURE_DEVICES
 from scripts.generate_tool_reference import generate_tool_reference
-from rdc_tool.runtime_catalog import catalog_payload
+from gpu_tool.runtime_catalog import catalog_payload
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,14 +27,14 @@ def test_tool_reference_is_generated_from_code_owned_definitions() -> None:
         assert str(tool["scope"]) in document
 
 
-def test_rdc_tool_native_playbook_covers_cli_and_runtime_contracts() -> None:
-    text = (ROOT / "docs" / "rdc-tool-native-agent-playbook.md").read_text(encoding="utf-8-sig")
+def test_gpu_tool_native_playbook_covers_cli_and_runtime_contracts() -> None:
+    text = (ROOT / "docs" / "gpu-tool-native-agent-playbook.md").read_text(encoding="utf-8-sig")
     required_terms = [
-        "rdc-tool --json doctor",
+        "gpu-tool --json doctor",
         "--daemon-context",
-        "rdc-tool context status --json",
-        "rdc-tool context update",
-        "rdc-tool context clear",
+        "gpu-tool context status --json",
+        "gpu-tool context update",
+        "gpu-tool context clear",
         "capture open --file",
         "event list --format tsv",
         "pipeline show --event-id",
@@ -43,14 +43,14 @@ def test_rdc_tool_native_playbook_covers_cli_and_runtime_contracts() -> None:
         "pixel history --event-id",
         "shader source --event-id",
         "preview.display",
-        "rd.remote.connect",
-        "rd.remote.ping",
-        "rd.capture.open_replay",
+        "renderdoc.connect",
+        "renderdoc.ping",
+        "capture.open_replay",
         "edit_plan",
         "captured_source_editable=false",
         "runtime_full_replace_supported=false",
         "remote_handle_consumed",
-        "rd.capture.close_replay",
+        "capture.close_replay",
         "stale_session_requires_restart",
         "--max-nodes",
         "--args-file",
@@ -91,7 +91,7 @@ def test_fixture_policy_and_third_party_notices_cover_copied_assets() -> None:
     assert "MIT" in notices
     assert "BANANASJIM" in notices
     assert "Apache-2.0" in notices
-    assert "不随 `rdc-tool` 发行包分发" in notices
+    assert "不随 `gpu-tool` 发行包分发" in notices
 
 
 def test_project_license_metadata_is_apache_2() -> None:

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from rdc_tool import python_runtime
-from rdc_tool.runtime_paths import HOST_LAYOUTS, PYTHON_DIRECTORIES
+from gpu_tool import python_runtime
+from gpu_tool.runtime_paths import HOST_LAYOUTS, PYTHON_DIRECTORIES
 
 PROVENANCE = {"python_version": "3.14.3", "package": "fixture interpreter", "source_url": "https://example.test/python.zip",
               "source_sha256": "a" * 64}

@@ -8,12 +8,12 @@ import time
 
 import pytest
 
-from rdc_tool import cli, timeout_policy
-from rdc_tool.daemon import client as daemon_client
-from rdc_tool.daemon import server as daemon_server
-from rdc_tool.platform.ipc import Endpoint
-from rdc_tool.platform.process import Liveness
-from rdc_tool.progress import NativeCallFrame, ProgressEvent
+from gpu_tool import cli, timeout_policy
+from gpu_tool.daemon import client as daemon_client
+from gpu_tool.daemon import server as daemon_server
+from gpu_tool.platform.ipc import Endpoint
+from gpu_tool.platform.process import Liveness
+from gpu_tool.progress import NativeCallFrame, ProgressEvent
 
 STATE = {"endpoint": "fixture-endpoint", "token": "fixture-token", "pid": 4242, "birth": "daemon-birth",
          "context_id": "stream-test"}
@@ -57,16 +57,16 @@ def test_exec_reply_follows_frames_and_heartbeats(monkeypatch):
     conn = _Conn([*frames, final])
     _client(monkeypatch, conn)
     seen = []
-    assert daemon_client.daemon_request("exec", params={"operation": "rd.capture.open_replay", "request_id": "r1"},
+    assert daemon_client.daemon_request("exec", params={"operation": "capture.open_replay", "request_id": "r1"},
                                         state=STATE, context="stream-test", on_frame=seen.append) == final
     assert seen == frames
-    assert conn.sent == [{"method": "exec", "params": {"operation": "rd.capture.open_replay", "request_id": "r1"}}]
+    assert conn.sent == [{"method": "exec", "params": {"operation": "capture.open_replay", "request_id": "r1"}}]
 
 
 def test_exited_daemon_is_reported_as_lost_with_confirmed_exit(monkeypatch):
     _client(monkeypatch, _Conn([]), Liveness.EXITED)
     with pytest.raises(daemon_client.DaemonExecInterrupted) as raised:
-        daemon_client.daemon_request("exec", params={"operation": "rd.texture.get_data", "request_id": "r2"},
+        daemon_client.daemon_request("exec", params={"operation": "texture.get_data", "request_id": "r2"},
                                      state=STATE, context="stream-test")
     assert raised.value.code == "daemon_lost"
     details = raised.value.details
@@ -74,13 +74,13 @@ def test_exited_daemon_is_reported_as_lost_with_confirmed_exit(monkeypatch):
     assert details["daemon_exit_confirmed"] is True
     assert details["daemon"] == {"pid": 4242, "start_generation": "daemon-birth"}
     assert details["outcome"] == "unknown"
-    assert (details["operation"], details["request_id"]) == ("rd.texture.get_data", "r2")
+    assert (details["operation"], details["request_id"]) == ("texture.get_data", "r2")
 
 
 def test_closed_connection_is_reported_as_lost(monkeypatch):
     _client(monkeypatch, _Conn([EOFError("closed")]))
     with pytest.raises(daemon_client.DaemonExecInterrupted) as raised:
-        daemon_client.daemon_request("exec", params={"operation": "rd.texture.get_data"}, state=STATE,
+        daemon_client.daemon_request("exec", params={"operation": "texture.get_data"}, state=STATE,
                                      context="stream-test")
     assert raised.value.code == "daemon_lost"
     assert raised.value.details["reason"] == "connection_closed"
@@ -131,7 +131,7 @@ def test_daemon_streams_frames_only_on_request_and_replies_last(monkeypatch, str
 
     monkeypatch.setattr(daemon, "_request_worker", request_worker)
     conn = _DaemonConn()
-    daemon._serve_exec(conn, {"operation": "rd.capture.open_replay", "args": {}, "request_id": "req-1",
+    daemon._serve_exec(conn, {"operation": "capture.open_replay", "args": {}, "request_id": "req-1",
                               "no_progress_ms": 45000, "stream": stream})
     method, params, no_progress_s = calls[0]
     assert method == "exec"
@@ -145,7 +145,7 @@ def test_daemon_streams_frames_only_on_request_and_replies_last(monkeypatch, str
         assert streamed == []
         return
     assert streamed == [
-        {"kind": "progress", "request_id": "req-1", "trace_id": params["trace_id"], "operation": "rd.capture.open_replay",
+        {"kind": "progress", "request_id": "req-1", "trace_id": params["trace_id"], "operation": "capture.open_replay",
          "stage": "opening", "message": "Opening", "progress_pct": None, "details": {}, "ts_ms": streamed[0]["ts_ms"]},
         {"kind": "native_call", "request_id": "req-1", "trace_id": params["trace_id"], "name": "OpenCapture",
          "phase": "enter", "ts_ms": 1700000000000},
@@ -157,13 +157,13 @@ def test_daemon_rejects_an_invalid_budget_and_a_duplicate_request_before_running
     daemon = _daemon(monkeypatch)
     monkeypatch.setattr(daemon, "_request_worker", lambda *a, **k: pytest.fail("rejected request ran"))
     invalid = _DaemonConn()
-    daemon._serve_exec(invalid, {"operation": "rd.core.get_version", "no_progress_ms": 10})
+    daemon._serve_exec(invalid, {"operation": "system.get_version", "no_progress_ms": 10})
     assert invalid.sent == [{"ok": False, "error": {"code": "invalid_no_progress_ms", "category": "validation",
                                                     "message": invalid.sent[0]["error"]["message"],
                                                     "details": invalid.sent[0]["error"]["details"]}}]
     daemon._requests["req-dup"] = object()
     duplicate = _DaemonConn()
-    daemon._serve_exec(duplicate, {"operation": "rd.core.get_version", "request_id": "req-dup"})
+    daemon._serve_exec(duplicate, {"operation": "system.get_version", "request_id": "req-dup"})
     assert duplicate.sent[0]["error"]["code"] == "request_id_conflict"
 
 
@@ -174,7 +174,7 @@ def test_queued_exec_heartbeats_until_it_runs(monkeypatch):
     monkeypatch.setattr(daemon, "_request_worker", lambda *a, **k: {"ok": True, "result": {"ok": True}})
     conn = _DaemonConn()
     daemon._exec_lock.acquire()
-    worker = threading.Thread(target=daemon._serve_exec, args=(conn, {"operation": "rd.core.get_version",
+    worker = threading.Thread(target=daemon._serve_exec, args=(conn, {"operation": "system.get_version",
                                                                       "request_id": "queued"}))
     worker.start()
     time.sleep(0.15)
@@ -188,9 +188,9 @@ def test_queued_exec_heartbeats_until_it_runs(monkeypatch):
 
 
 def test_cli_progress_stream_writes_frames_to_stderr_and_the_envelope_to_stdout(monkeypatch, capsys):
-    frame = {"kind": "progress", "request_id": "req-cli", "trace_id": "t", "operation": "rd.core.get_version",
+    frame = {"kind": "progress", "request_id": "req-cli", "trace_id": "t", "operation": "system.get_version",
              "stage": "s", "message": "m", "progress_pct": None, "details": {}, "ts_ms": 1}
-    envelope = {"ok": True, "result_kind": "rd.core.get_version", "data": {}}
+    envelope = {"ok": True, "result_kind": "system.get_version", "data": {}}
     captured = {}
 
     def request(method, *, params, context, state, on_frame):
@@ -201,7 +201,7 @@ def test_cli_progress_stream_writes_frames_to_stderr_and_the_envelope_to_stdout(
 
     monkeypatch.setattr(cli, "daemon_request", request)
     monkeypatch.setattr(cli, "_ensure_daemon_state", lambda context: dict(STATE))
-    args = cli._build_parser().parse_args(["call", "rd.core.get_version", "--request-id", "req-cli",
+    args = cli._build_parser().parse_args(["call", "system.get_version", "--request-id", "req-cli",
                                            "--no-progress-ms", "60000", "--progress-stream"])
     assert asyncio.run(cli._cmd_call(args)) == cli.EXIT_OK
     out, err = capsys.readouterr()

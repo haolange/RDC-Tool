@@ -5,8 +5,8 @@ import re
 import tomllib
 from pathlib import Path
 
-from rdc_tool.runtime_paths import HOST_LAYOUTS
-from rdc_tool.runtime_requirements import REQUIRED_DEPENDENCIES
+from gpu_tool.runtime_paths import HOST_LAYOUTS
+from gpu_tool.runtime_requirements import REQUIRED_DEPENDENCIES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,7 +42,7 @@ def test_lock_pins_every_package_with_hashes_and_its_roots_are_the_declared_depe
     entries = _lock_entries()
     assert entries
     assert all(entry["hashes"] for entry in entries.values())
-    roots = {name for name, entry in entries.items() if any("rdc-tool (pyproject.toml)" in via for via in entry["via"])}
+    roots = {name for name, entry in entries.items() if any("gpu-tool (pyproject.toml)" in via for via in entry["via"])}
     assert roots == _declared()
 
 

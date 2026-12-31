@@ -8,12 +8,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.daemon import server as daemon_server
-from rdc_tool.daemon import worker as daemon_worker
-from rdc_tool.daemon.worker import WorkerFailure
-from rdc_tool.platform import host, process
-from rdc_tool.platform.ipc import Endpoint
-from rdc_tool.platform.process import Liveness, ProcessIdentity
+from gpu_tool.daemon import server as daemon_server
+from gpu_tool.daemon import worker as daemon_worker
+from gpu_tool.daemon.worker import WorkerFailure
+from gpu_tool.platform import host, process
+from gpu_tool.platform.ipc import Endpoint
+from gpu_tool.platform.process import Liveness, ProcessIdentity
 
 FAKES = Path(__file__).resolve().parent / "fakes"
 
@@ -57,7 +57,7 @@ def test_worker_request_failure_is_not_replayed(monkeypatch, method, failure, co
     monkeypatch.setattr(daemon_server, "load_context_state", lambda context: copy.deepcopy(state))
     monkeypatch.setattr(daemon_server, "save_context_state", lambda value, context: saved.append((copy.deepcopy(value), context)), raising=False)
     with pytest.raises(WorkerFailure) as raised:
-        daemon._request_worker(method, {"operation": "rd.shader.revert_replacement", "request_id": "req-owned",
+        daemon._request_worker(method, {"operation": "shader.revert_replacement", "request_id": "req-owned",
                                         "trace_id": "trc_owned"}, no_progress_s=1)
     assert (raised.value.code, raised.value.reason) == (code, reason)
     assert raised.value.exit_confirmed is True
@@ -97,7 +97,7 @@ def test_unconfirmed_exit_keeps_no_worker_exit_receipt(monkeypatch):
     monkeypatch.setattr(daemon_server, "load_context_state", lambda context: copy.deepcopy(state))
     monkeypatch.setattr(daemon_server, "save_context_state", lambda value, context: saved.append(copy.deepcopy(value)))
     with pytest.raises(WorkerFailure) as raised:
-        daemon._request_worker("exec", {"operation": "rd.debug.run_to"}, no_progress_s=1)
+        daemon._request_worker("exec", {"operation": "shader_debug.run_to"}, no_progress_s=1)
     assert raised.value.exit_confirmed is False
     record = saved[0]["sessions"]["owned"]
     assert record["recovery"]["status"] == "requires_restart"
@@ -115,7 +115,7 @@ def test_worker_request_success_keeps_state_and_controller(monkeypatch):
     daemon = object.__new__(daemon_server.DaemonRuntime)
     monkeypatch.setattr(daemon, "_ensure_worker", lambda: worker)
     monkeypatch.setattr(daemon_server, "load_context_state", lambda *args: pytest.fail("success must not quarantine"))
-    assert daemon._request_worker("exec", {"operation": "rd.shader.revert_replacement"}, no_progress_s=1) == response
+    assert daemon._request_worker("exec", {"operation": "shader.revert_replacement"}, no_progress_s=1) == response
     assert len(calls) == 1
     assert calls[0][1]["frame_sink"] is daemon
 
@@ -139,11 +139,11 @@ def test_exec_failure_is_one_canonical_operation_error(monkeypatch, code, reason
 
     monkeypatch.setattr(daemon, "_request_worker", request_worker)
     channel = daemon_server._ClientChannel(None, "req-owned", stream=False)
-    response = daemon._run_exec("rd.capture.open_replay", {}, transport="cli", remote=False, request_id="req-owned",
+    response = daemon._run_exec("capture.open_replay", {}, transport="cli", remote=False, request_id="req-owned",
                                 no_progress_ms=45000, channel=channel)
     assert response["ok"] is True
     envelope = response["result"]
-    assert (envelope["result_kind"], envelope["ok"]) == ("rd.capture.open_replay", False)
+    assert (envelope["result_kind"], envelope["ok"]) == ("capture.open_replay", False)
     assert (envelope["error"]["code"], envelope["error"]["category"]) == (code, "runtime")
     details = envelope["error"]["details"]
     assert details == {
@@ -221,8 +221,8 @@ def test_unconfirmed_previous_worker_is_not_replaced(monkeypatch, liveness):
 
 
 def test_worker_exit_identity_survives_persistent_state_roundtrip(monkeypatch, tmp_path):
-    from rdc_tool.runtime_state import load_context_state, save_context_state
-    monkeypatch.setenv('RDC_TOOL_INTERMEDIATE_ROOT', str(tmp_path))
+    from gpu_tool.runtime_state import load_context_state, save_context_state
+    monkeypatch.setenv('GPU_TOOL_INTERMEDIATE_ROOT', str(tmp_path))
     state = {'sessions': {'owned': {'session_id': 'owned', 'backend_type': 'remote', 'is_live': True}},
              'captures': {}}
     save_context_state(state, 'owned-context')
@@ -260,7 +260,7 @@ def test_worker_blocked_while_holding_the_gil_is_dumped_killed_and_quarantined(m
     stack before the daemon watchdog fires; the daemon then kills the worker
     tree, confirms the exit, quarantines replay and returns one structured error.
     """
-    from rdc_tool.runtime_state import load_context_state, save_context_state
+    from gpu_tool.runtime_state import load_context_state, save_context_state
     context = "gil-holding-worker"
     save_context_state({"sessions": {"owned": {"session_id": "owned", "is_live": True}}, "captures": {}}, context)
     monkeypatch.setattr(daemon_worker, "child_python_argv",

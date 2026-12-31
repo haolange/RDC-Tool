@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool import remote_bootstrap as rb
+from gpu_tool import remote_bootstrap as rb
 
 
 def result(apk_path="unused.apk"):

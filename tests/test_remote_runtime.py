@@ -8,25 +8,25 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.core.session_manager import SessionManager, SessionState, _map_graphics_api
-from rdc_tool.context_snapshot import clear_context_snapshot
-from rdc_tool.models import BackendType
-from rdc_tool.runtime_state import normalize_context_state
-from rdc_tool import context_snapshot
-from rdc_tool import remote_bootstrap
-from rdc_tool.core.errors import RuntimeToolError
-from rdc_tool.remote_bootstrap import AndroidBootstrapResult
+from gpu_tool.core.session_manager import SessionManager, SessionState, _map_graphics_api
+from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.models import BackendType
+from gpu_tool.runtime_state import normalize_context_state
+from gpu_tool import context_snapshot
+from gpu_tool import remote_bootstrap
+from gpu_tool.core.errors import RuntimeToolError
+from gpu_tool.remote_bootstrap import AndroidBootstrapResult
 from fakes.android_device import FakeAndroidDevice as _AndroidCaptureDevice
 import time
-from rdc_tool.runtime import context_records, envelope, live_state, preview_sync, remote_records, remote_session, remote_target, renderdoc_api, replay_access, session_recovery, shader_patches, truth_matrix
-from rdc_tool.runtime.operations import buffer as buffer_ops
-from rdc_tool.runtime.operations import capture as capture_ops
-from rdc_tool.runtime.operations import core as core_ops
-from rdc_tool.runtime.operations import export as export_ops
-from rdc_tool.runtime.operations import mesh as mesh_ops
-from rdc_tool.runtime.operations import remote as remote_ops
-from rdc_tool.runtime.operations import session as session_ops
-from rdc_tool.runtime.operations import shader as shader_ops
+from gpu_tool.runtime import context_records, envelope, live_state, preview_sync, remote_records, remote_session, remote_target, renderdoc_api, replay_access, session_recovery, shader_patches, truth_matrix
+from gpu_tool.runtime.operations import buffer as buffer_ops
+from gpu_tool.runtime.operations import capture as capture_ops
+from gpu_tool.runtime.operations import system as system_ops
+from gpu_tool.runtime.operations import export as export_ops
+from gpu_tool.runtime.operations import mesh as mesh_ops
+from gpu_tool.runtime.operations import renderdoc as renderdoc_ops
+from gpu_tool.runtime.operations import session as session_ops
+from gpu_tool.runtime.operations import shader as shader_ops
 
 pytestmark = pytest.mark.usefixtures("fake_renderdoc")
 
@@ -222,7 +222,7 @@ def test_android_snapshot_recovery_retires_only_verified_owned_forward(
 
 
 def test_recovered_helper_ownership_requires_same_pid(monkeypatch) -> None:
-    from rdc_tool import remote_bootstrap
+    from gpu_tool import remote_bootstrap
 
     prior = remote_bootstrap.AndroidBootstrapResult(
         'adb-test', 'test-device', 'test-helper', '', '', '127.0.0.1',
@@ -509,7 +509,7 @@ def test_dispatch_remote_connect_returns_live_handle_and_server_info(monkeypatch
     clear_context_snapshot()
     live_state._runtime.context_snapshots.clear()
     try:
-        payload = asyncio.run(remote_ops.dispatch("connect", {"host": "127.0.0.1", "port": 38920}))
+        payload = asyncio.run(renderdoc_ops.dispatch("connect", {"host": "127.0.0.1", "port": 38920}))
         assert payload.ok is True
         assert payload.data['detail']["connected"] is True
         assert payload.data['server_info']["capabilities"]["supported_replays"] == ["Vulkan"]
@@ -541,7 +541,7 @@ def test_dispatch_remote_connect_failure_does_not_allocate_remote_id(monkeypatch
     live_state._runtime.remotes.clear()
     live_state._runtime.enable_remote = True
     try:
-        payload = asyncio.run(remote_ops.dispatch("connect", {"host": "127.0.0.1", "port": 38920}))
+        payload = asyncio.run(renderdoc_ops.dispatch("connect", {"host": "127.0.0.1", "port": 38920}))
         assert payload.ok is False
         assert "remote_id" not in payload.details
         assert live_state._runtime.remotes == {}
@@ -578,7 +578,7 @@ def test_dispatch_remote_connect_allows_omitting_host_for_adb_android(monkeypatc
     live_state._runtime.context_snapshots.clear()
     try:
         payload = asyncio.run(
-                remote_ops.dispatch(
+                renderdoc_ops.dispatch(
                     "connect",
                     {
                         "options": {
@@ -698,7 +698,7 @@ def test_remote_handle_reuse_across_contexts_fails(monkeypatch) -> None:
         )
     }
     try:
-        payload = asyncio.run(remote_ops.dispatch("ping", {"remote_id": "remote_demo"}))
+        payload = asyncio.run(renderdoc_ops.dispatch("ping", {"remote_id": "remote_demo"}))
         assert payload.ok is False
         assert payload.code == "remote_handle_context_mismatch"
         assert payload.details["origin_context_id"] == "ctx_a"
@@ -718,7 +718,7 @@ def test_consumed_remote_handle_reports_lifecycle_error() -> None:
         )
     }
     try:
-        payload = asyncio.run(remote_ops.dispatch("ping", {"remote_id": "remote_demo"}))
+        payload = asyncio.run(renderdoc_ops.dispatch("ping", {"remote_id": "remote_demo"}))
         assert payload.ok is False
         assert payload.code == "remote_handle_consumed"
         assert payload.details["consumed_by_session_id"] == "sess_demo"
@@ -752,7 +752,7 @@ def test_dispatch_remote_launch_app_surfaces_execute_and_inject_status(monkeypat
     live_state._runtime.enable_remote = True
     try:
         payload = asyncio.run(
-                remote_ops.dispatch(
+                renderdoc_ops.dispatch(
                     "launch_app",
                     {"remote_id": "remote_demo", "exe_path": "com.android.settings", "working_dir": "", "cmdline": "", "env": {}, "capture_options": {}},
                 )
@@ -906,7 +906,7 @@ def test_export_mesh_writes_real_indexed_obj_and_rejects_unsupported_options(
     assert payload.data['vertex_count'] == 3
     assert payload.data['primitive_count'] == 1
     assert output_path.read_text(encoding="utf-8").splitlines() == [
-        "# RDC-Tool post-VS positions, event 17",
+        "# GPU Tool post-VS positions, event 17",
         "v 0 0 0",
         "v 1 0 0",
         "v 0 1 0",
@@ -958,7 +958,7 @@ def test_buffer_base64_read_stays_in_memory_without_an_artifact(monkeypatch: pyt
 
 
 def test_capture_copy_reports_actual_native_progress(monkeypatch):
-    import rdc_tool.core.session_manager as manager_module
+    import gpu_tool.core.session_manager as manager_module
     progress = []
     def copy(path, callback):
         callback(0.25)
@@ -1082,7 +1082,7 @@ def test_clear_context_closes_only_owned_remotes_and_retains_failed_ownership(mo
 def test_clear_context_deferred_remote_releases_only_verified_owned_forward(
     monkeypatch, record_live, forward_identity_valid, cleanup_error, recovery_status, started_activity, owned_pids, expected_success, remote_state,
 ):
-    from rdc_tool.core.session_manager import SessionError
+    from gpu_tool.core.session_manager import SessionError
 
     context_id = 'deferred-context'
     session_id = 'deferred-session'
@@ -1163,7 +1163,7 @@ def test_clear_context_deferred_remote_releases_only_verified_owned_forward(
     ({'pid': 10123, 'birth': 'test-birth'}, 'exited', True),
 ])
 def test_clear_restart_session_preserves_unconfirmed_worker_or_replacement(monkeypatch, exit_record, liveness, replacement):
-    from rdc_tool.core.session_manager import SessionError
+    from gpu_tool.core.session_manager import SessionError
     class MissingManager:
         def get_state(self, sid):
             raise SessionError('session_not_found', 'No live native session')
@@ -1185,7 +1185,7 @@ def test_clear_restart_session_preserves_unconfirmed_worker_or_replacement(monke
 
 
 def test_failed_native_session_cleanup_retains_owner_and_is_not_retried(monkeypatch):
-    from rdc_tool.core.session_manager import SessionError
+    from gpu_tool.core.session_manager import SessionError
     SessionManager.reset()
     manager = SessionManager()
     calls = []
@@ -1250,7 +1250,7 @@ def test_android_transfer_verifies_content_and_owns_only_new_paths(monkeypatch, 
 
 @pytest.mark.parametrize("error", ["device offline", "Permission denied", ""])
 def test_android_transfer_refuses_unverifiable_existing_path(monkeypatch, tmp_path, error):
-    import rdc_tool.core.session_manager as module
+    import gpu_tool.core.session_manager as module
     capture = tmp_path / "tiny.rdc"
     capture.write_bytes(b"capture")
     commands = []
@@ -1306,7 +1306,7 @@ def test_android_capture_unknown_writer_retains_asset_without_claim_or_cleanup(m
     assert len(device.commands) == 7  # Ends at the one device-local writer; no follow-up native action.
     assert device.state.retained_transfer_dirs == [device.shell_dir]
     if mode == "stall":
-        from rdc_tool.core.session_manager import TransferInterrupted
+        from gpu_tool.core.session_manager import TransferInterrupted
         assert isinstance(error.value.__cause__, TransferInterrupted) and error.value.__cause__.reason == "stalled"
         assert device.killed == [device.commands[-1]]
 
@@ -1317,7 +1317,7 @@ def test_android_capture_empty_input_uses_sync_and_device_local_copy(monkeypatch
     device.content = b""
     device.capture.write_bytes(device.content)
     device.digest = hashlib.sha256(device.content).hexdigest()
-    device.destination = f"{device.private_root}/files/rdc_tool_captures/{device.digest}.rdc"
+    device.destination = f"{device.private_root}/files/gpu_tool_captures/{device.digest}.rdc"
     assert device.transfer() == device.destination
     assert device.files == {device.destination: b""} and not device.shell_directories
 
@@ -1352,7 +1352,7 @@ def test_android_capture_unknown_sync_retains_source_without_copy_or_cleanup(mon
     assert len(device.commands) == 5 and device.commands[-1][3] == "push"
     assert device.state.retained_transfer_dirs == [device.shell_dir]
     if mode == "stall":
-        from rdc_tool.core.session_manager import TransferInterrupted
+        from gpu_tool.core.session_manager import TransferInterrupted
         assert isinstance(error.value.__cause__, TransferInterrupted) and error.value.__cause__.reason == "stalled"
         assert device.killed == [device.commands[-1]]
 
@@ -1407,7 +1407,7 @@ def test_android_capture_private_root_failure_prevents_transfer(monkeypatch, tmp
 
 
 def test_texture_save_keeps_native_readback_failure_message(monkeypatch):
-    from rdc_tool.core import render_service
+    from gpu_tool.core import render_service
     monkeypatch.setattr(render_service, "_get_rd", lambda: SimpleNamespace(ResultCode=SimpleNamespace(Succeeded=0)))
     result = SimpleNamespace(code=29, Message=lambda: "Couldn't readback bytes for mip 2, slice 1, sample 0")
     ok, detail = render_service._save_texture_result(result)
@@ -1459,7 +1459,7 @@ def test_capability_discovery_resumes_only_full_selected_session(monkeypatch, de
     monkeypatch.setattr(replay_access, "_get_controller", get_controller)
     monkeypatch.setattr(truth_matrix, "_session_remote_capability_matrix", matrix)
     monkeypatch.setattr(renderdoc_api, "_offload", offload)
-    caps = asyncio.run(core_ops._core_capabilities(detail=detail))
+    caps = asyncio.run(system_ops._core_capabilities(detail=detail))
     if detail == "full":
         assert calls == [("resume", "sess_deferred"), ("offload",), ("matrix", "sess_deferred", controller, True)]
         assert caps["sessions"] == 1
@@ -1487,7 +1487,7 @@ def test_failed_live_capability_probe_preserves_unknown_not_unsupported(monkeypa
 
     monkeypatch.setattr(replay_access, "_get_controller", fail)
     monkeypatch.setattr(renderdoc_api, "_offload", offload)
-    caps = asyncio.run(core_ops._core_capabilities(detail="full"))
+    caps = asyncio.run(system_ops._core_capabilities(detail="full"))
     assert caps["current_session_probe"]["status"] == "unavailable"
     assert "probe transport failed" in caps["current_session_probe"]["reason"]
     matrix = caps["remote_capability_matrix"]

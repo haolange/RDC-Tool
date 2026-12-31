@@ -1,8 +1,8 @@
 import asyncio
 from types import SimpleNamespace
 import pytest
-from rdc_tool.core import session_manager as module
-from rdc_tool.models import BackendType
+from gpu_tool.core import session_manager as module
+from gpu_tool.models import BackendType
 
 @pytest.fixture
 def manager(monkeypatch):

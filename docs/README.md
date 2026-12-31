@@ -1,6 +1,6 @@
-﻿# rdc-tool 文档
+﻿# gpu-tool 文档
 
-这些文档描述 CLI-only 的 `rdc-tool` 运行时。
+这些文档描述 CLI-only 的 `gpu-tool` 运行时。
 
 - [快速上手](quickstart.md)
 - [安装](install.md)
@@ -8,7 +8,7 @@
 - [Agent 集成](agent-integration.md)
 - [会话模型](session-model.md)
 - [Agent 模型](agent-model.md)
-- [rdc-tool-native agent playbook](rdc-tool-native-agent-playbook.md)
+- [gpu-tool-native agent playbook](gpu-tool-native-agent-playbook.md)
 - [工具](tools.md)
 - [工具参考（生成）](tool-reference.md)
 - [公共契约](public-contract.md)

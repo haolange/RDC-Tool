@@ -4,13 +4,13 @@
 
 ## 进程模型
 
-CLI → daemon（每个 `--daemon-context` 一个）→ worker。CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求；daemon 拥有该 context 的状态文件、IPC endpoint、owner 锁与唯一的 worker；worker 是唯一加载 RenderDoc 的进程，在 `rdc_tool/runtime/` 中按 dispatch → routing → `operations/<namespace>.py` 执行 `rd.*` 操作，并返回 canonical 结果信封。
+CLI → daemon（每个 `--daemon-context` 一个）→ worker。CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求；daemon 拥有该 context 的状态文件、IPC endpoint、owner 锁与唯一的 worker；worker 是唯一加载 RenderDoc 的进程，在 `gpu_tool/runtime/` 中按 dispatch → routing → `operations/<namespace>.py` 执行 `<领域>.<动作>` 操作，并返回 canonical 结果信封。
 
 ## Context
 
-`rdc-tool context status` 只读地返回所选 context 的当前状态：daemon 与 worker 的进程身份、正在执行的请求（`active_operation`，含最近的原生调用与进度时间）、排队的请求、各 session 的恢复状态（含 `requires_restart` 与上一 worker 的 `worker_exit` 回执）、有界的 worker 生命周期历史（`worker_lifecycle`）、preview、notes 与 focus。daemon 存活时由它的只读方法 `context_status` 回答，该方法不写状态文件、不启动 worker；没有存活的 daemon 时，CLI 读取记录的状态文件并按 `(pid, birth)` 探测其中的身份，从不启动 daemon 或清理残留。需要实时回放快照时调用 `rd.session.get_context`。`rdc-tool context update` 修改面向 Agent 的字段，如 notes 与 focus。`session_locator` 汇总当前的 `.rdc`、session、frame 与 event。
+`gpu-tool context status` 只读地返回所选 context 的当前状态：daemon 与 worker 的进程身份、正在执行的请求（`active_operation`，含最近的原生调用与进度时间）、排队的请求、各 session 的恢复状态（含 `requires_restart` 与上一 worker 的 `worker_exit` 回执）、有界的 worker 生命周期历史（`worker_lifecycle`）、preview、notes 与 focus。daemon 存活时由它的只读方法 `context_status` 回答，该方法不写状态文件、不启动 worker；没有存活的 daemon 时，CLI 读取记录的状态文件并按 `(pid, birth)` 探测其中的身份，从不启动 daemon 或清理残留。需要实时回放快照时调用 `session.get_context`。`gpu-tool context update` 修改面向 Agent 的字段，如 notes 与 focus。`session_locator` 汇总当前的 `.rdc`、session、frame 与 event。
 
-`--daemon-context <id>` 选择持续的运行时命名空间，不是 daemon 模式开关；省略时为 `default`。`rdc-tool context list` 列出已知命名空间，`rdc-tool context clear` 清除所选命名空间。读取其他命名空间时，在该 daemon context 下调用 `rd.session.get_context`；不存在修改隐式“当前命名空间”的选择操作。
+`--daemon-context <id>` 选择持续的运行时命名空间，不是 daemon 模式开关；省略时为 `default`。`gpu-tool context list` 列出已知命名空间，`gpu-tool context clear` 清除所选命名空间。读取其他命名空间时，在该 daemon context 下调用 `session.get_context`；不存在修改隐式“当前命名空间”的选择操作。
 
 新建命名空间受实时占用上限 `max_contexts` 限制，与磁盘上残留的状态文件数量无关；复用已有命名空间不额外占用名额。占用的计算方式见 [configuration.md](configuration.md)。
 
@@ -20,7 +20,7 @@ CLI → daemon（每个 `--daemon-context` 一个）→ worker。CLI 解析参�
 
 ## Daemon 所有权与状态
 
-daemon 状态位于 `<intermediate>/runtime/rdc_tool_cli/`，由 `rdc_tool/daemon/state.py` 唯一管理；context 状态与快照文件也在该目录。状态文件是私有的（POSIX 上为 0600）。
+daemon 状态位于 `<intermediate>/runtime/gpu_tool_cli/`，由 `gpu_tool/daemon/state.py` 唯一管理；context 状态与快照文件也在该目录。状态文件是私有的（POSIX 上为 0600）。
 
 每个 daemon 持有该 context 的排他 owner 锁直到进程退出。短暂的启动锁与它分开，调用方等待子进程就绪时不会阻塞其获取所有权。状态发布原子且串行，其中的 PID、IPC endpoint 与 IPC 密钥必须指向同一 owner；迟到的客户端响应从不写入 daemon 状态。
 
@@ -52,13 +52,13 @@ worker 跨请求保留一个 event loop 与 replay executor，以保持原生线
 
 正常的着色器回滚在现有 live replay controller 上移除 replacement、重绑定事件并释放目标资源，不关闭或重开回放与远端连接。worker 回复丢失或 worker 意外出错属于未知结果：daemon 从不重新提交该请求，停止自有 worker，并把所属 context 的 session、capture 与 replacement 元数据保留为 `requires_restart`。
 
-所有阻塞的原生调用都经 `rdc_tool/native_calls.py` 这一边界进入 replay executor：它把调用方的 context 变量带入执行线程，为看门狗发送节流的 native_call 帧，并且从不遗弃运行中的调用——取消先等待原生调用返回再生效，因为运行中的原生调用无法中断，仍占用其线程、句柄与设备状态。请求的截止时间随每个进度事件或 native_call 帧前移（预算见 [public-contract.md](public-contract.md#execution-budget)）。worker 启用 faulthandler：每个请求在 daemon 看门狗之前布置一次全部线程的栈转储，有帧时至多每秒重新布置一次；转储由 faulthandler 的 C 线程在不持有 GIL 的情况下完成，因此原生调用占住解释器时也能留下位置。daemon 把 worker 的 stderr 写入有界轮转的 `worker.log`（当前文件加一代轮转，各 2 MiB，位于 worker 状态目录），自身写有界轮转的 `daemon.log`。看门狗到期后 daemon 短暂等待转储落盘，终止 worker 进程树并确认退出，再以 `worker_stuck` 报告；worker 先行退出为 `worker_lost`。daemon 状态保存最近 16 条 worker 启动与退出记录（`worker_lifecycle`），每个被隔离 session 的 `worker_exit` 记录退出身份、原因、trace/request id 与栈日志开头。
+所有阻塞的原生调用都经 `gpu_tool/native_calls.py` 这一边界进入 replay executor：它把调用方的 context 变量带入执行线程，为看门狗发送节流的 native_call 帧，并且从不遗弃运行中的调用——取消先等待原生调用返回再生效，因为运行中的原生调用无法中断，仍占用其线程、句柄与设备状态。请求的截止时间随每个进度事件或 native_call 帧前移（预算见 [public-contract.md](public-contract.md#execution-budget)）。worker 启用 faulthandler：每个请求在 daemon 看门狗之前布置一次全部线程的栈转储，有帧时至多每秒重新布置一次；转储由 faulthandler 的 C 线程在不持有 GIL 的情况下完成，因此原生调用占住解释器时也能留下位置。daemon 把 worker 的 stderr 写入有界轮转的 `worker.log`（当前文件加一代轮转，各 2 MiB，位于 worker 状态目录），自身写有界轮转的 `daemon.log`。看门狗到期后 daemon 短暂等待转储落盘，终止 worker 进程树并确认退出，再以 `worker_stuck` 报告；worker 先行退出为 `worker_lost`。daemon 状态保存最近 16 条 worker 启动与退出记录（`worker_lifecycle`），每个被隔离 session 的 `worker_exit` 记录退出身份、原因、trace/request id 与栈日志开头。
 
 取消不占用执行锁：排队中的请求在下一次 1 秒的锁等待切片中结束，不会运行；运行中的请求收到 worker 独立 stdin 线程处理的控制行，设置该请求的取消事件（在单个原生调用内循环的代码轮询它），并在下一个原生调用边界取消请求任务。取消后 10 秒内未收敛时，worker 按 `cancel_unsettled` 卡死路径终止。取消在运行中生效时，已完成的原生调用不回滚，操作自身的恢复与清理照常执行；worker 继续服务后续请求，回放不因取消而被隔离。初始化与恢复扫描维持这一隔离，不会把它变成 ready 或 deferred；显式 context 清理仍可用。新 worker、空注册表或重新打开的 capture 都不是回滚或恢复的证据。
 
 ## 回放生命周期
 
-同一 daemon context 中同一 capture 已有 live session 时，`rd.capture.open_replay` 是幂等的，返回 `reused_session=true`，不会再开第二个回放。`rd.capture.close_replay` 是规范的资源释放路径。过期 session 清理失败时返回 `stale_session_requires_restart` 与恢复命令，不会静默创建另一个回放。本地回放的 API 支持检查（`local_replay_unsupported`）见 [public-contract.md](public-contract.md)。
+同一 daemon context 中同一 capture 已有 live session 时，`capture.open_replay` 是幂等的，返回 `reused_session=true`，不会再开第二个回放。`capture.close_replay` 是规范的资源释放路径。过期 session 清理失败时返回 `stale_session_requires_restart` 与恢复命令，不会静默创建另一个回放。本地回放的 API 支持检查（`local_replay_unsupported`）见 [public-contract.md](public-contract.md)。
 
 `capture_initial` 纹理/缓冲读取与完整回放 GPU 计时在串行回放边界内执行。取消时先排空原生工作，再恢复原事件。context 选择与着色器 replacement 仍归 session 所有。恢复失败会设置 session 的重启要求并拒绝后续操作，消费者不得签发成功证据。capture 初始字节需要记录的来源证明，不能假定任意更早的事件持有原始数据。
 
@@ -68,16 +68,16 @@ session context 包含 `preview` 状态。preview 几何必须描述完整 frame
 
 不自行管理 preview 的操作在成功后自动同步启用的 preview；失败不会由分发器额外触发同步。拒绝时的保全证明见[公共契约](public-contract.md#rejection-proof)。
 
-原生 preview 窗口只在 Windows 提供；其他主机上 `rd.session.open_preview` 返回 `preview_unsupported_platform`，`rd.core.get_capabilities` 报告 `preview_window.available=false`。`rd.session.open_preview`、`rd.session.close_preview` 与 `preview.display` 保持独立的 CLI 窗口契约与几何 smoke 覆盖；无窗口观察见下一节。
+原生 preview 窗口只在 Windows 提供；其他主机上 `session.open_preview` 返回 `preview_unsupported_platform`，`system.get_capabilities` 报告 `preview_window.available=false`。`session.open_preview`、`session.close_preview` 与 `preview.display` 保持独立的 CLI 窗口契约与几何 smoke 覆盖；无窗口观察见下一节。
 
 <a id="embedded-replay-observations"></a>
 ## 内嵌回放观察
 
-`rd.session.get_replay_events` 返回所选 live context 的完整离散 action 索引（`complete: true`），不受浏览 API 的节点上限约束，也不改变当前事件。
+`session.get_replay_events` 返回所选 live context 的完整离散 action 索引（`complete: true`），不受浏览 API 的节点上限约束，也不改变当前事件。
 
-`rd.event.get_action_tree` 是有界的交互式浏览器：支持根页或事件子树、过滤、深度/节点预算与表格投影，并显式报告截断。`rd.event.get_action_details` 包含直接子事件 ID；marker 路径来自真实父链。
+`event.get_action_tree` 是有界的交互式浏览器：支持根页或事件子树、过滤、深度/节点预算与表格投影，并显式报告截断。`event.get_action_details` 包含直接子事件 ID；marker 路径来自真实父链。
 
-`rd.session.observe` 在所有主机可用，接受全新的绝对 PNG 路径 `out_path`、可选的 `event_id` 与可选的 `target`（`texture_id` 或实际 `rt_index` 附件槽）。不给事件时观察当前 context 事件，包括被分析、调试或着色器操作改变的事件。打开时使用 `final_output: true`，它不能与事件或目标选择组合。只有最后一个实际 Present action 经 copyDestination 指向唯一 SwapBuffer 时才声明最终图像；否则 `final_output_error` 说明缺少的证据，当前可用的颜色输出明确不标为 final。
+`session.observe` 在所有主机可用，接受全新的绝对 PNG 路径 `out_path`、可选的 `event_id` 与可选的 `target`（`texture_id` 或实际 `rt_index` 附件槽）。不给事件时观察当前 context 事件，包括被分析、调试或着色器操作改变的事件。打开时使用 `final_output: true`，它不能与事件或目标选择组合。只有最后一个实际 Present action 经 copyDestination 指向唯一 SwapBuffer 时才声明最终图像；否则 `final_output_error` 说明缺少的证据，当前可用的颜色输出明确不标为 final。
 
 daemon 把 apply、颜色选择与 PNG 导出与同一 context 的其他调用串行化。apply 成功但导出失败时，返回已应用的 `event_id`、为 null 的 `image_path`/`image_event_id` 与 `image_error`，从不复用旧 PNG。`revision` 按 live context/session 的观察递增；消费者还须在原生重启之间跟踪自己的绑定代次。
 
@@ -103,7 +103,7 @@ session-context 操作与其他操作一样只受执行预算约束：导航、�
 
 一次连接只记录本次尝试的 `started_activity`、`owned_pids` 与 `created_forward`。断开、打开失败与取消会关闭本连接，只移除经验证的自有 forward；正常清理从不关闭借用的 server。持久化的 bootstrap 元数据不授予对新观察到进程的所有权。被取消的连接 worker 先 join，再发布任何句柄；清理错误随原始失败一并返回。
 
-所属快照与规范化的远端 session 记录保存本连接启动 helper 时捕获的 PID 及所建 forward 的身份。daemon 重启后，恢复流程先核验旧 context、设备、endpoint 与 forward，再移除该映射并分配新的映射；恢复出的句柄保留经核验的来源 context，使 `clear_context` 能释放新 forward。helper PID 仍是记录值时，新连接保留原有的清理所有权；PID 改变则从不认领。forward 所有权缺失、不一致或已改变时阻止重连，不留下无人跟踪的映射。`clear_context` 对延迟的 remote 做同样的身份检查；清理失败时保留 context 以便恢复。正常恢复与清理从不停止借用的 helper；替换不兼容服务只发生在 `rd.remote.connect` 的准备流程中，不属于清理动作。
+所属快照与规范化的远端 session 记录保存本连接启动 helper 时捕获的 PID 及所建 forward 的身份。daemon 重启后，恢复流程先核验旧 context、设备、endpoint 与 forward，再移除该映射并分配新的映射；恢复出的句柄保留经核验的来源 context，使 `clear_context` 能释放新 forward。helper PID 仍是记录值时，新连接保留原有的清理所有权；PID 改变则从不认领。forward 所有权缺失、不一致或已改变时阻止重连，不留下无人跟踪的映射。`clear_context` 对延迟的 remote 做同样的身份检查；清理失败时保留 context 以便恢复。正常恢复与清理从不停止借用的 helper；替换不兼容服务只发生在 `renderdoc.connect` 的准备流程中，不属于清理动作。
 
 远端回放使用所属运行时连接完成传输与 OpenCapture。`clear_context` 只关闭属于所请求 context 的 session 与 remote，再重置其快照；清理失败时保留恢复身份并返回失败。
 
@@ -115,7 +115,7 @@ worker 中的操作阶段通过 request 绑定的 `ProgressEvent` 转发到 daem
 
 ### Android capture 传输
 
-Android capture 传输以 helper 的应用 UID 通过 ADB `run-as` 读写匹配 helper 私有的 `files/rdc_tool_captures` 目录，并在 OpenCapture 之前校验 SHA256。shell 可读的外部存储不能证明 helper 可读。已验证的现有私有副本直接复用，不取得其所有权；现有外部副本不会被隐式迁移或删除。
+Android capture 传输以 helper 的应用 UID 通过 ADB `run-as` 读写匹配 helper 私有的 `files/gpu_tool_captures` 目录，并在 OpenCapture 之前校验 SHA256。shell 可读的外部存储不能证明 helper 可读。已验证的现有私有副本直接复用，不取得其所有权；现有外部副本不会被隐式迁移或删除。
 
 新字节先经 ADB sync（`push`）写入独占创建、shell 所有、权限 0700 的临时目录；shell 端 SHA256 校验后，由设备本地管道以应用 UID 和 noclobber 独占打开写入规范私有缓存路径。二进制 capture 数据从不经过主机 shell 的 stdin/stdout，因为换行转换可能损坏数据。push 与设备端写入都不设固定时限，而由无进展预算约束：每秒用 `stat -c %s` 读取目标文件大小，增长即报告 `capture_transfer_progress`（push 占前一半，设备端写入占后一半）；在请求的协作预算内不再增长或请求被取消时，只结束 ADB 客户端，并按下文保留恢复路径，因为结束客户端不是设备端的完成回执。本连接必须同时收到与 nonce 绑定的创建回执与写入完成回执，并校验应用侧 SHA256，才把新路径交给原生清理所有权或用于回放。独占创建失败后，并发出现的文件或目录不会被替换、认领、删除或自动复用。
 

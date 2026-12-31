@@ -6,12 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.core import replay_facts
-from rdc_tool.runtime import dispatch, live_state, pixel_trace, renderdoc_api, replay_access, runtime_lifecycle, shader_patches
-from rdc_tool.runtime.operations import core as core_ops
-from rdc_tool.runtime.operations import debug as debug_ops
-from rdc_tool.runtime.operations import shader as shader_ops
-from rdc_tool.runtime.operations import texture as texture_ops
+from gpu_tool.core import replay_facts
+from gpu_tool.runtime import dispatch, live_state, pixel_trace, renderdoc_api, replay_access, runtime_lifecycle, shader_patches
+from gpu_tool.runtime.operations import system as system_ops
+from gpu_tool.runtime.operations import shader_debug as shader_debug_ops
+from gpu_tool.runtime.operations import texture as texture_ops
 
 
 class _FakeTrace:
@@ -131,7 +130,7 @@ def test_coarse_d3d12_pixel_debug_results_carry_native_trace_qualification(monke
     controller.GetD3D12PipelineState = lambda: SimpleNamespace(
         rasterizer=SimpleNamespace(state=SimpleNamespace(baseShadingRate=(2, 2))))
 
-    started = asyncio.run(shader_ops.dispatch("debug_start", {
+    started = asyncio.run(shader_debug_ops.dispatch("start", {
         "session_id": "sess_test", "event_id": 11,
         "params": {"x": 3, "y": 4, "primitive": 9, "target": {"texture_id": "ResourceId::77"}},
     }))
@@ -140,7 +139,7 @@ def test_coarse_d3d12_pixel_debug_results_carry_native_trace_qualification(monke
     assert qualification["requested_base_shading_rate"] == [2, 2]
     assert qualification["effective_shading_rate"] is None
     assert "Pixel History" in qualification["reason"]
-    variables = asyncio.run(debug_ops.dispatch("get_variables", {
+    variables = asyncio.run(shader_debug_ops.dispatch("get_variables", {
         "session_id": "sess_test", "shader_debug_id": started.data["shader_debug_id"],
     }))
     assert variables.ok is True
@@ -164,7 +163,7 @@ def test_debug_start_rejects_unsupported_pixel_history_and_restores_entry(monkey
     monkeypatch.setattr(live_state, "_runtime_context_id", lambda: "owned-context")
     monkeypatch.setattr(replay_facts, "pixel_history_input_attachment_conflict", lambda *args: (7, 0x10))
     monkeypatch.setattr(pixel_trace, "_pixel_history_raw", forbidden_native_call)
-    payload = asyncio.run(shader_ops.dispatch("debug_start", {
+    payload = asyncio.run(shader_debug_ops.dispatch("start", {
         "session_id": "sess_test", "event_id": 5,
         "params": {"x": 1, "y": 2, "target": {"texture_id": "ResourceId::77"}},
     }))
@@ -198,7 +197,7 @@ def test_debug_start_skips_unsupported_implicit_target(monkeypatch) -> None:
     monkeypatch.setattr(pixel_trace, "_pixel_history_raw", history)
     monkeypatch.setattr(replay_facts, "pixel_history_input_attachment_conflict",
                         lambda rd, controller_obj, rid: (17, 0x10) if rid == "unsupported" else None)
-    payload = asyncio.run(shader_ops.dispatch("debug_start", {
+    payload = asyncio.run(shader_debug_ops.dispatch("start", {
         "session_id": "sess_test", "event_id": 11, "params": {"x": 1, "y": 2},
     }))
     assert payload.ok is True
@@ -211,8 +210,8 @@ def test_debug_start_returns_structured_error_details(monkeypatch) -> None:
     _install_debug_env(monkeypatch, controller, [_FakeHistoryItem(11, 9)])
 
     payload = asyncio.run(
-            shader_ops.dispatch(
-                "debug_start",
+            shader_debug_ops.dispatch(
+                "start",
                 {
                     "session_id": "sess_test",
                     "mode": "pixel",
@@ -255,8 +254,8 @@ def test_debug_start_rejects_unsupported_mode_with_structured_validation_error(m
     })
 
     payload = asyncio.run(
-            shader_ops.dispatch(
-                "debug_start",
+            shader_debug_ops.dispatch(
+                "start",
                 {
                     "session_id": "sess_test",
                     "mode": "compute",
@@ -289,8 +288,8 @@ def test_debug_start_rejects_cross_event_fallback(monkeypatch) -> None:
     _install_debug_env(monkeypatch, controller, [_FakeHistoryItem(17, 0)])
 
     start = asyncio.run(
-            shader_ops.dispatch(
-                "debug_start",
+            shader_debug_ops.dispatch(
+                "start",
                 {
                     "session_id": "sess_test",
                     "mode": "pixel",
@@ -321,8 +320,8 @@ def test_debug_start_reports_target_configuration_failures(monkeypatch) -> None:
     monkeypatch.setattr(replay_access, "_configure_texture_output_for_target", _failing_configure)
 
     payload = asyncio.run(
-            shader_ops.dispatch(
-                "debug_start",
+            shader_debug_ops.dispatch(
+                "start",
                 {
                     "session_id": "sess_test",
                     "mode": "pixel",
@@ -345,8 +344,8 @@ def test_debug_start_reports_missing_debugger_handle(monkeypatch) -> None:
     _install_debug_env(monkeypatch, controller, [_FakeHistoryItem(11, 9)])
 
     payload = asyncio.run(
-            shader_ops.dispatch(
-                "debug_start",
+            shader_debug_ops.dispatch(
+                "start",
                 {
                     "session_id": "sess_test",
                     "mode": "pixel",
@@ -369,8 +368,8 @@ def test_debug_start_accepts_native_trace_without_valid_field(monkeypatch) -> No
     _install_debug_env(monkeypatch, controller, [_FakeHistoryItem(11, 9)])
 
     payload = asyncio.run(
-            shader_ops.dispatch(
-                "debug_start",
+            shader_debug_ops.dispatch(
+                "start",
                 {
                     "session_id": "sess_test",
                     "mode": "pixel",
@@ -406,8 +405,8 @@ def test_debug_start_uses_event_output_before_unrelated_default_target(monkeypat
     monkeypatch.setattr(replay_access, "_configure_texture_output_for_target", _configure)
     monkeypatch.setattr(pixel_trace, "_pixel_history_raw", _history)
 
-    payload = asyncio.run(shader_ops.dispatch(
-        "debug_start", {"session_id": "sess_test", "event_id": 11, "params": {"x": 5, "y": 6, "primitive": 14915}},
+    payload = asyncio.run(shader_debug_ops.dispatch(
+        "start", {"session_id": "sess_test", "event_id": 11, "params": {"x": 5, "y": 6, "primitive": 14915}},
     ))
 
     assert payload.ok is True
@@ -421,8 +420,8 @@ def test_debug_start_uses_matching_default_when_event_has_no_listed_output(monke
     controller = _FakeController([_FakeTrace(debugger=object())])
     _install_debug_env(monkeypatch, controller, [_FakeHistoryItem(11, 14915)])
 
-    payload = asyncio.run(shader_ops.dispatch(
-        "debug_start", {"session_id": "sess_test", "event_id": 11,
+    payload = asyncio.run(shader_debug_ops.dispatch(
+        "start", {"session_id": "sess_test", "event_id": 11,
                         "params": {"x": 5, "y": 6, "primitive": 14915}},
     ))
 
@@ -446,8 +445,8 @@ def test_debug_start_rejects_zero_hit_explicit_target_without_fallback(monkeypat
     monkeypatch.setattr(replay_access, "_output_target_resource_ids", _event_outputs)
     monkeypatch.setattr(replay_access, "_configure_texture_output_for_target", _configure)
 
-    payload = asyncio.run(shader_ops.dispatch(
-        "debug_start", {"session_id": "sess_test", "event_id": 11,
+    payload = asyncio.run(shader_debug_ops.dispatch(
+        "start", {"session_id": "sess_test", "event_id": 11,
                         "params": {"x": 5, "y": 6, "target": {"texture_id": "ResourceId::284"}}},
     ))
 
@@ -472,8 +471,8 @@ def test_debug_start_waits_for_slow_pixel_history_without_a_private_timeout(monk
     monkeypatch.setattr(pixel_trace, "_pixel_history_raw", _slow_history)
 
     payload = asyncio.run(
-            shader_ops.dispatch(
-                "debug_start",
+            shader_debug_ops.dispatch(
+                "start",
                 {
                     "session_id": "sess_test",
                     "mode": "pixel",
@@ -533,7 +532,7 @@ def test_texture_get_pixel_history_waits_for_a_slow_native_history(monkeypatch) 
 def test_removed_shader_hotfix_macro_is_not_dispatchable() -> None:
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.macro.shader_hotfix_validate",
+            "pipeline.shader_hotfix_validate",
             {"session_id": "sess_test"},
             transport="test",
         )
@@ -544,7 +543,7 @@ def test_removed_shader_hotfix_macro_is_not_dispatchable() -> None:
 
 
 def test_capabilities_and_compile_error_are_structured() -> None:
-    caps = asyncio.run(core_ops._core_capabilities(detail="full"))
+    caps = asyncio.run(system_ops._core_capabilities(detail="full"))
     assert "app_api" not in caps
     for key in ("remote", "shader_debug", "shader_replace", "mesh_post_transform", "shader_binary_export", "shader_compile", "counters"):
         entry = caps[key]
@@ -552,7 +551,7 @@ def test_capabilities_and_compile_error_are_structured() -> None:
 
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.shader.compile",
+            "shader.compile",
             {
                 "source_text": "float4 main() : SV_Target { return 0; }",
                 "stage": "ps",
@@ -603,9 +602,9 @@ def test_shader_compile_rejects_removed_ambiguous_source_parameter() -> None:
         )
 
 
-@pytest.mark.parametrize("dispatch,action", [("shader", "get_debug_state"), ("debug", "step")])
+@pytest.mark.parametrize("action", ["get_state", "step"])
 @pytest.mark.parametrize("owner", [None, "another-replay"])
-def test_invalid_debug_handle_rejected_before_any_native_effect(monkeypatch, dispatch, action, owner):
+def test_invalid_debug_handle_rejected_before_any_native_effect(monkeypatch, action, owner):
     monkeypatch.setattr(live_state._runtime, "replays", {
         "current-replay": live_state.ReplayHandle(session_id="current-replay", capture_file_id="capture", active_event_id=42),
     })
@@ -618,8 +617,7 @@ def test_invalid_debug_handle_rejected_before_any_native_effect(monkeypatch, dis
         raise AssertionError("Invalid handle must not access controller or change event")
     monkeypatch.setattr(replay_access, "_get_controller", forbidden)
     monkeypatch.setattr(replay_access, "_ensure_event", forbidden)
-    handler = shader_ops.dispatch if dispatch == "shader" else debug_ops.dispatch
-    payload = asyncio.run(handler(action,
+    payload = asyncio.run(shader_debug_ops.dispatch(action,
         {"session_id": "current-replay", "shader_debug_id": "trace-old", "event_id": 42}))
     assert payload.ok is False
     assert payload.code == "shader_debug_handle_invalid"
@@ -644,7 +642,7 @@ def test_current_debug_handle_retains_state_and_event_contract(monkeypatch):
     monkeypatch.setattr(replay_access, "_ensure_event", ensure)
     monkeypatch.setattr(replay_access, "_get_controller", controller)
     monkeypatch.setattr(renderdoc_api, "_offload", offload)
-    payload = asyncio.run(shader_ops.dispatch("get_debug_state",
+    payload = asyncio.run(shader_debug_ops.dispatch("get_state",
         {"session_id": "current-replay", "shader_debug_id": "trace-current", "event_id": 42}))
     assert payload.ok is True
     assert payload.data['state']["pc"] == 29

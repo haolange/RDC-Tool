@@ -52,13 +52,13 @@ jobs:
       - name: Start packaged CLI without a capture
         shell: pwsh
         run: |
-          & .\bin\rdc-tool.cmd --version
+          & .\bin\gpu-tool.cmd --version
           if ($LASTEXITCODE -ne 0) { throw 'CLI version failed' }
-          $result = & .\bin\rdc-tool.cmd --json doctor
+          $result = & .\bin\gpu-tool.cmd --json doctor
           $exitCode = $LASTEXITCODE
           $result
           $payload = $result | ConvertFrom-Json
-          if ($payload.result_kind -ne 'rdc_tool.doctor') { throw 'Unexpected doctor response' }
+          if ($payload.result_kind -ne 'gpu_tool.doctor') { throw 'Unexpected doctor response' }
           if ($exitCode -ne 0 -or $payload.ok -ne $true) { throw "Doctor failed: $exitCode" }
           exit 0
   release-package:
@@ -77,7 +77,7 @@ jobs:
         shell: python
         run: |
           import os
-          from rdc_tool import __version__
+          from gpu_tool import __version__
           if os.environ['GITHUB_REF_TYPE'] == 'tag':
               assert os.environ['GITHUB_REF_NAME'] == 'v' + __version__, 'Tag must match package version'
       - name: Qualify and package the complete committed checkout
@@ -85,9 +85,9 @@ jobs:
       - name: Retain only verified release artifacts
         uses: actions/upload-artifact@v5
         with:
-          name: rdc-tool-verified-windows-x64
+          name: gpu-tool-verified-windows-x64
           path: |
-            dist/rdc-tool-*-windows-x64.zip
+            dist/gpu-tool-*-windows-x64.zip
             dist/SHA256SUMS
             dist/release_report.md
             intermediate/logs/release_package_source_gate.md

@@ -1,6 +1,6 @@
 ﻿# 发布基线 `Release Baseline`
 
-本文是原生运行库身份、发布资格与交付规则的唯一权威。每次能力变更都要让仓库默认 `binaries/`、生成的 catalog、用户文档与 RDC-Agent 消费契约保持一致；`intermediate/` 下的候选只用于隔离验证，不能代替正式打包使用的仓库运行库。
+本文是原生运行库身份、发布资格与交付规则的唯一权威。每次能力变更都要让仓库默认 `binaries/`、生成的 catalog、用户文档与 GPU Agent 消费契约保持一致；`intermediate/` 下的候选只用于隔离验证，不能代替正式打包使用的仓库运行库。
 
 ## 当前原生基线
 
@@ -10,16 +10,16 @@
 | 已配对目标 | `windows-x64`（DLL/PYD）、`android-arm32`、`android-arm64`（helper APK） |
 | 已支持主机布局 | `windows-x64`（`binaries/windows/x64`）、`linux-x64`（`binaries/linux/x64`，正式产物下一轮随同源构建加入） |
 
-RDC-Tool 不自动跟随上游每个版本；新运行库只有在完成同源配对打包、catalog 检查、测试与发布门禁后才成为基线。capture 格式兼容性遵循上游 RenderDoc。
+GPU Tool 不自动跟随上游每个版本；新运行库只有在完成同源配对打包、catalog 检查、测试与发布门禁后才成为基线。capture 格式兼容性遵循上游 RenderDoc。
 
 ## 运行库身份与能力范围
 
-- `rdc_tool/operation_definitions.py` 是操作契约的唯一真源；`spec/tool_catalog.json` 与 `docs/tool-reference.md` 由它生成。catalog fingerprint 是能力身份，不能用包版本号代替。
+- `gpu_tool/operation_definitions.py` 是操作契约的唯一真源；`spec/tool_catalog.json` 与 `docs/tool-reference.md` 由它生成。catalog fingerprint 是能力身份，不能用包版本号代替。
 - 每个主机运行目录下的 `manifest.runtime.json` 是该目录捆绑文件集与哈希的真源（含 `bundled_python`、`bundled_tools`）。
 - Windows 主机工具打包固定 DXC `v1.9.2609` 官方 ZIP（SHA-256 `ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1`），可用 `--dxc-archive` 指定同一校验值的离线输入；只捆绑 `dxc.exe`、`dxcompiler.dll` 与 `LICENSE-LLVM.txt`，来源和许可写入运行清单。Linux 不捆绑 DXC。
-- `binaries/native_build.json` 是全目标共享的原生构建回执：一份冻结源码产出的所有目标都记录在这一份文件里。`rdc_tool.runtime_identity.native_manifest_status` 与 `rdc-tool --json doctor` 校验它；实际加载的模块路径与哈希是独立的运行时观察。
+- `binaries/native_build.json` 是全目标共享的原生构建回执：一份冻结源码产出的所有目标都记录在这一份文件里。`gpu_tool.runtime_identity.native_manifest_status` 与 `gpu-tool --json doctor` 校验它；实际加载的模块路径与哈希是独立的运行时观察。
 - “最新”指最近一次提交且所声明能力与捆绑运行库都通过必需检查的发布，不代表自动跟随上游 RenderDoc，也不代表支持所有 API、capture、驱动或设备。
-- 能力或行为变更须同步仓库根 `binaries/` 默认运行集、生成的 catalog 与参考文档、受影响文档及 RDC-Agent 消费集成。未受影响且已验证的组件可沿用已记录的身份与证据；本地候选或其他运行目录只是测试证据，不能在发布中代替根运行库。
+- 能力或行为变更须同步仓库根 `binaries/` 默认运行集、生成的 catalog 与参考文档、受影响文档及 GPU Agent 消费集成。未受影响且已验证的组件可沿用已记录的身份与证据；本地候选或其他运行目录只是测试证据，不能在发布中代替根运行库。
 
 ## 原生构建回执
 
@@ -58,7 +58,7 @@ Linux 主机布局的原生库与绑定从与其他目标相同的冻结源码�
 
 ## 发布资格与交付
 
-发行包按主机构建：`rdc-tool-<version>-<host_target>.zip` 的源码部分对所有主机相同，`binaries/` 只带本主机运行目录、两个 Android helper 与共享回执；ZIP 记录每个文件的权限位，校验时按记录还原，launcher 与解释器保持可执行。正式发布打包使用干净的已提交检出与仓库根 `binaries/`。`python scripts/package_release.py` 要求原生回执 `verified`，运行源码/仓库运行库门禁，构建完整 ZIP，再校验暂存归档及其身份后才接受输出。脏源码、过期或不完整的运行库身份、包内容不匹配或任何检查失败都会拒绝；不得向包内单独拷贝二进制或混入早期构建产物。
+发行包按主机构建：`gpu-tool-<version>-<host_target>.zip` 的源码部分对所有主机相同，`binaries/` 只带本主机运行目录、两个 Android helper 与共享回执；ZIP 记录每个文件的权限位，校验时按记录还原，launcher 与解释器保持可执行。正式发布打包使用干净的已提交检出与仓库根 `binaries/`。`python scripts/package_release.py` 要求原生回执 `verified`，运行源码/仓库运行库门禁，构建完整 ZIP，再校验暂存归档及其身份后才接受输出。脏源码、过期或不完整的运行库身份、包内容不匹配或任何检查失败都会拒绝；不得向包内单独拷贝二进制或混入早期构建产物。
 
 必需的发布 CI 须通过全量测试、catalog/文档与源码门禁、正式打包和完整包校验，然后把校验过的 ZIP 与其 SHA256 作为 GitHub Actions artifact 上传。该 artifact 只是交接物：CI 不创建也不发布 GitHub Release。之后经授权的 Release 必须使用同一个已校验 ZIP 与校验和，CI 校验后不得重建、重打包或重组二进制。发布仍需明确授权。
 

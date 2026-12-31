@@ -28,13 +28,13 @@ def test_package_release_builds_self_contained_zip(tmp_path: Path, monkeypatch) 
         "THIRD_PARTY_NOTICES.md",
         "README.md",
         "pyproject.toml",
-        "bin/rdc-tool.cmd",
+        "bin/gpu-tool.cmd",
         "install.cmd",
-        "bin/rdc-tool",
+        "bin/gpu-tool",
         "cli/run_cli.py",
         "docs/quickstart.md",
-        "rdc_tool/__init__.py",
-        "scripts/rdc_tool_install.ps1",
+        "gpu_tool/__init__.py",
+        "scripts/gpu_tool_install.ps1",
         "scripts/smoke_cli.sh",
         "scripts/verify_release_package.py",
         "spec/tool_catalog.json",
@@ -60,35 +60,35 @@ def test_package_release_builds_self_contained_zip(tmp_path: Path, monkeypatch) 
     rc = package_release.main(["--out-dir", "dist"])
 
     assert rc == 0
-    package = next((root / "dist").glob("rdc-tool-*-windows-x64.zip"))
+    package = next((root / "dist").glob("gpu-tool-*-windows-x64.zip"))
     assert (root / "dist" / "SHA256SUMS").is_file()
     with zipfile.ZipFile(package) as zf:
         names = set(zf.namelist())
-        assert "rdc-tool/RELEASE_MANIFEST.json" in names
-        assert "rdc-tool/SBOM.json" in names
-        assert "rdc-tool/LICENSE_INVENTORY.json" in names
-        assert "rdc-tool/pyproject.toml" in names
-        assert "rdc-tool/scripts/rdc_tool_install.ps1" in names
-        assert "rdc-tool/THIRD_PARTY_NOTICES.md" in names
-        assert "rdc-tool/uv.lock" not in names
-        assert not any(name.startswith("rdc-tool/tests/") for name in names)
+        assert "gpu-tool/RELEASE_MANIFEST.json" in names
+        assert "gpu-tool/SBOM.json" in names
+        assert "gpu-tool/LICENSE_INVENTORY.json" in names
+        assert "gpu-tool/pyproject.toml" in names
+        assert "gpu-tool/scripts/gpu_tool_install.ps1" in names
+        assert "gpu-tool/THIRD_PARTY_NOTICES.md" in names
+        assert "gpu-tool/uv.lock" not in names
+        assert not any(name.startswith("gpu-tool/tests/") for name in names)
         assert not any(name.lower().endswith(".rdc") for name in names)
-        assert "rdc-tool/intermediate/logs/secret.log" not in names
-        assert {"rdc-tool/binaries/native_build.json", "rdc-tool/binaries/android/arm64/org.renderdoc.renderdoccmd.arm64.apk",
-                "rdc-tool/binaries/windows/x64/manifest.runtime.json"} <= names
-        assert not any(name.startswith(("rdc-tool/binaries/linux/", "rdc-tool/binaries/android/arm32/")) for name in names)
-        manifest = json.loads(zf.read("rdc-tool/RELEASE_MANIFEST.json").decode("utf-8"))
-        license_inventory = json.loads(zf.read("rdc-tool/LICENSE_INVENTORY.json").decode("utf-8"))
-        sbom = json.loads(zf.read("rdc-tool/SBOM.json").decode("utf-8"))
-    project_license = next(row for row in license_inventory if row["name"] == "rdc-tool")
-    project_component = next(row for row in sbom["components"] if row["name"] == "rdc-tool")
-    assert sbom["schema"] == "rdc-tool.sbom"
+        assert "gpu-tool/intermediate/logs/secret.log" not in names
+        assert {"gpu-tool/binaries/native_build.json", "gpu-tool/binaries/android/arm64/org.renderdoc.renderdoccmd.arm64.apk",
+                "gpu-tool/binaries/windows/x64/manifest.runtime.json"} <= names
+        assert not any(name.startswith(("gpu-tool/binaries/linux/", "gpu-tool/binaries/android/arm32/")) for name in names)
+        manifest = json.loads(zf.read("gpu-tool/RELEASE_MANIFEST.json").decode("utf-8"))
+        license_inventory = json.loads(zf.read("gpu-tool/LICENSE_INVENTORY.json").decode("utf-8"))
+        sbom = json.loads(zf.read("gpu-tool/SBOM.json").decode("utf-8"))
+    project_license = next(row for row in license_inventory if row["name"] == "gpu-tool")
+    project_component = next(row for row in sbom["components"] if row["name"] == "gpu-tool")
+    assert sbom["schema"] == "gpu-tool.sbom"
     assert project_license["license"] == "Apache-2.0"
     assert project_license["path"] == "LICENSE"
     assert project_component["license"] == "Apache-2.0"
     assert manifest["platform"] == "windows-x64"
-    assert manifest["public_commands"] == ["rdc-tool"]
-    assert sorted(manifest["entrypoints"]) == ["bin/rdc-tool", "bin/rdc-tool.cmd", "cli/run_cli.py", "install.cmd"]
+    assert manifest["public_commands"] == ["gpu-tool"]
+    assert sorted(manifest["entrypoints"]) == ["bin/gpu-tool", "bin/gpu-tool.cmd", "cli/run_cli.py", "install.cmd"]
     manifest_paths = {entry["path"] for entry in manifest["files"]}
     assert "pyproject.toml" in manifest_paths
     assert "uv.lock" not in manifest_paths
@@ -97,18 +97,18 @@ def test_package_release_builds_self_contained_zip(tmp_path: Path, monkeypatch) 
 
 
 def test_verify_release_package_accepts_manifest_public_command_split(tmp_path: Path) -> None:
-    root = tmp_path / "rdc-tool"
-    for rel in ("bin/rdc-tool.cmd", "bin/rdc-tool", "cli/run_cli.py", "install.cmd"):
+    root = tmp_path / "gpu-tool"
+    for rel in ("bin/gpu-tool.cmd", "bin/gpu-tool", "cli/run_cli.py", "install.cmd"):
         _write(root / rel)
     manifest = {
-        "name": "rdc-tool",
+        "name": "gpu-tool",
         "version": "1.0.0",
         "platform": "windows-x64",
-        "public_commands": ["rdc-tool"],
-        "entrypoints": ["bin/rdc-tool.cmd", "bin/rdc-tool", "cli/run_cli.py", "install.cmd"],
+        "public_commands": ["gpu-tool"],
+        "entrypoints": ["bin/gpu-tool.cmd", "bin/gpu-tool", "cli/run_cli.py", "install.cmd"],
         "files": [
-            {"path": "bin/rdc-tool.cmd", "size": 3, "sha256": "0" * 64},
-            {"path": "bin/rdc-tool", "size": 3, "sha256": "0" * 64},
+            {"path": "bin/gpu-tool.cmd", "size": 3, "sha256": "0" * 64},
+            {"path": "bin/gpu-tool", "size": 3, "sha256": "0" * 64},
             {"path": "cli/run_cli.py", "size": 3, "sha256": "0" * 64},
             {"path": "install.cmd", "size": 3, "sha256": "0" * 64},
         ],
@@ -119,17 +119,17 @@ def test_verify_release_package_accepts_manifest_public_command_split(tmp_path: 
 
 
 def test_verify_release_package_rejects_manifest_without_public_command(tmp_path: Path) -> None:
-    root = tmp_path / "rdc-tool"
-    for rel in ("bin/rdc-tool.cmd", "bin/rdc-tool", "cli/run_cli.py", "install.cmd"):
+    root = tmp_path / "gpu-tool"
+    for rel in ("bin/gpu-tool.cmd", "bin/gpu-tool", "cli/run_cli.py", "install.cmd"):
         _write(root / rel)
     manifest = {
-        "name": "rdc-tool",
+        "name": "gpu-tool",
         "version": "1.0.0",
         "platform": "windows-x64",
-        "entrypoints": ["bin/rdc-tool.cmd", "bin/rdc-tool", "cli/run_cli.py", "install.cmd"],
+        "entrypoints": ["bin/gpu-tool.cmd", "bin/gpu-tool", "cli/run_cli.py", "install.cmd"],
         "files": [
-            {"path": "bin/rdc-tool.cmd", "size": 3, "sha256": "0" * 64},
-            {"path": "bin/rdc-tool", "size": 3, "sha256": "0" * 64},
+            {"path": "bin/gpu-tool.cmd", "size": 3, "sha256": "0" * 64},
+            {"path": "bin/gpu-tool", "size": 3, "sha256": "0" * 64},
             {"path": "cli/run_cli.py", "size": 3, "sha256": "0" * 64},
             {"path": "install.cmd", "size": 3, "sha256": "0" * 64},
         ],
@@ -141,18 +141,18 @@ def test_verify_release_package_rejects_manifest_without_public_command(tmp_path
 
 
 def test_verify_release_package_rejects_manifest_with_rdc_fixture(tmp_path: Path) -> None:
-    root = tmp_path / "rdc-tool"
-    for rel in ("bin/rdc-tool.cmd", "bin/rdc-tool", "cli/run_cli.py", "install.cmd", "tests/fixtures/sample.rdc"):
+    root = tmp_path / "gpu-tool"
+    for rel in ("bin/gpu-tool.cmd", "bin/gpu-tool", "cli/run_cli.py", "install.cmd", "tests/fixtures/sample.rdc"):
         _write(root / rel)
     manifest = {
-        "name": "rdc-tool",
+        "name": "gpu-tool",
         "version": "1.0.0",
         "platform": "windows-x64",
-        "public_commands": ["rdc-tool"],
-        "entrypoints": ["bin/rdc-tool.cmd", "bin/rdc-tool", "cli/run_cli.py", "install.cmd"],
+        "public_commands": ["gpu-tool"],
+        "entrypoints": ["bin/gpu-tool.cmd", "bin/gpu-tool", "cli/run_cli.py", "install.cmd"],
         "files": [
-            {"path": "bin/rdc-tool.cmd", "size": 3, "sha256": "0" * 64},
-            {"path": "bin/rdc-tool", "size": 3, "sha256": "0" * 64},
+            {"path": "bin/gpu-tool.cmd", "size": 3, "sha256": "0" * 64},
+            {"path": "bin/gpu-tool", "size": 3, "sha256": "0" * 64},
             {"path": "cli/run_cli.py", "size": 3, "sha256": "0" * 64},
             {"path": "install.cmd", "size": 3, "sha256": "0" * 64},
             {"path": "tests/fixtures/sample.rdc", "size": 3, "sha256": "0" * 64},
@@ -165,20 +165,20 @@ def test_verify_release_package_rejects_manifest_with_rdc_fixture(tmp_path: Path
 
 
 def test_verify_release_package_checks_license_inventory_and_sbom(tmp_path: Path) -> None:
-    root = tmp_path / "rdc-tool"
-    _write(root / "LICENSE_INVENTORY.json", json.dumps([{"name": "rdc-tool", "version": "1.0.0", "license": "Apache-2.0", "path": "LICENSE"}]))
-    components = [{"name": "rdc-tool", "version": "1.0.0", "license": "Apache-2.0", "path": "LICENSE"}]
-    _write(root / "SBOM.json", json.dumps({"schema": "rdc-tool.sbom", "components": components}))
+    root = tmp_path / "gpu-tool"
+    _write(root / "LICENSE_INVENTORY.json", json.dumps([{"name": "gpu-tool", "version": "1.0.0", "license": "Apache-2.0", "path": "LICENSE"}]))
+    components = [{"name": "gpu-tool", "version": "1.0.0", "license": "Apache-2.0", "path": "LICENSE"}]
+    _write(root / "SBOM.json", json.dumps({"schema": "gpu-tool.sbom", "components": components}))
 
     verify_release_package._verify_license_inventory(root)
 
     # The SBOM identifier names the document kind; a versioned identifier is rejected.
-    _write(root / "SBOM.json", json.dumps({"schema": "rdc-tool.sbom.v1", "components": components}))
+    _write(root / "SBOM.json", json.dumps({"schema": "gpu-tool.sbom.v1", "components": components}))
     with pytest.raises(RuntimeError, match="SBOM schema"):
         verify_release_package._verify_license_inventory(root)
-    _write(root / "SBOM.json", json.dumps({"schema": "rdc-tool.sbom", "components": components}))
+    _write(root / "SBOM.json", json.dumps({"schema": "gpu-tool.sbom", "components": components}))
 
-    _write(root / "LICENSE_INVENTORY.json", json.dumps([{"name": "rdc-tool", "version": "1.0.0", "license": "MIT", "path": "LICENSE"}]))
+    _write(root / "LICENSE_INVENTORY.json", json.dumps([{"name": "gpu-tool", "version": "1.0.0", "license": "MIT", "path": "LICENSE"}]))
     with pytest.raises(RuntimeError, match="license inventory mismatch"):
         verify_release_package._verify_license_inventory(root)
 
@@ -187,12 +187,12 @@ def test_verify_release_package_checks_license_inventory_and_sbom(tmp_path: Path
 def test_package_extraction_restores_recorded_modes(tmp_path: Path) -> None:
     import os
     import stat
-    source = tmp_path / "source/rdc-tool"
+    source = tmp_path / "source/gpu-tool"
     _write(source / "cli/run_cli.py")
-    _write(source / "bin/rdc-tool", "#!/bin/sh\n")
-    os.chmod(source / "bin/rdc-tool", 0o755)
+    _write(source / "bin/gpu-tool", "#!/bin/sh\n")
+    os.chmod(source / "bin/gpu-tool", 0o755)
     archive = tmp_path / "package.zip"
     package_release._zip_dir(source, archive)
     verify_release_package._extract_package(archive, tmp_path / "out")
-    assert (tmp_path / "out/rdc-tool/bin/rdc-tool").stat().st_mode & stat.S_IXUSR
-    assert not (tmp_path / "out/rdc-tool/cli/run_cli.py").stat().st_mode & stat.S_IXUSR
+    assert (tmp_path / "out/gpu-tool/bin/gpu-tool").stat().st_mode & stat.S_IXUSR
+    assert not (tmp_path / "out/gpu-tool/cli/run_cli.py").stat().st_mode & stat.S_IXUSR

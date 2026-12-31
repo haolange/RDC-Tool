@@ -9,20 +9,19 @@ from typing import Any
 
 import pytest
 
-from rdc_tool.context_snapshot import clear_context_snapshot
-from rdc_tool.core import pipeline_service as pipeline_module
-from rdc_tool.core.errors import CoreError
-from rdc_tool.models import ShaderStage
-from rdc_tool.runtime import artifact_payloads, context_records, dispatch, envelope, live_state, preview_sync, renderdoc_api, replay_access, shader_values, texture_export, texture_naming, truth_matrix, visual_target
-from rdc_tool.runtime.operations import capture as capture_ops
-from rdc_tool.runtime.operations import event as event_ops
-from rdc_tool.runtime.operations import export as export_ops
-from rdc_tool.runtime.operations import macro as macro_ops
-from rdc_tool.runtime.operations import pipeline as pipeline_ops
-from rdc_tool.runtime.operations import resource as resource_ops
-from rdc_tool.runtime.operations import shader as shader_ops
-from rdc_tool.runtime.operations import texture as texture_ops
-from rdc_tool.runtime.operations import vfs as vfs_ops
+from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.core import pipeline_service as pipeline_module
+from gpu_tool.core.errors import CoreError
+from gpu_tool.models import ShaderStage
+from gpu_tool.runtime import artifact_payloads, context_records, dispatch, envelope, live_state, preview_sync, renderdoc_api, replay_access, shader_values, texture_export, texture_naming, truth_matrix, visual_target
+from gpu_tool.runtime.operations import capture as capture_ops
+from gpu_tool.runtime.operations import event as event_ops
+from gpu_tool.runtime.operations import export as export_ops
+from gpu_tool.runtime.operations import pipeline as pipeline_ops
+from gpu_tool.runtime.operations import resource as resource_ops
+from gpu_tool.runtime.operations import shader as shader_ops
+from gpu_tool.runtime.operations import texture as texture_ops
+from gpu_tool.runtime.operations import vfs as vfs_ops
 
 
 def _execute_routed(operation, args):
@@ -280,7 +279,7 @@ def test_event_set_active_validates_before_mutating_state(monkeypatch: pytest.Mo
     monkeypatch.setattr(live_state._runtime, "hydrated_contexts", {live_state._runtime_context_id()})
     monkeypatch.setattr(live_state, "_runtime_bootstrapped", True)
 
-    invalid = asyncio.run(dispatch.dispatch_operation("rd.event.set_active", {"session_id": "sess_demo", "event_id": 53}, transport="test"))
+    invalid = asyncio.run(dispatch.dispatch_operation("event.set_active", {"session_id": "sess_demo", "event_id": 53}, transport="test"))
     assert invalid["ok"] is False
     assert invalid["error"]["code"] == "event_not_found"
     assert invalid["error"]["category"] == "validation"
@@ -291,7 +290,7 @@ def test_event_set_active_validates_before_mutating_state(monkeypatch: pytest.Mo
     assert live_state._runtime.replays["sess_demo"].active_event_id == 202
     assert context_records._context_snapshot()["runtime"]["active_event_id"] == 202
 
-    valid = asyncio.run(dispatch.dispatch_operation("rd.event.set_active", {"session_id": "sess_demo", "event_id": 101}, transport="test"))
+    valid = asyncio.run(dispatch.dispatch_operation("event.set_active", {"session_id": "sess_demo", "event_id": 101}, transport="test"))
     assert valid["ok"] is True
     assert valid["data"]["active_event_id"] == 101
     assert controller.set_frame_calls == [101]
@@ -416,7 +415,7 @@ def test_vfs_nested_effect_cannot_be_signed_as_outer_no_effect(monkeypatch):
 
     monkeypatch.setattr(replay_access, "_event_rejection_failure", record_scope)
     monkeypatch.setattr(live_state, "_pipeline_service", FailingPipeline())
-    result = asyncio.run(dispatch.dispatch_operation("rd.vfs.cat", {
+    result = asyncio.run(dispatch.dispatch_operation("vfs.cat", {
         "session_id": "sess_demo", "path": "/draws/101/pipeline",
     }, transport="test"))
 
@@ -496,7 +495,7 @@ def test_pipeline_rejection_precedes_preview_and_success_syncs_after_event(monke
         synced.append(list(controller.set_frame_calls))
 
     monkeypatch.setattr(preview_sync, "_auto_sync_preview_if_enabled", sync)
-    rejected = asyncio.run(dispatch.dispatch_operation("rd.pipeline.get_state",
+    rejected = asyncio.run(dispatch.dispatch_operation("pipeline.get_state",
         {"session_id": "sess_demo", "event_id": 999, "sections": ["topology"]}, transport="test"))
     assert rejected["error"]["category"] == "validation"
     assert rejected["error"]["details"]["effects_attempted"] is False
@@ -504,7 +503,7 @@ def test_pipeline_rejection_precedes_preview_and_success_syncs_after_event(monke
     assert synced == []
     assert controller.set_frame_calls == []
 
-    succeeded = asyncio.run(dispatch.dispatch_operation("rd.pipeline.get_state",
+    succeeded = asyncio.run(dispatch.dispatch_operation("pipeline.get_state",
         {"session_id": "sess_demo", "event_id": 101, "sections": ["topology"]}, transport="test"))
     assert succeeded["ok"] is True
     assert controller.set_frame_calls == [101]
@@ -621,7 +620,7 @@ def test_search_actions_rejects_invalid_query_before_controller(monkeypatch: pyt
         raise AssertionError("validation must precede controller acquisition")
 
     monkeypatch.setattr(replay_access, "_get_controller", unexpected_controller)
-    rejected = asyncio.run(dispatch.dispatch_operation("rd.event.search_actions", {
+    rejected = asyncio.run(dispatch.dispatch_operation("event.search_actions", {
         "session_id": "sess_demo", "query": query,
     }, transport="test"))
     assert rejected["ok"] is False
@@ -646,7 +645,7 @@ def test_search_actions_native_failure_does_not_claim_pre_effect_validation(monk
         raise RuntimeError("native action read failed")
 
     monkeypatch.setattr(controller, "GetRootActions", failed_roots)
-    rejected = asyncio.run(dispatch.dispatch_operation("rd.event.search_actions", {
+    rejected = asyncio.run(dispatch.dispatch_operation("event.search_actions", {
         "session_id": "sess_demo", "query": {"flags_include": ["Drawcall"]},
     }, transport="test"))
     assert rejected["ok"] is False
@@ -766,10 +765,10 @@ def test_catalog_routed_vfs_draws_preserves_action_tree_pagination(
     # Only replace the process/context wrapper: both outer VFS and its nested
     # canonical action-tree query execute through the real catalog router.
     monkeypatch.setattr(dispatch, "dispatch_operation", routed_dispatch)
-    source = asyncio.run(_execute_routed("rd.event.get_action_tree", {
+    source = asyncio.run(_execute_routed("event.get_action_tree", {
         "session_id": "sess_demo", "max_depth": 2, "max_nodes": max(1, max_nodes),
     }))
-    result = asyncio.run(_execute_routed("rd.vfs.tree", {
+    result = asyncio.run(_execute_routed("vfs.tree", {
         "session_id": "sess_demo", "path": "/draws", "depth": depth, "max_nodes": max_nodes,
     }))
     assert source["ok"] is True
@@ -789,7 +788,7 @@ def test_catalog_routed_vfs_draws_preserves_action_tree_pagination(
     else:
         assert len(tree["children"]) == emitted - 1
         assert all(child["data"]["detail_deferred"] for child in tree["children"])
-    assert calls == [("rd.event.get_action_tree", {
+    assert calls == [("event.get_action_tree", {
         "session_id": "sess_demo", "max_depth": 2, "max_nodes": max(1, max_nodes),
     })]
     assert controller.set_frame_calls == []
@@ -815,18 +814,18 @@ def test_catalog_routed_vfs_node_readers_keep_upstream_pagination(monkeypatch, a
 
     monkeypatch.setattr(dispatch, "dispatch_operation", routed_dispatch)
     source_args = {"session_id": "sess_demo", "max_depth": 2, "max_nodes": 2000}
-    source = asyncio.run(_execute_routed("rd.event.get_action_tree", source_args))
+    source = asyncio.run(_execute_routed("event.get_action_tree", source_args))
     args = {"session_id": "sess_demo", "path": "/draws"}
     if action == "ls":
         args["projection"] = {"kind": "tabular"}
-    result = asyncio.run(_execute_routed(f"rd.vfs.{action}", args))
+    result = asyncio.run(_execute_routed(f"vfs.{action}", args))
     assert source["ok"] is True and result["ok"] is True
     node = result["data"]["node"]
     assert node["pagination"] == source["data"]["pagination"]
     assert node["pagination"]["truncated"] is (source_kind != "complete")
     assert node["data"] == source["data"]["root"]
     assert len(node["entries"]) == node["pagination"]["returned_root_count"]
-    assert calls == [("rd.event.get_action_tree", source_args)]
+    assert calls == [("event.get_action_tree", source_args)]
     if action == "ls":
         assert result["data"]["entries"] == node["entries"]
         assert result["projections"]["tabular"]["row_count"] == len(node["entries"])
@@ -980,7 +979,7 @@ _SCAN_ARGS = {
 def test_scan_pipeline_state_matches_a_stage_wherever_it_sits_and_counts_missing_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     _, pipeline_service = _install_scan_env(monkeypatch)
 
-    draws = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**_SCAN_ARGS, "flags_include": ["Drawcall"]}))
+    draws = asyncio.run(pipeline_ops.dispatch("scan_state", {**_SCAN_ARGS, "flags_include": ["Drawcall"]}))
     assert draws.ok is True
     assert draws.data["matches"] == [
         {"event_id": 202, "values": {"shaders[stage=ps].resource_id": "ps_target", "render_targets[0].resource_id": "rt@202"}, "missing": []},
@@ -992,7 +991,7 @@ def test_scan_pipeline_state_matches_a_stage_wherever_it_sits_and_counts_missing
     assert {sections for _, sections in pipeline_service.snapshot_calls} == {("output_targets", "shaders")}
     assert live_state._runtime.replays["sess_demo"].active_event_id == 404
 
-    every_event = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**_SCAN_ARGS, "where": []}))
+    every_event = asyncio.run(pipeline_ops.dispatch("scan_state", {**_SCAN_ARGS, "where": []}))
     assert [match["event_id"] for match in every_event.data["matches"]] == [101, 150, 202, 303, 404]
     assert every_event.data["matches"][1]["missing"] == ["shaders[stage=ps].resource_id"]
     assert every_event.data["unresolved_paths"] == {"shaders[stage=ps].resource_id": 1}
@@ -1002,16 +1001,16 @@ def test_scan_pipeline_state_reports_limit_and_budget_stops_with_a_continuation_
     _install_scan_env(monkeypatch)
     draws = {**_SCAN_ARGS, "flags_include": ["Drawcall"]}
 
-    limited = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**draws, "limit": 1}))
+    limited = asyncio.run(pipeline_ops.dispatch("scan_state", {**draws, "limit": 1}))
     assert [match["event_id"] for match in limited.data["matches"]] == [202]
     assert (limited.data["complete"], limited.data["truncated"], limited.data["next_start_event_id"]) == (False, True, 303)
 
-    resumed = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {
+    resumed = asyncio.run(pipeline_ops.dispatch("scan_state", {
         **draws, "event_range": {"start_event_id": 303, "end_event_id": 500}}))
     assert [match["event_id"] for match in resumed.data["matches"]] == [303]
     assert resumed.data["complete"] is True
 
-    budgeted = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**draws, "max_events": 2}))
+    budgeted = asyncio.run(pipeline_ops.dispatch("scan_state", {**draws, "max_events": 2}))
     assert [match["event_id"] for match in budgeted.data["matches"]] == [202]
     assert budgeted.data["examined_events"] == 2
     assert (budgeted.data["budget_exhausted"], budgeted.data["truncated"], budgeted.data["next_start_event_id"]) == (True, False, 303)
@@ -1029,7 +1028,7 @@ def test_scan_pipeline_state_reports_limit_and_budget_stops_with_a_continuation_
 def test_scan_pipeline_state_rejects_bad_input_before_touching_the_replay(monkeypatch: pytest.MonkeyPatch, overrides: dict[str, object]) -> None:
     controller, pipeline_service = _install_scan_env(monkeypatch)
 
-    rejected = asyncio.run(macro_ops.dispatch("scan_pipeline_state", {**_SCAN_ARGS, **overrides}))
+    rejected = asyncio.run(pipeline_ops.dispatch("scan_state", {**_SCAN_ARGS, **overrides}))
     assert rejected.ok is False
     assert rejected.code == "validation_error"
     assert rejected.details["effects_attempted"] is False
@@ -1295,7 +1294,7 @@ def test_resource_usage_marks_untracked_resource_kinds_not_applicable(monkeypatc
     assert usage.ok is True
     assert (usage.data["usage"], usage.data["total"], usage.data["truncated"]) == ([], 0, False)
     assert usage.data["usage_tracking"]["status"] == "not_applicable"
-    assert "rd.macro.scan_pipeline_state" in usage.data["usage_tracking"]["reason"]
+    assert "pipeline.scan_state" in usage.data["usage_tracking"]["reason"]
 
 
 
@@ -1350,7 +1349,7 @@ def test_capture_close_file_rejects_unknown_handle() -> None:
 def test_restored_capture_thumbnail_rejects_obsolete_size_parameter() -> None:
     payload = asyncio.run(
         dispatch.dispatch_operation(
-            "rd.capture.get_thumbnail",
+            "capture.get_thumbnail",
             {"capture_file_id": "capf_demo", "max_size_px": 640},
             transport="test",
         )
@@ -1718,7 +1717,7 @@ def test_catalog_routed_stage_rejection_preserves_canonical_proof(monkeypatch, a
 
     for module, name in ((renderdoc_api, "_get_rd"), (replay_access, "_get_controller"), (replay_access, "_ensure_event")):
         monkeypatch.setattr(module, name, forbidden)
-    operation = f"rd.pipeline.{action}"
+    operation = f"pipeline.{action}"
     result = asyncio.run(_execute_routed(
         operation, {"session_id": "not-opened", "event_id": 1691, "stage": stage}))
     assert result["ok"] is False
@@ -1739,7 +1738,7 @@ def test_catalog_routed_shader_query_keeps_case_insensitive_stage(monkeypatch, s
     _seed_capture()
     _seed_session(101)
     result = asyncio.run(_execute_routed(
-        "rd.pipeline.get_shader", {"session_id": "sess_demo", "stage": stage, "event_id": 101}))
+        "pipeline.get_shader", {"session_id": "sess_demo", "stage": stage, "event_id": 101}))
     assert result["ok"] is True
     assert result["data"]["shader"]["stage"] == stage.upper()
     assert result["data"]["shader"]["shader_id"] == "shader@101"
@@ -1752,7 +1751,7 @@ def test_native_shader_stage_keeps_exact_supported_mapping(monkeypatch, stage):
 
 
 def test_missing_mesh_stage_never_falls_back_to_compute(monkeypatch):
-    from rdc_tool.core.errors import CoreError
+    from gpu_tool.core.errors import CoreError
     monkeypatch.setattr(renderdoc_api, "_get_rd", lambda: SimpleNamespace(
         ShaderStage=SimpleNamespace(Pixel="ps", Compute="cs")))
     with pytest.raises(CoreError) as error:
@@ -1813,7 +1812,7 @@ def test_pipeline_get_stage_state_reports_degraded_binding_truth(monkeypatch: py
     assert state["summary_degraded"] is True
     assert state["summary_degraded_reasons"] == ["d3d12_reflection_partial"]
     assert state["stage_binding_quality"] == "degraded"
-    assert "rd.pipeline.get_constant_buffers" in state["recommended_next_tools"]
+    assert "pipeline.get_constant_buffers" in state["recommended_next_tools"]
     assert state["constant_blocks"][0]["unavailable_reason"] == "reflection_partial"
     assert state["unavailable_reason"] == "binding_degraded"
 

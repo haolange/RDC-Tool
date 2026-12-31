@@ -5,12 +5,12 @@ import time
 
 import pytest
 
-from rdc_tool import cli, progress, remote_bootstrap, timeout_policy
-from rdc_tool.operation_definitions import OPERATIONS
-from rdc_tool.remote_bootstrap import AndroidBootstrapResult
-from rdc_tool.context_snapshot import clear_context_snapshot, save_context_snapshot
-from rdc_tool.runtime import dispatch, live_state, oplog, remote_target, renderdoc_api
-from rdc_tool.runtime.operations import remote as remote_ops
+from gpu_tool import cli, progress, remote_bootstrap, timeout_policy
+from gpu_tool.operation_definitions import OPERATIONS
+from gpu_tool.remote_bootstrap import AndroidBootstrapResult
+from gpu_tool.context_snapshot import clear_context_snapshot, save_context_snapshot
+from gpu_tool.runtime import dispatch, live_state, oplog, remote_target, renderdoc_api
+from gpu_tool.runtime.operations import renderdoc as renderdoc_ops
 
 pytestmark = pytest.mark.usefixtures("fake_renderdoc")
 
@@ -37,7 +37,7 @@ def test_every_operation_publishes_the_single_no_progress_budget():
 
 
 def test_remote_connect_has_no_private_deadline():
-    connect = next(operation for operation in OPERATIONS if operation["name"] == "rd.remote.connect")
+    connect = next(operation for operation in OPERATIONS if operation["name"] == "renderdoc.connect")
     assert "timeout_policy" not in connect
     assert "timeout_ms" not in connect["param_names"]
     assert "timeout_ms" not in connect["input_schema"]["properties"]
@@ -75,7 +75,7 @@ def test_cli_exec_sends_the_request_budget_without_a_total_deadline(monkeypatch)
     monkeypatch.setattr(cli, "daemon_request", _fake_daemon_request)
     monkeypatch.setattr(cli, "_ensure_daemon_state", lambda context: {"context_id": context})
 
-    payload = cli._daemon_exec("rd.remote.connect", {"host": "127.0.0.1"}, context="ctx-demo",
+    payload = cli._daemon_exec("renderdoc.connect", {"host": "127.0.0.1"}, context="ctx-demo",
                                request_id="req-owned", no_progress_ms=45000)
 
     assert payload == {"ok": True}
@@ -85,7 +85,7 @@ def test_cli_exec_sends_the_request_budget_without_a_total_deadline(monkeypatch)
     assert params["request_id"] == "req-owned"
     assert params["no_progress_ms"] == 45000
     assert params["stream"] is False
-    defaulted = cli._daemon_exec("rd.core.get_version", {}, context="ctx-demo")
+    defaulted = cli._daemon_exec("system.get_version", {}, context="ctx-demo")
     assert defaulted == {"ok": True}
     assert captured["params"]["no_progress_ms"] == 300000
     assert captured["params"]["request_id"].startswith("req_")
@@ -96,10 +96,10 @@ def test_cli_exec_sends_the_request_budget_without_a_total_deadline(monkeypatch)
 def test_cli_call_rejects_invalid_execution_options_before_contacting_the_daemon(monkeypatch, capsys, flags, code):
     import json
     monkeypatch.setattr(cli, "_ensure_daemon_state", lambda context: pytest.fail("daemon contacted"))
-    args = cli._build_parser().parse_args(["call", "rd.core.get_version", *flags])
+    args = cli._build_parser().parse_args(["call", "system.get_version", *flags])
     assert asyncio.run(cli._cmd_call(args)) == cli.EXIT_RUNTIME_ERR
     payload = json.loads(capsys.readouterr().out)
-    assert payload["result_kind"] == "rd.core.get_version"
+    assert payload["result_kind"] == "system.get_version"
     assert payload["error"]["code"] == code
     assert payload["error"]["category"] == "validation"
 
@@ -124,7 +124,7 @@ def test_connection_budget_moves_forward_on_reported_progress(monkeypatch):
 
 def test_remote_connect_waits_within_the_requests_cooperative_window(monkeypatch) -> None:
     # Freeze the clock so this assertion checks the budget, not scheduler time.
-    monkeypatch.setattr("rdc_tool.remote_bootstrap.time.monotonic", lambda: 100.0)
+    monkeypatch.setattr("gpu_tool.remote_bootstrap.time.monotonic", lambda: 100.0)
     original_remotes = dict(live_state._runtime.remotes)
     original_enable_remote = live_state._runtime.enable_remote
     captured: dict[str, object] = {}
@@ -144,7 +144,7 @@ def test_remote_connect_waits_within_the_requests_cooperative_window(monkeypatch
         scope = progress.RequestScope(request_id="req", trace_id="trc", no_progress_ms=60000)
         token = progress._CURRENT_REQUEST.set(scope)
         try:
-            return await remote_ops.dispatch("connect", {"host": "127.0.0.1", "port": 38920})
+            return await renderdoc_ops.dispatch("connect", {"host": "127.0.0.1", "port": 38920})
         finally:
             progress._CURRENT_REQUEST.reset(token)
 
@@ -238,7 +238,7 @@ def test_remote_ping_rehydrates_handle_from_context_snapshot(monkeypatch) -> Non
     try:
         payload = asyncio.run(
             dispatch.dispatch_operation(
-                "rd.remote.ping",
+                "renderdoc.ping",
                 {"remote_id": "remote_demo"},
                 transport="test",
                 context_id=context_id,

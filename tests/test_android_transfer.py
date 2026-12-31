@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import pytest
 
 from fakes.android_device import FakeAndroidDevice
-from rdc_tool import progress, remote_bootstrap
-from rdc_tool.core.session_manager import TransferInterrupted
-from rdc_tool.runtime import context_records, live_state, remote_session
-from rdc_tool.runtime.operations import session as session_ops
+from gpu_tool import progress, remote_bootstrap
+from gpu_tool.core.session_manager import TransferInterrupted
+from gpu_tool.runtime import context_records, live_state, remote_session
+from gpu_tool.runtime.operations import session as session_ops
 
 
 def test_growing_transfers_report_progress_and_finish_without_a_fixed_deadline(monkeypatch, tmp_path):
@@ -91,10 +91,10 @@ def test_device_transfer_removal_only_touches_its_own_directory(monkeypatch):
         token = cmd[-1].rsplit("printf '", 1)[1].split(":", 1)[0]
         return type("Done", (), {"returncode": 0, "stdout": f"{token}:REMOVED\n", "stderr": ""})()
     monkeypatch.setattr(remote_bootstrap, "_run_process", run)
-    shell_dir = "/data/local/tmp/rdc-tool-transfer-" + "a" * 32
+    shell_dir = "/data/local/tmp/gpu-tool-transfer-" + "a" * 32
     assert remote_bootstrap.remove_android_transfer_dir("adb", "serial", shell_dir) == []
     assert commands[0][:4] == ["adb", "-s", "serial", "shell"]
     assert "rm -f " + shell_dir + "/source.rdc && rmdir " + shell_dir in commands[0][4]
-    for foreign in ("/data/local/tmp", "/sdcard/rdc-tool-transfer-" + "a" * 32, shell_dir + "/../x"):
+    for foreign in ("/data/local/tmp", "/sdcard/gpu-tool-transfer-" + "a" * 32, shell_dir + "/../x"):
         assert remote_bootstrap.remove_android_transfer_dir("adb", "serial", foreign)
     assert len(commands) == 1

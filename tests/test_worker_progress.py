@@ -6,16 +6,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from rdc_tool.runtime import worker_main
-from rdc_tool.daemon.server import DaemonRuntime
-from rdc_tool.daemon.worker import RuntimeWorkerProcess
-from rdc_tool.progress import ProgressEvent
-from rdc_tool.runtime import dispatch as runtime_dispatch
-from rdc_tool.runtime import runtime_lifecycle
+from gpu_tool.runtime import worker_main
+from gpu_tool.daemon.server import DaemonRuntime
+from gpu_tool.daemon.worker import RuntimeWorkerProcess
+from gpu_tool.progress import ProgressEvent
+from gpu_tool.runtime import dispatch as runtime_dispatch
+from gpu_tool.runtime import runtime_lifecycle
 
 
 def event(stage="installing", **changes):
-    return asdict(ProgressEvent(trace_id="trace-owned", operation="rd.remote.connect", stage=stage,
+    return asdict(ProgressEvent(trace_id="trace-owned", operation="renderdoc.connect", stage=stage,
         message=stage, details={"installation": {"installed_apk": stage == "cancelled"}}, **changes))
 
 
@@ -46,18 +46,18 @@ def test_correlated_worker_progress_reaches_daemon_status_before_final(monkeypat
         for stage in ("checking", "installing", "starting", "verifying", "cancelled")]
     final = {"id": "wrk_1", "ok": True, "result": {"ok": False, "error": {"code": "remote_connect_cancelled"}}}
     process = worker(monkeypatch, frames + [final])
-    assert process.request("exec", {"operation": "rd.remote.connect"}, no_progress_s=5, frame_sink=Sink()) == final
+    assert process.request("exec", {"operation": "renderdoc.connect"}, no_progress_s=5, frame_sink=Sink()) == final
     assert [item["stage"] for item in observed] == ["checking", "installing", "starting", "verifying", "cancelled"]
     assert all(item["trace_id"] == "trace-owned" for item in observed)
     assert observed[-1]["details"]["installation"]["installed_apk"] is True
     # A delayed old frame cannot contaminate the following request.
     process._queue.put({"id": "wrk_1", "kind": "progress", "event": event("late")})
     process._queue.put({"id": "wrk_2", "ok": True, "result": {"done": True}})
-    assert process.request("exec", {"operation": "rd.remote.connect"}, no_progress_s=5, frame_sink=Sink())["result"] == {"done": True}
+    assert process.request("exec", {"operation": "renderdoc.connect"}, no_progress_s=5, frame_sink=Sink())["result"] == {"done": True}
     assert len(observed) == 5
 
 
-@pytest.mark.parametrize("change", [{"trace_id": ""}, {"operation": "rd.other"}, {"ts_ms": True},
+@pytest.mark.parametrize("change", [{"trace_id": ""}, {"operation": "other.operation"}, {"ts_ms": True},
     {"details": []}, {"progress_pct": float("nan")}, {"extra": True}])
 def test_invalid_progress_frame_is_not_published(monkeypatch, change):
     payload = {**event(), **change}
@@ -66,7 +66,7 @@ def test_invalid_progress_frame_is_not_published(monkeypatch, change):
         def publish(self, progress):
             pytest.fail("invalid event published")
     with pytest.raises(RuntimeError, match="progress"):
-        process.request("exec", {"operation": "rd.remote.connect"}, no_progress_s=5, frame_sink=Sink())
+        process.request("exec", {"operation": "renderdoc.connect"}, no_progress_s=5, frame_sink=Sink())
 
 
 def test_sink_failure_does_not_lose_final_operation_receipt(monkeypatch):
@@ -75,12 +75,12 @@ def test_sink_failure_does_not_lose_final_operation_receipt(monkeypatch):
     class Sink:
         def publish(self, progress):
             raise OSError("status persistence unavailable")
-    assert process.request("exec", {"operation": "rd.remote.connect"}, no_progress_s=5, frame_sink=Sink()) == final
+    assert process.request("exec", {"operation": "renderdoc.connect"}, no_progress_s=5, frame_sink=Sink()) == final
 
 
 @pytest.mark.parametrize("sink_write_fails", [False, True])
 def test_runtime_worker_progress_and_final_reply_share_request_identity(monkeypatch, sink_write_fails):
-    monkeypatch.setenv("RDC_TOOL_CONTEXT_ID", "default")
+    monkeypatch.setenv("GPU_TOOL_CONTEXT_ID", "default")
     outputs = []
     def emit(payload):
         if payload.get("kind") == "progress" and sink_write_fails:
@@ -93,7 +93,7 @@ def test_runtime_worker_progress_and_final_reply_share_request_identity(monkeypa
         assert clear_context_state is False
     monkeypatch.setattr(runtime_dispatch, "dispatch_operation", dispatch)
     monkeypatch.setattr(runtime_lifecycle, "runtime_shutdown", shutdown)
-    requests = [{"id": "call", "method": "exec", "params": {"operation": "rd.remote.connect"}},
+    requests = [{"id": "call", "method": "exec", "params": {"operation": "renderdoc.connect"}},
         {"id": "stop", "method": "shutdown"}]
     monkeypatch.setattr(worker_main.sys, "stdin", io.StringIO("\n".join(json.dumps(item) for item in requests)))
     monkeypatch.setattr(worker_main, "_emit", emit)
@@ -118,7 +118,7 @@ def test_reader_thread_exit_retains_progress_and_final_reply(monkeypatch):
     assert not reader.is_alive()
     observed = []
     sink = SimpleNamespace(publish=observed.append)
-    assert process.request("exec", {"operation": "rd.remote.connect"}, no_progress_s=5, frame_sink=sink) == final
+    assert process.request("exec", {"operation": "renderdoc.connect"}, no_progress_s=5, frame_sink=sink) == final
     assert observed[0].stage == "cancelled"
     assert process._queue.get_nowait() == {"kind": "eof"}
 
@@ -129,7 +129,7 @@ def test_trace_change_inside_request_is_rejected(monkeypatch):
     process = worker(monkeypatch, [{"id": "wrk_1", "kind": "progress", "event": item} for item in (first, second)])
     observed = []
     with pytest.raises(RuntimeError, match="trace changed"):
-        process.request("exec", {"operation": "rd.remote.connect"}, no_progress_s=5, frame_sink=SimpleNamespace(publish=observed.append))
+        process.request("exec", {"operation": "renderdoc.connect"}, no_progress_s=5, frame_sink=SimpleNamespace(publish=observed.append))
     assert len(observed) == 1
 
 
@@ -140,12 +140,12 @@ def native(name="SetFrameEvent", **changes):
 
 def test_native_call_frames_reach_the_daemon_in_memory_without_a_state_write(monkeypatch):
     daemon = object.__new__(DaemonRuntime)
-    daemon.state = {"active_operation": {"operation": "rd.remote.connect", "stage": "starting", "trace_id": ""}}
+    daemon.state = {"active_operation": {"operation": "renderdoc.connect", "stage": "starting", "trace_id": ""}}
     daemon._state_lock = threading.RLock()
     monkeypatch.setattr(daemon, "_persist_state", lambda: pytest.fail("native-call frames are not persisted per frame"))
     final = {"id": "wrk_1", "ok": True, "result": {"done": True}}
     process = worker(monkeypatch, [native(), native("OpenCapture", phase="exit"), final])
-    assert process.request("exec", {"operation": "rd.remote.connect"}, no_progress_s=5, frame_sink=daemon) == final
+    assert process.request("exec", {"operation": "renderdoc.connect"}, no_progress_s=5, frame_sink=daemon) == final
     active = daemon.state["active_operation"]
     assert active["native_call"] == {"name": "OpenCapture", "phase": "exit", "at_ms": 1700000000000}
     assert active["trace_id"] == "trace-owned"
@@ -159,20 +159,20 @@ def test_invalid_native_call_frame_is_rejected(monkeypatch, change):
     sink = SimpleNamespace(publish=lambda event: pytest.fail("published"),
                            native_call=lambda frame: pytest.fail("invalid frame published"))
     with pytest.raises(RuntimeError, match="native-call frame"):
-        process.request("exec", {"operation": "rd.remote.connect"}, no_progress_s=5, frame_sink=sink)
+        process.request("exec", {"operation": "renderdoc.connect"}, no_progress_s=5, frame_sink=sink)
 
 
 def test_native_call_trace_must_match_the_request_progress_trace(monkeypatch):
     frames = [{"id": "wrk_1", "kind": "progress", "event": event()}, native(trace_id="other-trace")]
     process = worker(monkeypatch, frames)
     with pytest.raises(RuntimeError, match="trace changed"):
-        process.request("exec", {"operation": "rd.remote.connect"}, no_progress_s=5,
+        process.request("exec", {"operation": "renderdoc.connect"}, no_progress_s=5,
                         frame_sink=SimpleNamespace(publish=lambda event: None, native_call=lambda frame: None))
 
 
 def test_worker_reports_native_calls_under_the_request_identity(monkeypatch):
-    from rdc_tool import native_calls
-    monkeypatch.setenv("RDC_TOOL_CONTEXT_ID", "default")
+    from gpu_tool import native_calls
+    monkeypatch.setenv("GPU_TOOL_CONTEXT_ID", "default")
     outputs = []
     async def dispatch(operation, args, *, trace_id, **kwargs):
         def OpenCapture():
@@ -183,7 +183,7 @@ def test_worker_reports_native_calls_under_the_request_identity(monkeypatch):
         return None
     monkeypatch.setattr(runtime_dispatch, "dispatch_operation", dispatch)
     monkeypatch.setattr(runtime_lifecycle, "runtime_shutdown", shutdown)
-    requests = [{"id": "call", "method": "exec", "params": {"operation": "rd.capture.open_replay", "trace_id": "trc_daemon"}},
+    requests = [{"id": "call", "method": "exec", "params": {"operation": "capture.open_replay", "trace_id": "trc_daemon"}},
                 {"id": "stop", "method": "shutdown"}]
     monkeypatch.setattr(worker_main.sys, "stdin", io.StringIO("\n".join(json.dumps(item) for item in requests)))
     monkeypatch.setattr(worker_main, "_emit", outputs.append)
