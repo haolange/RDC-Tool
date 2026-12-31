@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from gpu_tool.core import patch_engine
 from gpu_tool.host_tools import HostToolUnavailableError
+from gpu_tool.native.renderdoc import patch_engine
 
 
 SOURCE = "define void @Main() {\n  %x = call float @dx.op.unary.f32(i32 7, float 1.000000e+00)\n  ret void\n}\n"

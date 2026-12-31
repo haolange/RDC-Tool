@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from gpu_tool.runtime import observation
-from gpu_tool.runtime import context_records, live_state, renderdoc_api, replay_access
+from gpu_tool.backends.renderdoc import context_records, live_state, observation, replay_access
+from gpu_tool.core import context_store, worker_state
+from gpu_tool.native.renderdoc import renderdoc_api
 
 
 @pytest.fixture
@@ -30,8 +31,8 @@ def replay(monkeypatch):
         assert kwargs['artifact_store'] is None
         Path(kwargs['output_path']).write_bytes(b'PNG-test')
         return {'saved_path': kwargs['output_path']}
-    monkeypatch.setattr(live_state, '_runtime_context_id', lambda: 'isolated')
-    monkeypatch.setattr(context_records, '_context_state', lambda _: {'current_session_id': 'sess', 'backend': 'remote'})
+    monkeypatch.setattr(worker_state, 'current_context_id', lambda: 'isolated')
+    monkeypatch.setattr(context_store, 'context_state', lambda _: {'current_session_id': 'sess', 'backend': 'remote'})
     monkeypatch.setattr(replay_access, '_ensure_live_session', nothing)
     monkeypatch.setattr(replay_access, '_load_action_index', index)
     monkeypatch.setattr(replay_access, '_active_event', lambda _: 42)
@@ -190,7 +191,7 @@ def test_no_color_sends_native_clear(replay, tmp_path, monkeypatch):
 
 
 def test_local_receipt_is_explicitly_not_applicable(replay, tmp_path, monkeypatch):
-    monkeypatch.setattr(context_records, '_context_state', lambda _: {'current_session_id': 'sess', 'backend': 'local'})
+    monkeypatch.setattr(context_store, 'context_state', lambda _: {'current_session_id': 'sess', 'backend': 'local'})
     result = call('observe', {'out_path': str(tmp_path / 'local.png')})
     assert result.data['remote_display'] == {'status': 'not_applicable', 'event_id': 42,
         'texture_id': None, 'sequence': None, 'reason': None}

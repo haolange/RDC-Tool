@@ -13,7 +13,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator, TextIO
 
-from gpu_tool.core.errors import CoreError
+from gpu_tool.errors import CoreError
 from gpu_tool.platform.locks import LockTimeout, path_lock
 
 STATE_LOCK_TIMEOUT_S = 10.0

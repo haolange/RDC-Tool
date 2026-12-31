@@ -7,8 +7,8 @@ import sys
 import pytest
 
 from gpu_tool import runtime_process_identity as identity
-from gpu_tool import runtime_process_identity
-from gpu_tool.runtime import dispatch
+from gpu_tool.backends.renderdoc import worker
+from gpu_tool.core.operations import session as context_operations
 
 pytestmark = pytest.mark.contract
 
@@ -62,11 +62,11 @@ def test_context_and_canonical_results_expose_only_process_births(monkeypatch):
     expected = {"status": "available", "daemon": {"pid": 31, "start_generation": "birth:100"},
                 "worker": {"pid": 32, "start_generation": "birth:200"}}
     monkeypatch.setattr(identity, "runtime_process_identity", lambda: expected)
-    monkeypatch.setattr(runtime_process_identity, "runtime_process_identity", lambda: expected)
-    result = asyncio.run(dispatch.dispatch_operation("session.get_context", {}, transport="test"))
+    monkeypatch.setattr(context_operations, "runtime_process_identity", lambda: expected)
+    result = asyncio.run(worker.dispatch_operation("session.get_context", {}, transport="test"))
     assert result["ok"] is True
     assert result["data"]["process_identity"] == expected
     assert result["meta"]["process_identity"] == expected
-    failure = asyncio.run(dispatch.dispatch_operation("nonexistent.operation", {}, transport="test"))
+    failure = asyncio.run(worker.dispatch_operation("nonexistent.operation", {}, transport="test"))
     assert failure["ok"] is False
     assert failure["meta"]["process_identity"] == expected

@@ -9,7 +9,7 @@ SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 if str(SCRIPT_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPT_ROOT))
 
-from gpu_tool.runtime_catalog import catalog_payload
+from gpu_tool.core.catalog import catalog_payload
 from gpu_tool.runtime_paths import tools_root
 
 

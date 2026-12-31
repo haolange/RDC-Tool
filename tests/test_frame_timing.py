@@ -3,8 +3,8 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from gpu_tool.core.perf_service import measure_frame_gpu
-from gpu_tool.core.errors import CoreError
+from gpu_tool.errors import CoreError
+from gpu_tool.native.renderdoc.perf_service import measure_frame_gpu
 
 
 def fixture_controller(values):

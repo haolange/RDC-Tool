@@ -7,11 +7,12 @@ import threading
 
 import pytest
 
-from gpu_tool import remote_bootstrap as rb
-from gpu_tool.android_apk_identity import read_apk_identity
-from gpu_tool.core.errors import CoreError
-from gpu_tool import remote_bootstrap
-from gpu_tool.runtime import dispatch, live_state, oplog, remote_target, renderdoc_api, runtime_lifecycle
+from gpu_tool import progress
+from gpu_tool.backends.renderdoc import remote_target, worker
+from gpu_tool.core import oplog, worker_state
+from gpu_tool.errors import CoreError
+from gpu_tool.native.renderdoc import remote_bootstrap, remote_bootstrap as rb, renderdoc_api
+from gpu_tool.native.renderdoc.android_apk_identity import read_apk_identity
 
 
 @pytest.fixture(autouse=True)
@@ -106,14 +107,14 @@ def test_cancel_after_package_commit_retains_installation_fact(monkeypatch, tmp_
         budget.cancelled.set()
         return SimpleNamespace(returncode=0, stdout="Success", stderr="")
     monkeypatch.setattr(rb, "_run_process", run)
-    token = rb._connection_budget.set(budget)
+    token = progress.CURRENT_DEADLINE.set(budget)
     try:
         with pytest.raises(rb.AndroidRemoteBootstrapError) as error:
             rb._install_android_helper(current, rb.AndroidBootstrapOptions())
         assert error.value.code == "remote_connect_cancelled"
         assert current.installed_apk and current.install_mode == "install"
     finally:
-        rb._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)
 
 
 def test_native_busy_does_not_enter_repair(monkeypatch):
@@ -171,7 +172,6 @@ def test_native_mismatch_refreshes_owned_helper_once_and_pings(monkeypatch):
 
 @pytest.mark.parametrize("install_timeout", [False, True])
 def test_connect_cancel_after_package_commit_publishes_joined_installation_receipt(monkeypatch, tmp_path, install_timeout):
-    from gpu_tool import progress
     from gpu_tool.progress import ProgressReporter
     current = result(tmp_path)
     current.uninstalled_existing = install_timeout
@@ -199,8 +199,8 @@ def test_connect_cancel_after_package_commit_publishes_joined_installation_recei
     # Exercise the actual install and bootstrap error receipt through the full
     # async connect boundary, including cancellation while PackageManager runs.
     async def run():
-        await runtime_lifecycle.runtime_startup()
-        oplog._record_operation_start(live_state._runtime_context_id(), trace_id="cancel-install", operation="renderdoc.connect", transport="test", args={})
+        await worker.RUNTIME.startup()
+        oplog.record_operation_start(worker_state.current_context_id(), trace_id="cancel-install", operation="renderdoc.connect", transport="test", args={})
         reporter = ProgressReporter(trace_id="cancel-install", operation="renderdoc.connect", sink=Sink())
         token = progress._CURRENT_PROGRESS_REPORTER.set(reporter)
         try:
@@ -222,7 +222,7 @@ def test_connect_cancel_after_package_commit_publishes_joined_installation_recei
                 assert receipt.details["device_action"]["state"] == "unconfirmed"
             assert cleaned == [current]
             assert current.installed_apk is not install_timeout
-            history = await dispatch.dispatch_operation("system.get_operation_history", {"operation": "renderdoc.connect"}, transport="test")
+            history = await worker.dispatch_operation("system.get_operation_history", {"operation": "renderdoc.connect"}, transport="test")
             assert history["ok"] is True
             entry = next(item for item in history["data"]["operations"] if item["trace_id"] == "cancel-install")
             final = entry["stages"][-1]
@@ -280,12 +280,12 @@ def test_pending_install_resolves_in_original_budget_without_second_install(monk
     monkeypatch.setattr(rb.time, "sleep", lambda _: None)
     monkeypatch.setattr(rb, "_observe_installed_apk", lambda item: setattr(item, "apk_identity_status", "matched"))
     budget = rb.ConnectionBudget(5000)
-    token = rb._connection_budget.set(budget)
+    token = progress.CURRENT_DEADLINE.set(budget)
     try:
         rb._wait_for_android_install(current, require_target=True)
-        assert rb._connection_budget.get() is budget
+        assert progress.CURRENT_DEADLINE.get() is budget
     finally:
-        rb._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)
 
 
 def test_clear_session_alone_never_proves_installation(monkeypatch, tmp_path):
@@ -308,14 +308,14 @@ def test_accepted_launch_waits_for_phone_permission_with_original_budget(monkeyp
     monkeypatch.setattr(rb, "_adb_shell", lambda *args, **kwargs: commands.append(args[2:]) or SimpleNamespace(stdout="Activity: com.smartisanos.security/.permission.SpecialRadioPermissionsActivity", stderr=""))
     monkeypatch.setattr(rb, "_package_pids", lambda *args: [321] if clock[0] >= 20 else [])
     budget = rb.ConnectionBudget(30000)
-    token = rb._connection_budget.set(budget)
+    token = progress.CURRENT_DEADLINE.set(budget)
     try:
         rb._start_android_helper(current, current.package_name + '/.Loader', rb.AndroidBootstrapOptions())
         assert clock[0] == 20 and current.owned_pids == [321]
         assert len(commands) == 1 and commands[0][:2] == ('am', 'start')
-        assert rb._connection_budget.get() is budget
+        assert progress.CURRENT_DEADLINE.get() is budget
     finally:
-        rb._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)
 
 
 def test_permission_wait_cancellation_does_not_launch_an_alternate_activity(monkeypatch, tmp_path):
@@ -325,11 +325,11 @@ def test_permission_wait_cancellation_does_not_launch_an_alternate_activity(monk
     monkeypatch.setattr(rb, "_adb_shell", lambda *args, **kwargs: commands.append(args[2:]) or SimpleNamespace(stdout="Status: ok", stderr=""))
     monkeypatch.setattr(rb, "_package_pids", lambda *args: [])
     monkeypatch.setattr(rb.time, "sleep", lambda _: budget.cancelled.set())
-    token = rb._connection_budget.set(budget)
+    token = progress.CURRENT_DEADLINE.set(budget)
     try:
         with pytest.raises(rb.AndroidRemoteBootstrapError) as error:
             rb._start_android_helper(current, current.package_name + '/.Loader', rb.AndroidBootstrapOptions())
         assert error.value.code == 'remote_connect_cancelled'
         assert len(commands) == 1 and not current.started_activity
     finally:
-        rb._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)

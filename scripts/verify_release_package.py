@@ -23,8 +23,8 @@ from scripts._shared import extract_json_payload
 from scripts.release_runtime import isolated_release_runtime
 from gpu_tool import __version__ as TOOL_VERSION
 from gpu_tool.io_utils import sha256_file
+from gpu_tool.native.renderdoc.runtime_identity import native_manifest_status
 from gpu_tool.platform import process
-from gpu_tool.runtime_identity import native_manifest_status
 from gpu_tool.runtime_paths import host_layout
 from scripts.package_release import ENTRYPOINTS, SBOM_SCHEMA, certified_targets
 
@@ -230,7 +230,7 @@ def _verify_native_loader(root: Path) -> None:
     python = native_root / layout.python["executable"]
     code = (
         "import sys,json;from pathlib import Path;sys.path.insert(0,str(Path.cwd()));"
-        "from gpu_tool.runtime_bootstrap import bootstrap_renderdoc_runtime;"
+        "from gpu_tool.native.renderdoc.library import bootstrap_renderdoc_runtime;"
         "report=bootstrap_renderdoc_runtime(probe_import=True);"
         "print(json.dumps({'import_ok':report.import_ok,'error':report.import_error,"
         "'loaded':report.loaded_runtime}))"

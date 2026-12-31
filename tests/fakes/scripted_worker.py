@@ -1,4 +1,4 @@
-"""The real runtime worker with scripted operations, spawned by tests in place of worker_main.
+"""The real worker loop with scripted operations, spawned by tests in place of worker_main.
 
 Everything except the operation is the production worker: its stdin reader,
 request loop, cancellation, frame sink, stack-dump watchdog and parent watch.
@@ -23,11 +23,12 @@ import time
 
 def main() -> int:
     from gpu_tool import native_calls
+    from gpu_tool.core import dispatch
+    from gpu_tool.host import worker_main
     from gpu_tool.platform import process
     from gpu_tool.progress import ProgressEvent
-    from gpu_tool.runtime import dispatch, runtime_lifecycle, worker_main
 
-    async def scripted_operation(operation, args, *, progress_sink=None, trace_id=None, **kwargs):
+    async def scripted_operation(runtime, operation, args, *, progress_sink=None, trace_id=None, **kwargs):
         def progress(stage):
             progress_sink.publish(ProgressEvent(trace_id=trace_id, operation=operation, stage=stage, message=stage))
 
@@ -46,11 +47,7 @@ def main() -> int:
             await native_calls.offload(time.sleep, 120)
         return {"ok": True, "result_kind": operation, "meta": {"trace_id": trace_id}}
 
-    async def shutdown(**kwargs):
-        return None
-
     dispatch.dispatch_operation = scripted_operation
-    runtime_lifecycle.runtime_shutdown = shutdown
     return worker_main.main(sys.argv[1:])
 
 

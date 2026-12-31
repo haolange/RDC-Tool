@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from gpu_tool.runtime_catalog import catalog_payload
+from gpu_tool.core.catalog import catalog_payload
 
 DEFAULT_OUTPUT = ROOT / "docs" / "tool-reference.md"
 
@@ -72,7 +72,7 @@ def generate_tool_reference() -> str:
     lines: list[str] = [
         "# 工具参考",
         "",
-        "本文件由 `gpu_tool/operation_definitions.py` 的结构化定义生成，不要手工编辑；更新时运行 `python -B scripts/generate_tool_reference.py`。",
+        "本文件由 `gpu_tool/core/definitions/` 的结构化定义生成，不要手工编辑；更新时运行 `python -B scripts/generate_tool_reference.py`。",
         "",
         f"- 工具数：{len(tools)}",
         f"- 分组数：{len(grouped)}",

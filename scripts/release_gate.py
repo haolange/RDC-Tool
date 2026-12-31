@@ -15,11 +15,10 @@ SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 if str(SCRIPT_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPT_ROOT))
 
-from gpu_tool.platform import process
-from gpu_tool.platform import host as platform_host
+from gpu_tool.core.catalog import catalog_payload
+from gpu_tool.native.renderdoc.runtime_identity import native_manifest_status
+from gpu_tool.platform import host as platform_host, process
 from gpu_tool.python_runtime import bundled_python_executable, validate_bundled_python_layout
-from gpu_tool.runtime_catalog import catalog_payload
-from gpu_tool.runtime_identity import native_manifest_status
 from scripts import package_release as release_packager
 from scripts._shared import run_subprocess, write_text
 from scripts.generate_tool_reference import generate_tool_reference

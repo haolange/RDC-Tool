@@ -5,10 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from gpu_tool.backends.renderdoc import live_state, preview_sync, visual_target
+from gpu_tool.backends.renderdoc.operations import capture as capture_ops
 from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.core import worker_state
+from gpu_tool.native.renderdoc import action_index, renderdoc_api
 from gpu_tool.runtime_state import clear_context_state
-from gpu_tool.runtime import action_index, live_state, preview_sync, renderdoc_api, visual_target
-from gpu_tool.runtime.operations import capture as capture_ops
 
 
 class _FakeCaptureFile:
@@ -37,8 +39,8 @@ def test_missing_capture_rejected_before_effects(monkeypatch, tmp_path, action):
     monkeypatch.setattr(live_state._runtime, 'replays', {
         'session': live_state.ReplayHandle(session_id='session', capture_file_id='owned', active_event_id=1),
     })
-    monkeypatch.setattr(live_state._runtime, 'context_states', {
-        live_state._runtime_context_id(): {'current_session_id': 'session', 'sessions': {}},
+    monkeypatch.setattr(worker_state, 'context_states', {
+        worker_state.current_context_id(): {'current_session_id': 'session', 'sessions': {}},
     })
     args = {'file_path': str(tmp_path / 'missing.rdc')} if action == 'open_file' else {'capture_file_id': 'missing'}
     result = asyncio.run(capture_ops.dispatch(action, args))
@@ -65,8 +67,8 @@ def test_dispatch_capture_open_file_does_not_open_replay(monkeypatch, tmp_path) 
 
     clear_context_snapshot()
     clear_context_state()
-    live_state._runtime.context_snapshots.clear()
-    live_state._runtime.context_states.clear()
+    worker_state.context_snapshots.clear()
+    worker_state.context_states.clear()
     live_state._runtime.hydrated_contexts.clear()
     live_state._runtime.captures.clear()
     try:
@@ -77,8 +79,8 @@ def test_dispatch_capture_open_file_does_not_open_replay(monkeypatch, tmp_path) 
     finally:
         clear_context_snapshot()
         clear_context_state()
-        live_state._runtime.context_snapshots.clear()
-        live_state._runtime.context_states.clear()
+        worker_state.context_snapshots.clear()
+        worker_state.context_states.clear()
         live_state._runtime.hydrated_contexts.clear()
         live_state._runtime.captures.clear()
         live_state._runtime.captures.update(original_captures)
@@ -136,8 +138,8 @@ def test_dispatch_capture_open_replay_returns_after_ready_state_without_preview_
 
     clear_context_snapshot()
     clear_context_state()
-    live_state._runtime.context_snapshots.clear()
-    live_state._runtime.context_states.clear()
+    worker_state.context_snapshots.clear()
+    worker_state.context_states.clear()
     live_state._runtime.hydrated_contexts.clear()
     live_state._runtime.captures.clear()
     live_state._runtime.replays.clear()
@@ -160,8 +162,8 @@ def test_dispatch_capture_open_replay_returns_after_ready_state_without_preview_
     finally:
         clear_context_snapshot()
         clear_context_state()
-        live_state._runtime.context_snapshots.clear()
-        live_state._runtime.context_states.clear()
+        worker_state.context_snapshots.clear()
+        worker_state.context_states.clear()
         live_state._runtime.hydrated_contexts.clear()
         live_state._runtime.captures.clear()
         live_state._runtime.captures.update(original_captures)
@@ -185,8 +187,8 @@ def test_dispatch_capture_open_replay_reuses_live_session_for_same_capture(monke
 
     clear_context_snapshot()
     clear_context_state()
-    live_state._runtime.context_snapshots.clear()
-    live_state._runtime.context_states.clear()
+    worker_state.context_snapshots.clear()
+    worker_state.context_states.clear()
     live_state._runtime.hydrated_contexts.clear()
     live_state._runtime.captures.clear()
     live_state._runtime.replays.clear()
@@ -214,8 +216,8 @@ def test_dispatch_capture_open_replay_reuses_live_session_for_same_capture(monke
     finally:
         clear_context_snapshot()
         clear_context_state()
-        live_state._runtime.context_snapshots.clear()
-        live_state._runtime.context_states.clear()
+        worker_state.context_snapshots.clear()
+        worker_state.context_states.clear()
         live_state._runtime.hydrated_contexts.clear()
         live_state._runtime.captures.clear()
         live_state._runtime.captures.update(original_captures)

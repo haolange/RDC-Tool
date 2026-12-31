@@ -4,11 +4,13 @@
 
 ## 进程模型
 
-CLI → daemon（每个 `--daemon-context` 一个）→ worker。CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求；daemon 拥有该 context 的状态文件、IPC endpoint、owner 锁与唯一的 worker；worker 是唯一加载 RenderDoc 的进程，在 `gpu_tool/runtime/` 中按 dispatch → routing → `operations/<namespace>.py` 执行 `<领域>.<动作>` 操作，并返回 canonical 结果信封。
+CLI → daemon（每个 `--daemon-context` 一个）→ `renderdoc` 与 `tools` 两个 worker。CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求；daemon 拥有该 context 的状态文件、IPC endpoint、owner 锁与各个 worker，并按操作名选择 worker。`renderdoc` worker 加载 RenderDoc 并持有回放会话；`tools` worker 不加载任何厂商库，执行产物、context 记录与配置操作。worker 在第一次需要时启动，执行 `<领域>.<动作>` 操作并返回 canonical 结果信封。
+
+本机没有 RenderDoc 绑定时，`tools` worker 照常工作，需要 RenderDoc 的操作返回 `backend_unavailable`，不启动进程。两个 worker 共享持久化的 context 状态：一个写入后，另一个在下一次操作开始时读入。`system.set_config` 的修改同样经状态文件到达两个 worker，清除 context 时恢复为环境默认值。
 
 ## Context
 
-`gpu-tool context status` 只读地返回所选 context 的当前状态：daemon 与 worker 的进程身份、正在执行的请求（`active_operation`，含最近的原生调用与进度时间）、排队的请求、各 session 的恢复状态（含 `requires_restart` 与上一 worker 的 `worker_exit` 回执）、有界的 worker 生命周期历史（`worker_lifecycle`）、preview、notes 与 focus。daemon 存活时由它的只读方法 `context_status` 回答，该方法不写状态文件、不启动 worker；没有存活的 daemon 时，CLI 读取记录的状态文件并按 `(pid, birth)` 探测其中的身份，从不启动 daemon 或清理残留。需要实时回放快照时调用 `session.get_context`。`gpu-tool context update` 修改面向 Agent 的字段，如 notes 与 focus。`session_locator` 汇总当前的 `.rdc`、session、frame 与 event。
+`gpu-tool context status` 只读地返回所选 context 的当前状态：daemon 与各 worker 的进程身份（`workers`，按名称）、正在执行的请求（`active_operation`，含最近的原生调用与进度时间）、排队的请求、各 session 的恢复状态（含 `requires_restart` 与上一 worker 的 `worker_exit` 回执）、有界的 worker 生命周期历史（`worker_lifecycle`）、preview、notes 与 focus。daemon 存活时由它的只读方法 `context_status` 回答，该方法不写状态文件、不启动 worker；没有存活的 daemon 时，CLI 读取记录的状态文件并按 `(pid, birth)` 探测其中的身份，从不启动 daemon 或清理残留。需要实时回放快照时调用 `session.get_context`。`gpu-tool context update` 修改面向 Agent 的字段，如 notes 与 focus。`session_locator` 汇总当前的 `.rdc`、session、frame 与 event。
 
 `--daemon-context <id>` 选择持续的运行时命名空间，不是 daemon 模式开关；省略时为 `default`。`gpu-tool context list` 列出已知命名空间，`gpu-tool context clear` 清除所选命名空间。读取其他命名空间时，在该 daemon context 下调用 `session.get_context`；不存在修改隐式“当前命名空间”的选择操作。
 
@@ -20,7 +22,7 @@ CLI → daemon（每个 `--daemon-context` 一个）→ worker。CLI 解析参�
 
 ## Daemon 所有权与状态
 
-daemon 状态位于 `<intermediate>/runtime/gpu_tool_cli/`，由 `gpu_tool/daemon/state.py` 唯一管理；context 状态与快照文件也在该目录。状态文件是私有的（POSIX 上为 0600）。
+daemon 状态位于 `<intermediate>/runtime/gpu_tool_cli/`，由 `gpu_tool/daemon_state.py` 唯一管理；context 状态与快照文件也在该目录。状态文件是私有的（POSIX 上为 0600）。
 
 每个 daemon 持有该 context 的排他 owner 锁直到进程退出。短暂的启动锁与它分开，调用方等待子进程就绪时不会阻塞其获取所有权。状态发布原子且串行，其中的 PID、IPC endpoint 与 IPC 密钥必须指向同一 owner；迟到的客户端响应从不写入 daemon 状态。
 
@@ -42,7 +44,7 @@ daemon 启动按 canonical context 状态路径跨 CLI 进程串行执行状态�
 
 客户端清理与 daemon 生命周期共用同一“未释放资源”检查。仅因空闲不能停止仍持有 capture、replay、远端所有权或活动请求的 daemon；丢失 owner 的租约过期后仍允许清理。不可读的所有权状态保留给受控恢复。
 
-worker 丢失后（卡死被终止、意外退出或 daemon 重启），下一个请求会启动新的 worker，但从不恢复回放：新 worker 在分派请求前先把持久化的 replay session 标记为 `requires_restart` 并保留其元数据与上一 worker 的退出回执，回放只能经显式的关闭与重开恢复。只读的 `context status` 不发送请求，因此不会启动 worker。显式 context 清理始终可用。worker 替换前后，持久化的 session ID 与相同的图像哈希都不能证明连续性。
+worker 丢失后（卡死被终止、意外退出或 daemon 重启），下一个需要它的请求会启动新的 worker。`tools` worker 的丢失不影响回放；`renderdoc` worker 丢失后从不恢复回放：新 worker 在分派请求前先把持久化的 replay session 标记为 `requires_restart` 并保留其元数据与上一 worker 的退出回执，回放只能经显式的关闭与重开恢复。本地回放的全部资源都在原 worker 进程内，确认该进程退出后，`capture.close_replay` 与 `session.clear_context` 直接移除其记录；退出无法确认时保留记录并拒绝。只读的 `context status` 不发送请求，因此不会启动 worker。显式 context 清理始终可用。worker 替换前后，持久化的 session ID 与相同的图像哈希都不能证明连续性。
 
 ## Worker 与回放执行
 
@@ -50,9 +52,9 @@ worker 跨请求保留一个 event loop 与 replay executor，以保持原生线
 
 回放操作只跟踪自己实际访问的 controller，作用域限于自身的 async context。首次访问与最终结果边界都在持久 replay executor 上轮询原生 fatal 状态；不访问 controller 的校验错误不会打开或探测回放。fatal 或无法观察的健康状态会把所属 session 标记为 `requires_restart`，并在发布成功结果或 artifact 之前拒绝该结果；失败或取消时作用域同样重置。catalog 中的生命周期操作保留清理路径。一次成功的健康检查只是瞬时观察，不保证之后的连接，也不是恢复回执。
 
-正常的着色器回滚在现有 live replay controller 上移除 replacement、重绑定事件并释放目标资源，不关闭或重开回放与远端连接。worker 回复丢失或 worker 意外出错属于未知结果：daemon 从不重新提交该请求，停止自有 worker，并把所属 context 的 session、capture 与 replacement 元数据保留为 `requires_restart`。
+正常的着色器回滚在现有 live replay controller 上移除 replacement、重绑定事件并释放目标资源，不关闭或重开回放与远端连接。worker 回复丢失或 worker 意外出错属于未知结果：daemon 从不重新提交该请求，停止该 worker；若它是 `renderdoc` worker，还会把所属 context 的 session、capture 与 replacement 元数据保留为 `requires_restart`。
 
-所有阻塞的原生调用都经 `gpu_tool/native_calls.py` 这一边界进入 replay executor：它把调用方的 context 变量带入执行线程，为看门狗发送节流的 native_call 帧，并且从不遗弃运行中的调用——取消先等待原生调用返回再生效，因为运行中的原生调用无法中断，仍占用其线程、句柄与设备状态。请求的截止时间随每个进度事件或 native_call 帧前移（预算见 [public-contract.md](public-contract.md#execution-budget)）。worker 启用 faulthandler：每个请求在 daemon 看门狗之前布置一次全部线程的栈转储，有帧时至多每秒重新布置一次；转储由 faulthandler 的 C 线程在不持有 GIL 的情况下完成，因此原生调用占住解释器时也能留下位置。daemon 把 worker 的 stderr 写入有界轮转的 `worker.log`（当前文件加一代轮转，各 2 MiB，位于 worker 状态目录），自身写有界轮转的 `daemon.log`。看门狗到期后 daemon 短暂等待转储落盘，终止 worker 进程树并确认退出，再以 `worker_stuck` 报告；worker 先行退出为 `worker_lost`。daemon 状态保存最近 16 条 worker 启动与退出记录（`worker_lifecycle`），每个被隔离 session 的 `worker_exit` 记录退出身份、原因、trace/request id 与栈日志开头。
+所有阻塞的原生调用都经 `gpu_tool/native_calls.py` 这一边界进入 replay executor：它把调用方的 context 变量带入执行线程，为看门狗发送节流的 native_call 帧，并且从不遗弃运行中的调用——取消先等待原生调用返回再生效，因为运行中的原生调用无法中断，仍占用其线程、句柄与设备状态。请求的截止时间随每个进度事件或 native_call 帧前移（预算见 [public-contract.md](public-contract.md#execution-budget)）。worker 启用 faulthandler：每个请求在 daemon 看门狗之前布置一次全部线程的栈转储，有帧时至多每秒重新布置一次；转储由 faulthandler 的 C 线程在不持有 GIL 的情况下完成，因此原生调用占住解释器时也能留下位置。daemon 把 worker 的 stderr 写入该 worker 自己的有界轮转日志（当前文件加一代轮转，各 2 MiB，位于 worker 状态目录），自身写有界轮转的 `daemon.log`。看门狗到期后 daemon 短暂等待转储落盘，终止 worker 进程树并确认退出，再以 `worker_stuck` 报告；worker 先行退出为 `worker_lost`。daemon 状态保存最近 16 条 worker 启动与退出记录（`worker_lifecycle`），每个被隔离 session 的 `worker_exit` 记录退出身份、原因、trace/request id 与栈日志开头。
 
 取消不占用执行锁：排队中的请求在下一次 1 秒的锁等待切片中结束，不会运行；运行中的请求收到 worker 独立 stdin 线程处理的控制行，设置该请求的取消事件（在单个原生调用内循环的代码轮询它），并在下一个原生调用边界取消请求任务。取消后 10 秒内未收敛时，worker 按 `cancel_unsettled` 卡死路径终止。取消在运行中生效时，已完成的原生调用不回滚，操作自身的恢复与清理照常执行；worker 继续服务后续请求，回放不因取消而被隔离。初始化与恢复扫描维持这一隔离，不会把它变成 ready 或 deferred；显式 context 清理仍可用。新 worker、空注册表或重新打开的 capture 都不是回滚或恢复的证据。
 

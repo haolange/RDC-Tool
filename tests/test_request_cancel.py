@@ -11,13 +11,14 @@ from pathlib import Path
 import pytest
 
 from gpu_tool import timeout_policy
+from gpu_tool.backends import workers
+from gpu_tool.backends.renderdoc.worker import RUNTIME
+from gpu_tool.core import dispatch as runtime_dispatch
 from gpu_tool.daemon import server as daemon_server
-from gpu_tool.daemon import worker as daemon_worker
+from gpu_tool.host import worker_main, worker_process as daemon_worker
 from gpu_tool.platform import host, process
 from gpu_tool.platform.ipc import Endpoint
-from gpu_tool.platform.process import Liveness, ProcessIdentity
-from gpu_tool.runtime import dispatch as runtime_dispatch
-from gpu_tool.runtime import runtime_lifecycle, worker_main
+from gpu_tool.platform.process import Liveness
 
 FAKES = Path(__file__).resolve().parent / "fakes"
 
@@ -40,6 +41,7 @@ class _Conn:
 def _daemon(monkeypatch, context="cancel-test"):
     daemon = daemon_server.DaemonRuntime(endpoint=Endpoint("fixture"), token="fixture", daemon_context=context)
     monkeypatch.setattr(daemon, "_persist_state", lambda: None)
+    monkeypatch.setattr(workers, "renderdoc_missing", lambda: "")
     return daemon
 
 
@@ -93,7 +95,7 @@ def test_cancel_line_that_overtakes_its_request_refuses_it_before_it_starts(monk
     async def shutdown(**kwargs):
         return None
     monkeypatch.setattr(runtime_dispatch, "dispatch_operation", dispatch)
-    monkeypatch.setattr(runtime_lifecycle, "runtime_shutdown", shutdown)
+    monkeypatch.setattr(RUNTIME, "shutdown", shutdown)
     lines = [{"kind": "cancel", "request_id": "req-early"},
              {"id": "wrk_1", "method": "exec", "params": {"operation": "shader_debug.run_to", "request_id": "req-early",
                                                            "trace_id": "trc_early"}},
@@ -101,7 +103,7 @@ def test_cancel_line_that_overtakes_its_request_refuses_it_before_it_starts(monk
     monkeypatch.setattr(worker_main.sys, "stdin", io.StringIO("\n".join(json.dumps(line) for line in lines)))
     outputs = []
     monkeypatch.setattr(worker_main, "_emit", outputs.append)
-    assert worker_main.main(["--context-id", "early-cancel"]) == 0
+    assert worker_main.serve(RUNTIME, "early-cancel") == 0
     envelope = next(item for item in outputs if item.get("id") == "wrk_1")["result"]
     assert envelope["error"]["code"] == "operation_cancelled"
     assert envelope["error"]["details"] == {"failure_stage": "queued", "reason": "cancel_requested",
@@ -112,13 +114,12 @@ def test_cancel_line_that_overtakes_its_request_refuses_it_before_it_starts(monk
 def scripted_worker(monkeypatch):
     monkeypatch.setattr(daemon_worker, "child_python_argv",
                         lambda module, *args: [sys.executable, str(FAKES / "scripted_worker.py"), *args])
-    monkeypatch.setattr(daemon_worker, "native_manifest_status", lambda root: {"status": "absent"})
     daemons = []
     yield daemons
     for daemon in daemons:
-        if daemon._worker is not None:
-            daemon._worker.stop()
-            for path in Path(daemon._worker.log_path).parent.glob(f"worker_{daemon.daemon_context}.log*"):
+        for worker_process in daemon._workers.values():
+            worker_process.stop()
+            for path in Path(worker_process.log_path).parent.glob(f"worker_*_{daemon.daemon_context}.log*"):
                 path.unlink(missing_ok=True)
 
 
@@ -128,7 +129,7 @@ def test_running_request_stops_at_a_native_call_boundary_and_keeps_its_worker(mo
     scripted_worker.append(daemon)
     conn, thread = _start_exec(daemon, "test.cooperative", "coop-1")
     _wait_running(daemon, "coop-1")
-    worker_before = daemon._worker.previous_identity()
+    worker_before = daemon._workers["tools"].previous_identity()
     receipt = daemon._cancel({"request_id": "coop-1"})["result"]
     thread.join(5)
     assert receipt["outcome"] == "cancelled" and "worker_exit" not in receipt
@@ -140,7 +141,7 @@ def test_running_request_stops_at_a_native_call_boundary_and_keeps_its_worker(mo
     follow_up, follow_thread = _start_exec(daemon, "test.quick", "coop-2")
     follow_thread.join(10)
     assert follow_up.reply["result"]["ok"] is True
-    assert daemon._worker.previous_identity() == worker_before
+    assert daemon._workers["tools"].previous_identity() == worker_before
     assert [entry["event"] for entry in daemon.state["worker_lifecycle"]] == ["started"]
 
 
@@ -151,11 +152,11 @@ def test_unsettled_cancel_terminates_the_worker_as_stuck(monkeypatch, scripted_w
     scripted_worker.append(daemon)
     conn, thread = _start_exec(daemon, "test.native_sleep", "stuck-1")
     _wait_running(daemon, "stuck-1")
-    worker = daemon._worker.previous_identity()
+    worker = daemon._workers["tools"].previous_identity()
     receipt = daemon._cancel({"request_id": "stuck-1"})["result"]
     thread.join(10)
     assert receipt["outcome"] == "terminated"
-    assert receipt["worker_exit"] == {"pid": worker.pid, "start_generation": worker.birth,
+    assert receipt["worker_exit"] == {"name": "tools", "pid": worker.pid, "start_generation": worker.birth,
                                       "reason": "cancel_unsettled", "exit_confirmed": True}
     envelope = conn.reply["result"]
     assert (envelope["error"]["code"], envelope["error"]["details"]["reason"]) == ("worker_stuck", "cancel_unsettled")
@@ -164,7 +165,8 @@ def test_unsettled_cancel_terminates_the_worker_as_stuck(monkeypatch, scripted_w
 
 
 def test_connection_budget_shares_the_request_cancellation():
-    from gpu_tool import progress, remote_bootstrap
+    from gpu_tool import progress
+    from gpu_tool.native.renderdoc import remote_bootstrap
     scope = progress.RequestScope(request_id="req", trace_id="trc", no_progress_ms=60000)
     token = progress._CURRENT_REQUEST.set(scope)
     try:
@@ -185,7 +187,7 @@ def test_debug_states_produced_during_a_cancelled_step_stay_with_the_handle():
     from collections import deque
     from types import SimpleNamespace
     from gpu_tool import native_calls
-    from gpu_tool.runtime.operations import shader_debug
+    from gpu_tool.backends.renderdoc.operations import shader_debug
     entered, release = threading.Event(), threading.Event()
     def ContinueDebug(debugger):
         entered.set()

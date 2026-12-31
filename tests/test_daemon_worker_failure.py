@@ -8,9 +8,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from gpu_tool.backends import workers
+from gpu_tool.backends.workers import RENDERDOC, TOOLS
 from gpu_tool.daemon import server as daemon_server
-from gpu_tool.daemon import worker as daemon_worker
-from gpu_tool.daemon.worker import WorkerFailure
+from gpu_tool.host import worker_process as daemon_worker
+from gpu_tool.host.worker_process import WorkerFailure
 from gpu_tool.platform import host, process
 from gpu_tool.platform.ipc import Endpoint
 from gpu_tool.platform.process import Liveness, ProcessIdentity
@@ -23,7 +25,12 @@ def _bare_daemon(context: str = "owned-context") -> daemon_server.DaemonRuntime:
     daemon.daemon_context = context
     daemon.state = {"worker_lifecycle": [], "active_operation": {}}
     daemon._state_lock = threading.Lock()
+    daemon._workers = {}
     return daemon
+
+
+def _channel(request_id: str = "req-owned") -> daemon_server._ClientChannel:
+    return daemon_server._ClientChannel(None, request_id, stream=False)
 
 
 @pytest.mark.parametrize("method", ["exec", "clear_context"])
@@ -52,13 +59,13 @@ def test_worker_request_failure_is_not_replayed(monkeypatch, method, failure, co
     worker = SimpleNamespace(request=request, stop=lambda: stops.append(True), log_path="worker.log",
                              previous_identity=lambda: identity)
     daemon = _bare_daemon()
-    monkeypatch.setattr(daemon, "_ensure_worker", lambda: worker)
+    monkeypatch.setattr(daemon, "_ensure_worker", lambda spec: worker)
     monkeypatch.setattr(daemon_server.process, "probe", lambda identity: Liveness.EXITED)
     monkeypatch.setattr(daemon_server, "load_context_state", lambda context: copy.deepcopy(state))
     monkeypatch.setattr(daemon_server, "save_context_state", lambda value, context: saved.append((copy.deepcopy(value), context)), raising=False)
     with pytest.raises(WorkerFailure) as raised:
-        daemon._request_worker(method, {"operation": "shader.revert_replacement", "request_id": "req-owned",
-                                        "trace_id": "trc_owned"}, no_progress_s=1)
+        daemon._request_worker(RENDERDOC, method, {"operation": "shader.revert_replacement", "trace_id": "trc_owned"},
+                               no_progress_s=1, channel=_channel())
     assert (raised.value.code, raised.value.reason) == (code, reason)
     assert raised.value.exit_confirmed is True
     assert raised.value.replay_requires_restart is True
@@ -82,6 +89,22 @@ def test_worker_request_failure_is_not_replayed(monkeypatch, method, failure, co
     exited = daemon.state["worker_lifecycle"][-1]
     assert (exited["event"], exited["reason"], exited["code"], exited["exit_confirmed"]) == ("exited", reason, code, True)
     assert (exited["pid"], exited["start_generation"], exited["request_id"]) == (123, "worker-birth", "req-owned")
+    assert exited["worker"] == "renderdoc"
+
+
+def test_tools_worker_failure_leaves_replay_untouched(monkeypatch):
+    identity = ProcessIdentity(321, "tools-birth")
+    def request(*args, **kwargs):
+        raise WorkerFailure("worker_lost", "worker_exited", "Worker exited before replying", worker=identity)
+    worker = SimpleNamespace(request=request, stop=lambda: None, log_path="tools.log", previous_identity=lambda: identity)
+    daemon = _bare_daemon()
+    monkeypatch.setattr(daemon, "_ensure_worker", lambda spec: worker)
+    monkeypatch.setattr(daemon_server.process, "probe", lambda identity: Liveness.EXITED)
+    monkeypatch.setattr(daemon_server, "load_context_state", lambda context: pytest.fail("a lost tools worker holds no replay"))
+    with pytest.raises(WorkerFailure) as raised:
+        daemon._request_worker(TOOLS, "exec", {"operation": "artifact.diff_images"}, no_progress_s=1, channel=_channel())
+    assert raised.value.exit_confirmed is True and raised.value.replay_requires_restart is False
+    assert daemon.state["worker_lifecycle"][-1]["worker"] == "tools"
 
 
 def test_unconfirmed_exit_keeps_no_worker_exit_receipt(monkeypatch):
@@ -92,12 +115,12 @@ def test_unconfirmed_exit_keeps_no_worker_exit_receipt(monkeypatch):
         raise WorkerFailure("worker_stuck", "no_progress", "silent", worker=identity, stack_log={"path": "w.log"})
     worker = SimpleNamespace(request=request, stop=lambda: None, log_path="w.log", previous_identity=lambda: identity)
     daemon = _bare_daemon()
-    monkeypatch.setattr(daemon, "_ensure_worker", lambda: worker)
+    monkeypatch.setattr(daemon, "_ensure_worker", lambda spec: worker)
     monkeypatch.setattr(daemon_server.process, "probe", lambda identity: Liveness.UNKNOWN)
     monkeypatch.setattr(daemon_server, "load_context_state", lambda context: copy.deepcopy(state))
     monkeypatch.setattr(daemon_server, "save_context_state", lambda value, context: saved.append(copy.deepcopy(value)))
     with pytest.raises(WorkerFailure) as raised:
-        daemon._request_worker("exec", {"operation": "shader_debug.run_to"}, no_progress_s=1)
+        daemon._request_worker(RENDERDOC, "exec", {"operation": "shader_debug.run_to"}, no_progress_s=1, channel=_channel())
     assert raised.value.exit_confirmed is False
     record = saved[0]["sessions"]["owned"]
     assert record["recovery"]["status"] == "requires_restart"
@@ -113,11 +136,13 @@ def test_worker_request_success_keeps_state_and_controller(monkeypatch):
     worker = SimpleNamespace(request=request,
         stop=lambda: pytest.fail("successful worker must not stop"))
     daemon = object.__new__(daemon_server.DaemonRuntime)
-    monkeypatch.setattr(daemon, "_ensure_worker", lambda: worker)
+    monkeypatch.setattr(daemon, "_ensure_worker", lambda spec: worker)
     monkeypatch.setattr(daemon_server, "load_context_state", lambda *args: pytest.fail("success must not quarantine"))
-    assert daemon._request_worker("exec", {"operation": "shader.revert_replacement"}, no_progress_s=1) == response
+    channel = _channel()
+    assert daemon._request_worker(RENDERDOC, "exec", {"operation": "shader.revert_replacement"}, no_progress_s=1,
+                                  channel=channel) == response
     assert len(calls) == 1
-    assert calls[0][1]["frame_sink"] is daemon
+    assert channel.worker is worker and calls[0][1]["cancelled"] is channel.cancel_requested
 
 
 @pytest.mark.parametrize("code, reason", [("worker_stuck", "no_progress"), ("worker_lost", "worker_exited"),
@@ -127,17 +152,19 @@ def test_exec_failure_is_one_canonical_operation_error(monkeypatch, code, reason
     monkeypatch.setattr(daemon, "_persist_state", lambda: None)
     monkeypatch.setattr(daemon, "_refresh_state_from_runtime_locked", lambda: None)
 
-    def request_worker(method, params, *, no_progress_s, frames, cancelled=None):
+    def request_worker(spec, method, params, *, no_progress_s, channel):
         with daemon._state_lock:
             daemon.state["active_operation"].update(stage="opening", native_call={"name": "OpenCapture", "phase": "enter",
                                                                                    "at_ms": 1700000000000})
         failure = WorkerFailure(code, reason, "worker failed", worker=ProcessIdentity(321, "birth-321"),
                                 exit_confirmed=True, stack_log={"path": "/logs/worker.log", "tail": "Timeout (0:00:27)!"},
                                 trace_id=params["trace_id"])
+        failure.worker_name = spec.name
         failure.replay_requires_restart = True
         raise failure
 
     monkeypatch.setattr(daemon, "_request_worker", request_worker)
+    monkeypatch.setattr(workers, "renderdoc_missing", lambda: "")
     channel = daemon_server._ClientChannel(None, "req-owned", stream=False)
     response = daemon._run_exec("capture.open_replay", {}, transport="cli", remote=False, request_id="req-owned",
                                 no_progress_ms=45000, channel=channel)
@@ -148,7 +175,7 @@ def test_exec_failure_is_one_canonical_operation_error(monkeypatch, code, reason
     details = envelope["error"]["details"]
     assert details == {
         "failure_stage": "worker_exec", "reason": reason, "outcome": "unknown",
-        "worker": {"pid": 321, "start_generation": "birth-321"}, "worker_exit_confirmed": True,
+        "worker": {"name": "renderdoc", "pid": 321, "start_generation": "birth-321"}, "worker_exit_confirmed": True,
         "replay_requires_restart": True, "stack_log": {"path": "/logs/worker.log", "tail": "Timeout (0:00:27)!"},
         "trace_id": details["trace_id"], "request_id": "req-owned",
         "last_progress": {"stage": "opening", "native_call": {"name": "OpenCapture", "phase": "enter", "at_ms": 1700000000000},
@@ -162,7 +189,7 @@ def test_exec_failure_is_one_canonical_operation_error(monkeypatch, code, reason
 def test_worker_lifecycle_history_is_bounded():
     daemon = _bare_daemon()
     for index in range(daemon_server.WORKER_LIFECYCLE_LIMIT + 4):
-        daemon._record_worker_lifecycle("started", ProcessIdentity(index + 1, f"birth-{index}"))
+        daemon._record_worker_lifecycle("started", "renderdoc", ProcessIdentity(index + 1, f"birth-{index}"))
     history = daemon.state["worker_lifecycle"]
     assert len(history) == daemon_server.WORKER_LIFECYCLE_LIMIT
     assert history[0]["pid"] == 5 and history[-1]["pid"] == daemon_server.WORKER_LIFECYCLE_LIMIT + 4
@@ -179,12 +206,12 @@ def test_new_worker_marks_persisted_replay_for_controlled_recovery(monkeypatch, 
                              ensure_started=lambda: started.append(True) or identities.append(ProcessIdentity(456, "new")),
                              previous_identity=lambda: identities[-1])
     daemon = _bare_daemon()
-    daemon._worker = worker if existing_worker else None
-    monkeypatch.setattr(daemon_server, "RuntimeWorkerProcess", lambda **kwargs: worker)
+    daemon._workers = {"renderdoc": worker} if existing_worker else {}
+    monkeypatch.setattr(daemon_server, "WorkerProcess", lambda spec, **kwargs: worker)
     monkeypatch.setattr(daemon_server.process, "probe", lambda identity: Liveness.EXITED)
     monkeypatch.setattr(daemon_server, "load_context_state", lambda context: copy.deepcopy(state))
     monkeypatch.setattr(daemon_server, "save_context_state", lambda value, context: saved.append(copy.deepcopy(value)))
-    assert daemon._ensure_worker() is worker
+    assert daemon._ensure_worker(RENDERDOC) is worker
     assert started == [True]
     assert len(saved) == 1
     record = saved[0]["sessions"]["owned"]
@@ -204,9 +231,9 @@ def test_new_worker_marks_persisted_replay_for_controlled_recovery(monkeypatch, 
 def test_live_worker_is_not_reclassified_on_normal_request(monkeypatch):
     worker = SimpleNamespace(is_running=lambda: True, ensure_started=lambda: None)
     daemon = _bare_daemon()
-    daemon._worker = worker
+    daemon._workers = {"renderdoc": worker}
     monkeypatch.setattr(daemon_server, "load_context_state", lambda context: pytest.fail("live worker must retain its controller"))
-    assert daemon._ensure_worker() is worker
+    assert daemon._ensure_worker(RENDERDOC) is worker
 
 
 @pytest.mark.parametrize('liveness', [Liveness.ALIVE, Liveness.UNKNOWN])
@@ -214,10 +241,10 @@ def test_unconfirmed_previous_worker_is_not_replaced(monkeypatch, liveness):
     worker = SimpleNamespace(is_running=lambda: False, previous_identity=lambda: ProcessIdentity(123, 'worker-birth'),
                              ensure_started=lambda: pytest.fail('must not start replacement'))
     daemon = _bare_daemon()
-    daemon._worker = worker
+    daemon._workers = {"renderdoc": worker}
     monkeypatch.setattr(daemon_server.process, 'probe', lambda identity: liveness)
     with pytest.raises(RuntimeError, match='Previous worker identity'):
-        daemon._ensure_worker()
+        daemon._ensure_worker(RENDERDOC)
 
 
 def test_worker_exit_identity_survives_persistent_state_roundtrip(monkeypatch, tmp_path):
@@ -265,7 +292,7 @@ def test_worker_blocked_while_holding_the_gil_is_dumped_killed_and_quarantined(m
     save_context_state({"sessions": {"owned": {"session_id": "owned", "is_live": True}}, "captures": {}}, context)
     monkeypatch.setattr(daemon_worker, "child_python_argv",
                         lambda module, *args: [sys.executable, str(FAKES / "scripted_worker.py"), *args])
-    monkeypatch.setattr(daemon_worker, "native_manifest_status", lambda root: {"status": "absent"})
+    monkeypatch.setattr(workers, "route", lambda operation: RENDERDOC)
     daemon = daemon_server.DaemonRuntime(endpoint=Endpoint("fixture"), token="fixture", daemon_context=context)
     monkeypatch.setattr(daemon, "_persist_state", lambda: None)
     channel = daemon_server._ClientChannel(None, "req-gil", stream=False)
@@ -279,7 +306,7 @@ def test_worker_blocked_while_holding_the_gil_is_dumped_killed_and_quarantined(m
         assert details["worker_exit_confirmed"] is True
         assert details["replay_requires_restart"] is True
         assert details["last_progress"]["stage"] == "blocking"
-        assert details["stack_log"]["path"].endswith(f"worker_{context}.log")
+        assert details["stack_log"]["path"].endswith(f"worker_renderdoc_{context}.log")
         tail = details["stack_log"]["tail"]
         assert tail.startswith("Timeout (")
         assert "scripted_worker.py" in tail and "scripted_operation" in tail and "in match" in tail
@@ -293,7 +320,7 @@ def test_worker_blocked_while_holding_the_gil_is_dumped_killed_and_quarantined(m
         assert (worker_exit["pid"], worker_exit["reason"], worker_exit["request_id"]) == (worker.pid, "no_progress", "req-gil")
         assert [entry["event"] for entry in daemon.state["worker_lifecycle"]] == ["started", "exited"]
     finally:
-        if daemon._worker is not None:
-            daemon._worker.stop()
-            for path in Path(daemon._worker.log_path).parent.glob(f"worker_{context}.log*"):
+        for worker_process in daemon._workers.values():
+            worker_process.stop()
+            for path in Path(worker_process.log_path).parent.glob(f"worker_renderdoc_{context}.log*"):
                 path.unlink(missing_ok=True)

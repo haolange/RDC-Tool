@@ -19,8 +19,8 @@ if str(SCRIPT_ROOT) not in sys.path:
 
 from gpu_tool import __version__ as TOOL_VERSION
 from gpu_tool.io_utils import sha256_file
+from gpu_tool.native.renderdoc.runtime_identity import ANDROID_TARGETS, RECEIPT_PATH, native_manifest_status
 from gpu_tool.platform import host as platform_host
-from gpu_tool.runtime_identity import ANDROID_TARGETS, RECEIPT_PATH, native_manifest_status
 from gpu_tool.runtime_paths import host_layout, tools_root
 from scripts._shared import task_directory, write_text
 

@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from gpu_tool import cli
-from gpu_tool.runtime_catalog import validate_operation_arguments
+from gpu_tool.core.catalog import validate_operation_arguments
 
 
 @pytest.mark.parametrize("command", ["diff", "assert"])

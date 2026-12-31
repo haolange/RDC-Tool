@@ -88,6 +88,7 @@ def default_context_state(context: Optional[str] = "default", *, limits: Any = N
         },
         "preview": default_preview_state(),
         "limits": payload_limits,
+        "config_overrides": {},
         "recent_operations": [],
         "metrics": {
             "operation_count": 0,
@@ -324,6 +325,10 @@ def normalize_context_state(
         for key, value in payload_limits.items():
             merged_limits[str(key)] = value
         state["limits"] = merged_limits
+
+    overrides = payload.get("config_overrides")
+    if isinstance(overrides, dict):
+        state["config_overrides"] = json.loads(json.dumps(overrides, default=str))
 
     metrics = payload.get("metrics")
     if isinstance(metrics, dict):

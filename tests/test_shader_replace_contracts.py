@@ -7,10 +7,20 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool.core import patch_engine as patch_engine_mod
+from gpu_tool.backends.renderdoc import (
+    artifact_payloads,
+    live_state,
+    remote_records,
+    remote_session,
+    replay_access,
+    session_recovery,
+    shader_patches,
+    worker,
+)
+from gpu_tool.backends.renderdoc.operations import shader as shader_ops
+from gpu_tool.core import context_store, dispatch, worker_state
 from gpu_tool.models import PatchOp, PatchResult, PatchSpec, ShaderStage
-from gpu_tool.runtime import artifact_payloads, context_records, dispatch, live_state, remote_records, remote_session, renderdoc_api, replay_access, session_recovery, shader_patches
-from gpu_tool.runtime.operations import shader as shader_ops
+from gpu_tool.native.renderdoc import patch_engine as patch_engine_mod, renderdoc_api
 
 pytestmark = pytest.mark.usefixtures("fake_renderdoc")
 
@@ -395,7 +405,7 @@ def test_revert_replacement_preserves_live_remote_replay(monkeypatch: pytest.Mon
     manager.close_session = close_session
     monkeypatch.setattr(live_state, "_patch_engine", Engine())
     monkeypatch.setattr(live_state, "_session_manager", manager)
-    monkeypatch.setattr(context_records, "_context_state", lambda *args: {
+    monkeypatch.setattr(context_store, "context_state", lambda *args: {
         "sessions": {"sess_demo": {"backend_type": "remote"}}})
     monkeypatch.setattr(session_recovery, "_recover_single_session_from_state", recover)
     monkeypatch.setattr(remote_session, "_release_remote_session_lease", lambda *args, **kwargs: None)
@@ -421,7 +431,7 @@ def test_revert_replacement_preserves_live_remote_replay(monkeypatch: pytest.Mon
 
 
 def test_catalog_explains_targeted_spirv_precision_patch() -> None:
-    from gpu_tool.runtime_catalog import describe_operation, validate_operation_arguments
+    from gpu_tool.core.catalog import describe_operation, validate_operation_arguments
 
     tool = describe_operation("shader.edit_and_replace")
     description = tool["input_schema"]["properties"]["ops"]["description"]
@@ -533,12 +543,12 @@ def test_rejected_edit_restores_entry_event_before_returning(
     monkeypatch.setattr(live_state._runtime, "captures", {
         "capture": live_state.CaptureFileHandle(capture_file_id="capture", file_path="fixture.rdc", read_only=True),
     })
-    context_id = live_state._runtime_context_id()
-    monkeypatch.setattr(live_state._runtime, "context_states", {context_id: {
+    context_id = worker_state.current_context_id()
+    monkeypatch.setattr(worker_state, "context_states", {context_id: {
         "current_session_id": "sess_demo", "backend": "local", "captures": {},
         "sessions": {"sess_demo": {"active_event_id": 11, "updated_at_ms": 1}},
     }})
-    monkeypatch.setattr(live_state._runtime, "context_snapshots", {context_id: {
+    monkeypatch.setattr(worker_state, "context_snapshots", {context_id: {
         "runtime": {"active_event_id": 11}, "updated_at_ms": 1,
     }})
     live_state._patch_engine = _FakePatchEngine(success=False, **failure)
@@ -552,23 +562,23 @@ def test_rejected_edit_restores_entry_event_before_returning(
         if event == 11 and not restore_ok:
             raise RuntimeError("replay connection lost")
         live_state._runtime.replays[session_id].active_event_id = event
-        record = live_state._runtime.context_states[context_id]["sessions"][session_id]
+        record = worker_state.context_states[context_id]["sessions"][session_id]
         record.update(active_event_id=event, updated_at_ms=record["updated_at_ms"] + 1)
-        snapshot = live_state._runtime.context_snapshots[context_id]
+        snapshot = worker_state.context_snapshots[context_id]
         snapshot["runtime"]["active_event_id"] = event
         snapshot["updated_at_ms"] += 1
         return event
 
     monkeypatch.setattr(replay_access, "_ensure_event", set_event)
     scope = replay_access._event_rejection_snapshot("sess_demo")
-    token = live_state._CURRENT_EVENT_REJECTION_SCOPE.set(scope)
+    token = renderdoc_api.CURRENT_EFFECT_SCOPE.set(scope)
     try:
         payload = asyncio.run(shader_ops.dispatch("edit_and_replace", {
             "session_id": "sess_demo", "event_id": 101, "stage": "ps", **edit_input,
         }))
         payload = replay_access._qualify_claimed_preservation(payload, scope, "sess_demo")
     finally:
-        live_state._CURRENT_EVENT_REJECTION_SCOPE.reset(token)
+        renderdoc_api.CURRENT_EFFECT_SCOPE.reset(token)
 
     assert events == [101, 11]
     assert payload.ok is False
@@ -642,7 +652,7 @@ def test_get_source_unbound_event_proves_restoration_or_reports_failure(
 
     monkeypatch.setattr(replay_access, "_ensure_event", set_event)
     monkeypatch.setattr(replay_access, "_active_event", lambda _session_id: current_event["value"])
-    monkeypatch.setattr(live_state, "_runtime_context_id", lambda: "owned-context")
+    monkeypatch.setattr(worker_state, "current_context_id", lambda: "owned-context")
     payload = asyncio.run(shader_ops.dispatch(
         "get_source", {"session_id": "sess_demo", "event_id": 3029, "stage": "ps"},
     ))
@@ -728,8 +738,8 @@ def test_remote_replacement_validation_uses_live_outputs_without_recovery(monkey
             active_event_id=1248,
         )
         monkeypatch.setattr(
-            context_records,
-            "_context_state",
+            context_store,
+            "context_state",
             lambda ctx: {
                 "sessions": {
                     "sess_remote": {
@@ -2023,7 +2033,7 @@ def test_catalog_full_source_replacement_keeps_source_provenance_and_runtime_pla
     if expected_hash:
         args["expected_source_hash"] = {"original": original_hash, "replacement": replacement_hash,
                                         "mismatch": "f" * 64}[expected_hash]
-    result = asyncio.run(dispatch._execute("shader.edit_and_replace", args, live_state.ExecutionContext()))
+    result = asyncio.run(dispatch._execute(worker.RUNTIME, "shader.edit_and_replace", args, worker_state.ExecutionContext()))
     assert result["ok"] is accepted
     if not accepted:
         assert result["error"]["code"] == "shader_source_mismatch"
@@ -2048,8 +2058,8 @@ def test_catalog_full_source_replacement_keeps_source_provenance_and_runtime_pla
     assert data["edit_plan"]["runtime_full_replace_supported"] is True
     assert live_state._runtime.shader_replacements["sess_demo"][0]["edit_plan"] == data["edit_plan"]
     assert controller.build_calls[0][2] == replacement_source.encode()
-    restored = asyncio.run(dispatch._execute("shader.revert_replacement", {
-        "session_id": "sess_demo", "event_id": 314, "replacement_id": data["replacement_id"]}, live_state.ExecutionContext()))
+    restored = asyncio.run(dispatch._execute(worker.RUNTIME, "shader.revert_replacement", {
+        "session_id": "sess_demo", "event_id": 314, "replacement_id": data["replacement_id"]}, worker_state.ExecutionContext()))
     assert restored["ok"] is True
     assert restored["data"]["reverted"] is True
     assert controller.remove_calls == ["ResourceId::77"]
@@ -2380,7 +2390,7 @@ def test_emitted_build_input_preserves_exact_bytes_and_registry_binding(monkeypa
     _install_shader_replace_env(monkeypatch, _SupportedController())
     monkeypatch.setattr(live_state, '_patch_engine', engine)
     monkeypatch.setattr(live_state, '_session_manager', _FakeSessionManager())
-    monkeypatch.setattr(live_state, '_artifact_store', None)
+    monkeypatch.setattr(worker_state, 'artifact_store', None)
     payload = asyncio.run(shader_ops.dispatch('edit_and_replace', {
         'session_id': 'sess_demo', 'event_id': 101, 'stage': 'ps', 'source_text': 'changed',
         'emit_patch_artifacts': True, 'output_dir': str(tmp_path)}))
@@ -2468,8 +2478,8 @@ def test_build_input_artifact_write_failure_never_becomes_success(monkeypatch):
 def test_text_artifact_saved_bytes_match_content_addressed_store(monkeypatch, tmp_path, source):
     import hashlib
     from pathlib import Path
-    from gpu_tool.utils.artifact_store import ArtifactStore
-    monkeypatch.setattr(live_state, '_artifact_store', ArtifactStore(tmp_path / 'store'))
+    from gpu_tool.core.artifact_store import ArtifactStore
+    monkeypatch.setattr(worker_state, 'artifact_store', ArtifactStore(tmp_path / 'store'))
     text = asyncio.run(artifact_payloads._store_text_artifact_payload(
         source, stem='source', suffix='.txt', output_dir=str(tmp_path)))
     binary = asyncio.run(artifact_payloads._store_bytes_artifact_payload(
@@ -2590,7 +2600,7 @@ def test_get_source_native_read_failure_restores_prior_event(monkeypatch: pytest
 
     monkeypatch.setattr(replay_access, "_ensure_event", set_event)
     monkeypatch.setattr(replay_access, "_active_event", lambda _session_id: current_event["value"])
-    monkeypatch.setattr(live_state, "_runtime_context_id", lambda: "owned-source-context")
+    monkeypatch.setattr(worker_state, "current_context_id", lambda: "owned-source-context")
     payload = asyncio.run(shader_ops.dispatch(
         "get_source", {"session_id": "sess_demo", "event_id": 1248, "stage": "ps"},
     ))

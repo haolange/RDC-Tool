@@ -17,7 +17,7 @@ canonical JSON 不输出非标准裸数值 `NaN`、`Infinity`、`-Infinity`。�
 
 ## 操作集
 
-`gpu_tool/operation_definitions.py` 是操作名称、参数、结果、前置条件与影响声明的唯一真源；注册表、`spec/tool_catalog.json`、[tool-reference.md](tool-reference.md) 与 CLI discovery 都由它生成，描述同一操作集与内容 fingerprint。调用方按实际 catalog 与 fingerprint 校验能力，不以包版本号或固定数量代替。
+`gpu_tool/core/definitions/` 是操作名称、参数、结果、前置条件与影响声明的唯一真源；注册表、`spec/tool_catalog.json`、[tool-reference.md](tool-reference.md) 与 CLI discovery 都由它生成，描述同一操作集与内容 fingerprint。调用方按实际 catalog 与 fingerprint 校验能力，不以包版本号或固定数量代替。
 
 未知操作与未知参数在执行前失败；运行时不翻译旧名称或含糊的参数别名。已移除的操作没有 alias 或转发处理，升级后遇到 `not_found` 的处理见 [troubleshooting.md](troubleshooting.md)。
 
@@ -58,7 +58,7 @@ canonical JSON 不输出非标准裸数值 `NaN`、`Infinity`、`-Infinity`。�
 
 CLI 等待操作结果时不设总截止时间：daemon 记录的 `(pid, birth)` 已退出或连接在回复前关闭返回 `daemon_lost`，daemon 存活但 15 秒没有任何帧或心跳返回 `daemon_unresponsive`。两者的结果都未知，details 含 `failure_stage`、`reason`、`outcome: "unknown"`、`operation`、`request_id`、`context_id`、`daemon{pid, start_generation}` 与 `daemon_exit_confirmed`。
 
-worker 故障时，`call` 输出 `result_kind` 为操作名的 canonical 错误信封（`category=runtime`）：
+操作没有得到 worker 的正常回复时，`call` 输出 `result_kind` 为操作名的 canonical 错误信封，除注明外 `category=runtime`：
 
 | `error.code` | 含义 |
 |---|---|
@@ -66,13 +66,14 @@ worker 故障时，`call` 输出 `result_kind` 为操作名的 canonical 错误�
 | `worker_lost` | worker 在回复前退出（`reason=worker_exited`） |
 | `worker_request_failed` | 帧格式无效、请求无法送达或 worker 自身报错（`reason` 为 `invalid_frame`、`stdin_write_failed`、`worker_error` 等） |
 | `worker_unavailable` | worker 无法启动，或上一个 worker 的退出无法确认；操作未执行（`outcome: "not_started"`） |
+| `backend_unavailable` | 执行该操作的 backend 在本机没有安装；未启动任何进程，操作未执行。`category` 为 `capability`，details 为 `failure_stage: "routing"`、`backend`、`outcome: "not_started"`、`request_id` 与 `trace_id` |
 | `operation_cancelled` | 请求被取消：排队中为 `outcome: "not_started"`；运行中在下一个原生调用边界停止，为 `outcome: "cancelled"`，已完成的原生调用不回滚，操作自身的清理已执行 |
 
-前三项的 details 为 `failure_stage`、`reason`、`outcome: "unknown"`、`worker{pid, start_generation}`、`worker_exit_confirmed`、`replay_requires_restart`、`stack_log{path, tail}`、`trace_id`、`request_id`、`last_progress{stage, native_call, at_ms}` 与 `no_progress_ms`。这些故障从不重新提交请求：worker 被停止，所属 context 的回放会话保留为 `requires_restart`，并记录上一 worker 的 `worker_exit`（身份、原因、trace/request id 与栈日志开头）。`stack_log.path` 指向 worker 的有界日志，`tail` 从最近一次栈转储开始。
+前三项的 details 为 `failure_stage`、`reason`、`outcome: "unknown"`、`worker{name, pid, start_generation}`、`worker_exit_confirmed`、`replay_requires_restart`、`stack_log{path, tail}`、`trace_id`、`request_id`、`last_progress{stage, native_call, at_ms}` 与 `no_progress_ms`。这些故障从不重新提交请求：worker 被停止；它持有回放时，所属 context 的回放会话保留为 `requires_restart`，并记录上一 worker 的 `worker_exit`（身份、原因、trace/request id 与栈日志开头）。`stack_log.path` 指向 worker 的有界日志，`tail` 从最近一次栈转储开始。
 
-`gpu-tool daemon cancel --request-id R` 取消一个请求，从不启动 daemon、也不占用执行锁，输出 `result_kind=gpu_tool.daemon.cancel`，`data` 为回执 `{request_id, trace_id, outcome, worker_exit?, settled_at_ms}`：`outcome` 为 `cancelled`（排队中取消或运行中收敛）、`completed`（取消前已结束）、`terminated`（worker 被终止，`worker_exit` 为 `{pid, start_generation, reason, exit_confirmed}`）或 `not_found`。最近结束的请求在一段时间内保留回执，迟到的取消据此回答实际结局。
+`gpu-tool daemon cancel --request-id R` 取消一个请求，从不启动 daemon、也不占用执行锁，输出 `result_kind=gpu_tool.daemon.cancel`，`data` 为回执 `{request_id, trace_id, outcome, worker_exit?, settled_at_ms}`：`outcome` 为 `cancelled`（排队中取消或运行中收敛）、`completed`（取消前已结束）、`terminated`（worker 被终止，`worker_exit` 为 `{name, pid, start_generation, reason, exit_confirmed}`）或 `not_found`。最近结束的请求在一段时间内保留回执，迟到的取消据此回答实际结局。
 
-`gpu-tool context status` 是只读查询，输出 `result_kind=gpu_tool.context.status`：daemon 与 worker 身份及其当前状态、活动请求（含 `request_id`、`native_call` 与 `last_progress_ms`）、排队请求、各 session 的恢复状态（含 `requires_restart` 与 `worker_exit`）、`worker_lifecycle`、`session_locator`、preview、notes 与 focus，`source` 标明来自 daemon 还是状态文件。它从不启动 daemon 或 worker，也不写状态，可在判断能否恢复之前安全调用；需要实时回放快照时调用 `session.get_context`。
+`gpu-tool context status` 是只读查询，输出 `result_kind=gpu_tool.context.status`：daemon 身份与状态、`workers`（按名称给出每个 worker 的 `state`、`pid`、`start_generation` 与 `log_path`）、活动请求（含 `request_id`、`native_call` 与 `last_progress_ms`）、排队请求、各 session 的恢复状态（含 `requires_restart` 与 `worker_exit`）、`worker_lifecycle`（每条带 `worker` 名称）、`session_locator`、preview、notes 与 focus，`source` 标明来自 daemon 还是状态文件。它从不启动 daemon 或 worker，也不写状态，可在判断能否恢复之前安全调用；需要实时回放快照时调用 `session.get_context`。
 
 ## 回放与主机能力
 

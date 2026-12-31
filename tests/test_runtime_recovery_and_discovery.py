@@ -6,11 +6,19 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool.core.session_manager import SessionError
+from gpu_tool.backends.renderdoc import (
+    context_records,
+    live_state,
+    remote_target,
+    session_recovery,
+    worker,
+)
 from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.core import context_store, dispatch, settings, worker_state
 from gpu_tool.models import PatchResult
+from gpu_tool.native.renderdoc import action_index, renderdoc_api
+from gpu_tool.native.renderdoc.session_manager import SessionError
 from gpu_tool.runtime_state import clear_context_state, save_context_state
-from gpu_tool.runtime import action_index, context_records, dispatch, live_state, remote_target, renderdoc_api, runtime_lifecycle, session_recovery, settings
 
 
 class _FakeRecoveryController:
@@ -97,25 +105,25 @@ def _reset_runtime_state() -> None:
     original_replays = dict(live_state._runtime.replays)
     original_remotes = dict(live_state._runtime.remotes)
     original_session_owned_remotes = dict(live_state._runtime.session_owned_remotes)
-    original_context_snapshots = dict(live_state._runtime.context_snapshots)
-    original_context_states = dict(live_state._runtime.context_states)
+    original_context_snapshots = dict(worker_state.context_snapshots)
+    original_context_states = dict(worker_state.context_states)
     original_hydrated = set(live_state._runtime.hydrated_contexts)
-    original_logs = list(live_state._runtime.logs)
+    original_logs = list(worker_state.logs)
     original_session_manager = live_state._session_manager
     original_patch_engine = live_state._patch_engine
     original_replacements = dict(live_state._runtime.shader_replacements)
     original_bootstrapped = live_state._runtime_bootstrapped
-    original_config = live_state._config
+    original_config = worker_state.config
     clear_context_snapshot("default")
     clear_context_state("default")
     live_state._runtime.captures.clear()
     live_state._runtime.replays.clear()
     live_state._runtime.remotes.clear()
     live_state._runtime.session_owned_remotes.clear()
-    live_state._runtime.context_snapshots.clear()
-    live_state._runtime.context_states.clear()
+    worker_state.context_snapshots.clear()
+    worker_state.context_states.clear()
     live_state._runtime.hydrated_contexts.clear()
-    live_state._runtime.logs.clear()
+    worker_state.logs.clear()
     live_state._runtime.shader_replacements.clear()
     try:
         yield
@@ -126,20 +134,20 @@ def _reset_runtime_state() -> None:
         live_state._runtime.replays = original_replays
         live_state._runtime.remotes = original_remotes
         live_state._runtime.session_owned_remotes = original_session_owned_remotes
-        live_state._runtime.context_snapshots = original_context_snapshots
-        live_state._runtime.context_states = original_context_states
+        worker_state.context_snapshots = original_context_snapshots
+        worker_state.context_states = original_context_states
         live_state._runtime.hydrated_contexts = original_hydrated
-        live_state._runtime.logs = original_logs
+        worker_state.logs = original_logs
         live_state._runtime.shader_replacements = original_replacements
         live_state._session_manager = original_session_manager
         live_state._patch_engine = original_patch_engine
         live_state._runtime_bootstrapped = original_bootstrapped
-        live_state._config = original_config
+        worker_state.config = original_config
 
 
 def test_operation_history_and_runtime_metrics_are_exposed() -> None:
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.update_context",
             {"key": "notes", "value": "history-check"},
             transport="test",
@@ -147,14 +155,14 @@ def test_operation_history_and_runtime_metrics_are_exposed() -> None:
     )
     assert payload["ok"] is True
 
-    history = asyncio.run(dispatch.dispatch_operation("system.get_operation_history", {"max_items": 8}, transport="test"))
+    history = asyncio.run(worker.dispatch_operation("system.get_operation_history", {"max_items": 8}, transport="test"))
     assert history["ok"] is True
     operations = history["data"]["operations"]
     assert operations
     assert operations[0]["trace_id"].startswith("trc_")
     assert operations[0]["status"] in {"completed", "running"}
 
-    metrics = asyncio.run(dispatch.dispatch_operation("system.get_runtime_metrics", {}, transport="test"))
+    metrics = asyncio.run(worker.dispatch_operation("system.get_runtime_metrics", {}, transport="test"))
     assert metrics["ok"] is True
     assert metrics["data"]["metrics"]["operation_count"] >= 2
     assert "operation_duration_summary" in metrics["data"]["metrics"]
@@ -163,7 +171,7 @@ def test_operation_history_and_runtime_metrics_are_exposed() -> None:
 
 def test_tool_discovery_query_and_graph_use_retained_operations() -> None:
     listed = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "system.list_tools",
             {"namespace": "system", "detail_level": "summary"},
             transport="test",
@@ -177,7 +185,7 @@ def test_tool_discovery_query_and_graph_use_retained_operations() -> None:
     assert not any(name.startswith("app.") for name in core_names)
 
     searched = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "system.list_tools",
             {"query": "pixel", "detail_level": "summary"},
             transport="test",
@@ -191,7 +199,7 @@ def test_tool_discovery_query_and_graph_use_retained_operations() -> None:
     assert not any(name.startswith("app.") for name in search_names)
 
     graph = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "system.get_tool_graph",
             {"query": "pixel"},
             transport="test",
@@ -206,7 +214,7 @@ def test_tool_discovery_query_and_graph_use_retained_operations() -> None:
 
 def test_tool_discovery_intents_follow_export_and_analysis_boundaries() -> None:
     export_list = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "system.list_tools",
             {"intent": "export", "detail_level": "summary"},
             transport="test",
@@ -220,7 +228,7 @@ def test_tool_discovery_intents_follow_export_and_analysis_boundaries() -> None:
     assert "mesh.export" not in export_names
 
     analysis_list = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "system.list_tools",
             {"intent": "analysis", "detail_level": "summary"},
             transport="test",
@@ -236,7 +244,7 @@ def test_tool_discovery_intents_follow_export_and_analysis_boundaries() -> None:
 
 def test_tool_discovery_default_priority_and_navigation_projection_hints() -> None:
     listed = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "system.list_tools",
             {"detail_level": "summary"},
             transport="test",
@@ -245,14 +253,14 @@ def test_tool_discovery_default_priority_and_navigation_projection_hints() -> No
     assert listed["ok"] is True
     tools = listed["data"]["tools"]
     ordered_names = [tool["name"] for tool in tools]
-    from gpu_tool.operation_definitions import OPERATIONS
+    from gpu_tool.core.definitions import OPERATIONS
     assert len(ordered_names) == len(set(ordered_names)) == len(OPERATIONS)
     assert set(ordered_names) == {item["name"] for item in OPERATIONS}
     assert "pipeline.scan_state" in ordered_names
     assert "pipeline.explain_pixel" not in ordered_names
 
     vfs_list = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "system.list_tools",
             {"role": "navigation", "detail_level": "summary"},
             transport="test",
@@ -267,7 +275,7 @@ def test_tool_discovery_default_priority_and_navigation_projection_hints() -> No
     assert vfs_tool["not_primary_for"] == ["precise_debug", "export", "state_mutation", "automation"]
 
     browse_search = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "system.list_tools",
             {"query": "browse", "detail_level": "summary"},
             transport="test",
@@ -277,7 +285,7 @@ def test_tool_discovery_default_priority_and_navigation_projection_hints() -> No
     assert browse_search["data"]["tools"][0]["name"].startswith("vfs.")
 
     tsv_search = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "system.list_tools",
             {"query": "tsv", "detail_level": "summary"},
             transport="test",
@@ -332,11 +340,11 @@ def test_session_resume_restores_persisted_local_session(monkeypatch: pytest.Mon
     async def _inline_offload(fn, *args, **kwargs):  # type: ignore[no-untyped-def]
         return fn(*args, **kwargs)
 
-    asyncio.run(runtime_lifecycle.runtime_startup())
+    asyncio.run(worker.RUNTIME.startup())
     monkeypatch.setattr(renderdoc_api, "_offload", _inline_offload)
     live_state._session_manager = fake_manager
 
-    payload = asyncio.run(dispatch.dispatch_operation("session.get_context", {}, transport="test"))
+    payload = asyncio.run(worker.dispatch_operation("session.get_context", {}, transport="test"))
 
     assert payload["ok"] is True
     assert payload["data"]["current_session_id"] == "sess_resume"
@@ -398,11 +406,11 @@ def test_get_context_defers_remote_session_recovery(monkeypatch: pytest.MonkeyPa
     )
     fake_manager = _FakeRecoverySessionManager(controller=_FakeRecoveryController([1248]))
 
-    asyncio.run(runtime_lifecycle.runtime_startup())
+    asyncio.run(worker.RUNTIME.startup())
     live_state._session_manager = fake_manager
 
     asyncio.run(session_recovery._recover_context_sessions("default"))
-    payload = asyncio.run(dispatch.dispatch_operation("session.get_context", {}, transport="test"))
+    payload = asyncio.run(worker.dispatch_operation("session.get_context", {}, transport="test"))
 
     assert payload["ok"] is True
     assert payload["data"]["current_session_id"] == "sess_remote"
@@ -485,12 +493,12 @@ def test_session_resume_reapplies_persisted_shader_replacements(
     async def _inline_offload(fn, *args, **kwargs):  # type: ignore[no-untyped-def]
         return fn(*args, **kwargs)
 
-    asyncio.run(runtime_lifecycle.runtime_startup())
+    asyncio.run(worker.RUNTIME.startup())
     monkeypatch.setattr(renderdoc_api, "_offload", _inline_offload)
     live_state._session_manager = fake_manager
     live_state._patch_engine = fake_patch_engine
 
-    payload = asyncio.run(dispatch.dispatch_operation("session.resume", {"session_id": "sess_resume"}, transport="test"))
+    payload = asyncio.run(worker.dispatch_operation("session.resume", {"session_id": "sess_resume"}, transport="test"))
 
     assert payload["ok"] is True
     assert fake_patch_engine.calls
@@ -499,7 +507,7 @@ def test_session_resume_reapplies_persisted_shader_replacements(
     assert call["event_id"] == 202
     assert getattr(call["patch_spec"], "patch_id") == "repl_resume"
     assert live_state._runtime.shader_replacements["sess_resume"][0]["messages"] == ["reapplied"]
-    state = context_records._context_state("default")
+    state = context_store.context_state("default")
     replacement = state["sessions"]["sess_resume"]["shader_replacements"][0]
     assert replacement["replacement_id"] == "repl_resume"
     assert replacement["applied_to_shader_hash"] == "hash_after_recovered"
@@ -604,12 +612,12 @@ def test_session_resume_restores_persisted_remote_session_and_metadata(
         assert session_record["remote"]["origin_remote_id"] == "remote_origin"
         return fake_remote
 
-    asyncio.run(runtime_lifecycle.runtime_startup())
+    asyncio.run(worker.RUNTIME.startup())
     monkeypatch.setattr(renderdoc_api, "_offload", _inline_offload)
     monkeypatch.setattr(session_recovery, "_restore_remote_handle_from_session_record", _fake_restore_remote)
     live_state._session_manager = fake_manager
 
-    payload = asyncio.run(dispatch.dispatch_operation("session.resume", {"session_id": "sess_remote"}, transport="test"))
+    payload = asyncio.run(worker.dispatch_operation("session.resume", {"session_id": "sess_remote"}, transport="test"))
 
     assert payload["ok"] is True
     assert payload["data"]["current_session_id"] == "sess_remote"
@@ -637,7 +645,7 @@ def test_session_resume_restores_persisted_remote_session_and_metadata(
     assert live_state._runtime.session_owned_remotes["sess_remote"].device_serial == "e38b8019"
     assert live_state._runtime.remotes["remote_origin"].leased_session_ids == ["sess_remote"]
     assert "remote_origin" not in live_state._runtime.consumed_remotes
-    state = context_records._context_state("default")
+    state = context_store.context_state("default")
     assert state["sessions"]["sess_remote"]["remote"]["device_serial"] == "e38b8019"
     assert state["sessions"]["sess_remote"]["remote"]["origin_remote_id"] == "remote_origin"
 
@@ -692,7 +700,7 @@ def test_failed_remote_recovery_releases_or_retains_verified_handle(
 
     assert cleaned == [remote]
     assert (live_state._runtime.remotes.get("remote_failure") is remote) is bool(cleanup_errors)
-    record = context_records._context_state("default")["sessions"]["sess_failure"]
+    record = context_store.context_state("default")["sessions"]["sess_failure"]
     assert record["state"] == "degraded" and record["is_live"] is False
     assert ("remote cleanup:" in record["last_error"]) is bool(cleanup_errors)
 
@@ -761,7 +769,7 @@ def test_context_snapshot_preserves_remote_session_recovery_metadata(tmp_path: P
         },
         "default",
     )
-    live_state._runtime.context_snapshots["default"] = {
+    worker_state.context_snapshots["default"] = {
         "context_id": "default",
         "runtime": {
             "session_id": "sess_remote",
@@ -782,7 +790,7 @@ def test_context_snapshot_preserves_remote_session_recovery_metadata(tmp_path: P
         "updated_at_ms": 0,
     }
 
-    snapshot = context_records._context_snapshot()
+    snapshot = context_store.snapshot()
 
     assert snapshot["runtime"]["session_id"] == "sess_remote"
     assert snapshot["remote"]["state"] == "session_owned"
@@ -795,7 +803,7 @@ def test_context_snapshot_preserves_remote_session_recovery_metadata(tmp_path: P
 
 
 def test_dispatch_operation_preserves_session_error_details(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def _boom_execute(operation: str, args: dict[str, object], context: object) -> dict[str, object]:
+    async def _boom_execute(runtime: object, operation: str, args: dict[str, object], context: object) -> dict[str, object]:
         raise SessionError(
             code="renderdoc_error",
             message="remote.OpenCapture failed with status: Network I/O operation failed",
@@ -816,7 +824,7 @@ def test_dispatch_operation_preserves_session_error_details(monkeypatch: pytest.
     monkeypatch.setattr(dispatch, "_execute", _boom_execute)
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "capture.open_replay",
             {"capture_file_id": "capf_remote"},
             transport="test",
@@ -847,12 +855,12 @@ def test_session_select_switches_pointer_without_dropping_other_sessions(tmp_pat
     context_records._set_context_runtime_session("sess_a", capture_file_id="capf_a", backend_type="local", frame_index=0, active_event_id=11)
     context_records._set_context_runtime_session("sess_b", capture_file_id="capf_b", backend_type="local", frame_index=0, active_event_id=22)
 
-    listed = asyncio.run(dispatch.dispatch_operation("session.list_sessions", {}, transport="test"))
+    listed = asyncio.run(worker.dispatch_operation("session.list_sessions", {}, transport="test"))
     assert listed["ok"] is True
     assert len(listed["data"]["sessions"]) == 2
     assert listed["data"]["current_session_id"] == "sess_b"
 
-    selected = asyncio.run(dispatch.dispatch_operation("session.select_session", {"session_id": "sess_a"}, transport="test"))
+    selected = asyncio.run(worker.dispatch_operation("session.select_session", {"session_id": "sess_a"}, transport="test"))
     assert selected["ok"] is True
     assert selected["data"]["current_session_id"] == "sess_a"
     assert len(selected["data"]["sessions"]) == 2
@@ -864,8 +872,8 @@ def test_open_replay_rejects_estimated_memory_limit(tmp_path: Path) -> None:
     live_state._runtime.captures = {
         "capf_limit": live_state.CaptureFileHandle(capture_file_id="capf_limit", file_path=str(capture_path), read_only=True)
     }
-    asyncio.run(runtime_lifecycle.runtime_startup())
-    settings._apply_runtime_config(
+    asyncio.run(worker.RUNTIME.startup())
+    settings.apply(
         {
             "runtime_limits": {
                 "max_sessions_per_context": 4,
@@ -875,7 +883,7 @@ def test_open_replay_rejects_estimated_memory_limit(tmp_path: Path) -> None:
         }
     )
 
-    payload = asyncio.run(dispatch.dispatch_operation("capture.open_replay", {"capture_file_id": "capf_limit", "options": {}}, transport="test"))
+    payload = asyncio.run(worker.dispatch_operation("capture.open_replay", {"capture_file_id": "capf_limit", "options": {}}, transport="test"))
 
     assert payload["ok"] is False
     assert payload["error"]["code"] == "replay_memory_limit_exceeded"
@@ -900,13 +908,13 @@ def test_open_replay_uses_default_event_picker_for_initial_active_event(
     async def _inline_offload(fn, *args, **kwargs):  # type: ignore[no-untyped-def]
         return fn(*args, **kwargs)
 
-    asyncio.run(runtime_lifecycle.runtime_startup())
+    asyncio.run(worker.RUNTIME.startup())
     monkeypatch.setattr(renderdoc_api, "_offload", _inline_offload)
     monkeypatch.setattr(action_index, "_pick_default_event_id", lambda actions: 202)
     live_state._session_manager = fake_manager
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "capture.open_replay",
             {"capture_file_id": "capf_preview", "options": {}},
             transport="test",
@@ -917,7 +925,7 @@ def test_open_replay_uses_default_event_picker_for_initial_active_event(
     session_id = payload["data"]["session_id"]
     assert fake_controller.set_calls == [202]
     assert live_state._runtime.replays[session_id].active_event_id == 202
-    state = context_records._context_state("default")
+    state = context_store.context_state("default")
     assert state["current_session_id"] == session_id
     assert state["sessions"][session_id]["active_event_id"] == 202
 

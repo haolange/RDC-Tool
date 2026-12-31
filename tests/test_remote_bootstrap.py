@@ -4,8 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool import remote_bootstrap
-from gpu_tool.remote_bootstrap import AdbDevice, AndroidBootstrapResult
+from gpu_tool import progress
+from gpu_tool.native.renderdoc import remote_bootstrap
+from gpu_tool.native.renderdoc.remote_bootstrap import AdbDevice, AndroidBootstrapResult
 
 
 @pytest.fixture(autouse=True)
@@ -585,13 +586,13 @@ def test_borrowed_delayed_socket_and_cancel_after_forward_roll_back_only_forward
             budget.cancelled.set()
         return SimpleNamespace(returncode=0, stdout='', stderr='')
     monkeypatch.setattr(remote_bootstrap, '_run_subprocess', run)
-    token = remote_bootstrap._connection_budget.set(budget)
+    token = progress.CURRENT_DEADLINE.set(budget)
     try:
         with pytest.raises(remote_bootstrap.AndroidRemoteBootstrapError) as error:
             remote_bootstrap._prepare_android_service(result, remote_bootstrap.AndroidBootstrapOptions(), True, '')
         assert error.value.code == 'remote_connect_cancelled'
     finally:
-        remote_bootstrap._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)
     assert any('--remove' in cmd for cmd in commands)
     assert result.created_forward is False
     assert not result.started_activity and result.owned_pids == []
@@ -624,13 +625,13 @@ def test_cancel_during_owned_launch_records_and_stops_only_created_process(monke
             raise remote_bootstrap.AndroidRemoteBootstrapError('remote_connect_cancelled', 'cancelled while starting')
         assert args == ('am', 'force-stop', 'helper')
     monkeypatch.setattr(remote_bootstrap, '_adb_shell', shell)
-    token = remote_bootstrap._connection_budget.set(budget)
+    token = progress.CURRENT_DEADLINE.set(budget)
     try:
         with pytest.raises(remote_bootstrap.AndroidRemoteBootstrapError) as error:
             remote_bootstrap._prepare_android_service(result, remote_bootstrap.AndroidBootstrapOptions(push_config=False), False, 'helper/.Loader')
         assert error.value.code == 'remote_connect_cancelled'
     finally:
-        remote_bootstrap._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)
     assert commands[-1] == ('am', 'force-stop', 'helper')
     assert result.started_activity is False and result.owned_pids == []
 
@@ -662,11 +663,11 @@ def test_adb_uses_hidden_child_preserving_captured_stdio(monkeypatch, with_budge
         def communicate(self, **kwargs): return "List of devices attached\nserial device\n", ""
     monkeypatch.setattr(remote_bootstrap.subprocess, "run", check)
     monkeypatch.setattr(remote_bootstrap.subprocess, "Popen", Process)
-    token = remote_bootstrap._connection_budget.set(remote_bootstrap.ConnectionBudget(1000) if with_budget else None)
+    token = progress.CURRENT_DEADLINE.set(remote_bootstrap.ConnectionBudget(1000) if with_budget else None)
     try:
         result = remote_bootstrap._run_process(["adb", "devices", "-l"], capture_output=True, text=True, timeout=1)
     finally:
-        remote_bootstrap._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)
     assert "serial device" in result.stdout
     assert captured[0]["creationflags"] == (
         remote_bootstrap.subprocess.DETACHED_PROCESS | remote_bootstrap.subprocess.CREATE_NEW_PROCESS_GROUP
@@ -689,7 +690,7 @@ def test_bootstrap_ensures_server_once_and_distinguishes_query_failure_from_abse
     host = adb_forward_protocol([response])
     monkeypatch.setattr(remote_bootstrap, "resolve_adb_path", lambda: "owned-adb")
     def run(cmd, **kwargs):
-        assert remote_bootstrap._connection_budget.get() is not None
+        assert progress.CURRENT_DEADLINE.get() is not None
         calls.append(cmd)
         return SimpleNamespace(returncode=0, stdout="", stderr="")
     monkeypatch.setattr(remote_bootstrap, "_run_subprocess", run)
@@ -699,7 +700,7 @@ def test_bootstrap_ensures_server_once_and_distinguishes_query_failure_from_abse
     assert error.value.code == code
     assert calls == [["owned-adb", "start-server"]]
     assert host.connections[0].sent == [b"000ehost:devices-l"]
-    assert remote_bootstrap._connection_budget.get() is None
+    assert progress.CURRENT_DEADLINE.get() is None
 
 
 def installed_apk_result():
@@ -713,7 +714,7 @@ def test_installed_apk_hash_is_separate_from_the_target_and_uses_shared_budget(m
     budget = remote_bootstrap.ConnectionBudget(10000)
     calls = []
     def run(cmd, **kwargs):
-        assert remote_bootstrap._connection_budget.get() is budget
+        assert progress.CURRENT_DEADLINE.get() is budget
         assert 0 < kwargs['timeout'] <= 5.0
         calls.append(cmd)
         if cmd[-3:] == ['pm', 'path', result.package_name]:
@@ -721,11 +722,11 @@ def test_installed_apk_hash_is_separate_from_the_target_and_uses_shared_budget(m
         assert cmd[-2:] == ['sha256sum', '/data/app/helper/base.apk']
         return SimpleNamespace(returncode=0, stdout=actual.upper() + '  /data/app/helper/base.apk\n', stderr='')
     monkeypatch.setattr(remote_bootstrap, '_run_process', run)
-    token = remote_bootstrap._connection_budget.set(budget)
+    token = progress.CURRENT_DEADLINE.set(budget)
     try:
         remote_bootstrap._observe_installed_apk(result)
     finally:
-        remote_bootstrap._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)
     assert len(calls) == 2
     payload = remote_bootstrap.describe_android_remote(result)
     assert payload['apk_sha256'] == 'a' * 64
@@ -820,13 +821,13 @@ def test_installed_apk_diagnostic_observes_cancellation_after_successful_read(mo
         budget.cancelled.set()
         return SimpleNamespace(stdout='package:/data/app/helper/base.apk', stderr='')
     monkeypatch.setattr(remote_bootstrap, '_adb_shell', cancelled)
-    token = remote_bootstrap._connection_budget.set(budget)
+    token = progress.CURRENT_DEADLINE.set(budget)
     try:
         with pytest.raises(remote_bootstrap.AndroidRemoteBootstrapError) as error:
             remote_bootstrap._observe_installed_apk(installed_apk_result())
         assert error.value.code == 'remote_connect_cancelled'
     finally:
-        remote_bootstrap._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)
     assert len(calls) == 1
 
 
@@ -834,13 +835,13 @@ def test_installed_apk_diagnostic_uses_existing_expired_budget_without_a_new_pro
     budget = remote_bootstrap.ConnectionBudget(10000)
     budget.deadline = 0
     monkeypatch.setattr(remote_bootstrap, '_adb_shell', lambda *a, **k: pytest.fail('expired budget must not execute adb'))
-    token = remote_bootstrap._connection_budget.set(budget)
+    token = progress.CURRENT_DEADLINE.set(budget)
     try:
         with pytest.raises(remote_bootstrap.AndroidRemoteBootstrapError) as error:
             remote_bootstrap._observe_installed_apk(installed_apk_result())
         assert error.value.code == 'remote_connect_timeout'
     finally:
-        remote_bootstrap._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)
 
 
 def test_current_package_identity_is_sampled_after_owned_preparation(monkeypatch):
@@ -878,7 +879,7 @@ def test_selected_device_uses_frozen_serial_before_helper_preparation(monkeypatc
     host = adb_forward_protocol([_forward_frame(("other\tdevice\n" + targets).encode())])
     monkeypatch.setattr(remote_bootstrap, "resolve_adb_path", lambda: "owned-adb")
     def run(cmd, **kwargs):
-        assert remote_bootstrap._connection_budget.get() is not None
+        assert progress.CURRENT_DEADLINE.get() is not None
         calls.append(cmd)
         return SimpleNamespace(returncode=0, stdout="", stderr="")
     monkeypatch.setattr(remote_bootstrap, "_run_subprocess", run)
@@ -899,7 +900,7 @@ def test_selected_device_uses_frozen_serial_before_helper_preparation(monkeypatc
         assert arch == []
     assert calls == [["owned-adb", "start-server"]]
     assert host.connections[0].sent == [b"000ehost:devices-l"]
-    assert remote_bootstrap._connection_budget.get() is None
+    assert progress.CURRENT_DEADLINE.get() is None
 
 
 @pytest.fixture(autouse=True)

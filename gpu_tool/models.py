@@ -58,12 +58,6 @@ class ArtifactRef(BaseModel):
     meta: Dict[str, Any] = Field(default_factory=dict)
 
 
-class ErrorDetail(BaseModel):
-    code: str
-    message: str
-    details: Optional[Dict[str, Any]] = None
-
-
 class SessionCapabilities(BaseModel):
     api: GraphicsAPI = GraphicsAPI.UNKNOWN
     shader_debug_supported: bool = False

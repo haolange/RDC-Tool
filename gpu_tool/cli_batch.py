@@ -6,9 +6,9 @@ import signal
 from pathlib import Path
 from typing import Any, Callable
 
+from gpu_tool.core.catalog import describe_operation, validate_operation_arguments
 from gpu_tool.core.contracts import canonical_error
 from gpu_tool.io_utils import safe_json_text, safe_stream_write
-from gpu_tool.runtime_catalog import describe_operation, validate_operation_arguments
 import sys
 
 READ_EFFECTS = frozenset({"replay_position", "replay_position_temporary"})

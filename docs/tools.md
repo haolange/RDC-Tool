@@ -1,6 +1,6 @@
 ﻿# 工具
 
-`gpu_tool/operation_definitions.py` 是操作定义的唯一真源，声明每个 `<领域>.<动作>` 操作的输入约束、前置条件、作用域、影响、证据类型与路径输入。注册、`spec/tool_catalog.json`、CLI discovery 与生成的参考文档都由它派生；当前的操作数量与 catalog fingerprint 以 `gpu-tool tools list --json` 或 [工具参考](tool-reference.md) 为准。公开传输是 CLI，直接调用操作用 `gpu-tool call <operation>`。
+`gpu_tool/core/definitions/` 是操作定义的唯一真源，声明每个 `<领域>.<动作>` 操作的输入约束、前置条件、作用域、影响、证据类型与路径输入。注册、`spec/tool_catalog.json`、CLI discovery 与生成的参考文档都由它派生；当前的操作数量与 catalog fingerprint 以 `gpu-tool tools list --json` 或 [工具参考](tool-reference.md) 为准。公开传输是 CLI，直接调用操作用 `gpu-tool call <operation>`。
 
 ```bat
 gpu-tool tools list --json

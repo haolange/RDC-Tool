@@ -7,13 +7,22 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool.context_snapshot import clear_context_snapshot, load_context_snapshot
+from gpu_tool.backends.renderdoc import (
+    context_records,
+    live_state,
+    preview_sync,
+    replay_access,
+    session_recovery,
+    truth_matrix,
+    visual_target,
+    worker,
+)
+from gpu_tool.backends.renderdoc.operations import export as export_ops, texture as texture_ops
+from gpu_tool.context_snapshot import clear_context_snapshot, load_context_snapshot, normalize_context_id
+from gpu_tool.core import context_store, envelope, worker_state
+from gpu_tool.native.renderdoc import renderdoc_api
 from gpu_tool.preview_geometry import fit_size_within_bounds
 from gpu_tool.runtime_state import clear_context_state, load_context_state, save_context_state
-from gpu_tool.context_snapshot import normalize_context_id
-from gpu_tool.runtime import context_records, dispatch, envelope, live_state, preview_sync, renderdoc_api, replay_access, session_recovery, truth_matrix, visual_target
-from gpu_tool.runtime.operations import export as export_ops
-from gpu_tool.runtime.operations import texture as texture_ops
 
 
 @pytest.fixture
@@ -26,30 +35,30 @@ def known_screenshot_events(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _reset_preview_runtime() -> None:
-    original_snapshots = dict(live_state._runtime.context_snapshots)
-    original_states = dict(live_state._runtime.context_states)
+    original_snapshots = dict(worker_state.context_snapshots)
+    original_states = dict(worker_state.context_states)
     original_previews = dict(live_state._runtime.previews)
     original_hydrated = set(live_state._runtime.hydrated_contexts)
-    original_logs = list(live_state._runtime.logs)
+    original_logs = list(worker_state.logs)
     for context_id in ("default", "ctx-preview"):
         clear_context_snapshot(context_id)
         clear_context_state(context_id)
-    live_state._runtime.context_snapshots.clear()
-    live_state._runtime.context_states.clear()
+    worker_state.context_snapshots.clear()
+    worker_state.context_states.clear()
     live_state._runtime.previews.clear()
     live_state._runtime.hydrated_contexts.clear()
-    live_state._runtime.logs.clear()
+    worker_state.logs.clear()
     try:
         yield
     finally:
         for context_id in ("default", "ctx-preview"):
             clear_context_snapshot(context_id)
             clear_context_state(context_id)
-        live_state._runtime.context_snapshots = original_snapshots
-        live_state._runtime.context_states = original_states
+        worker_state.context_snapshots = original_snapshots
+        worker_state.context_states = original_states
         live_state._runtime.previews = original_previews
         live_state._runtime.hydrated_contexts = original_hydrated
-        live_state._runtime.logs = original_logs
+        worker_state.logs = original_logs
 
 
 def test_context_snapshot_and_state_preview_defaults() -> None:
@@ -72,12 +81,12 @@ def test_context_snapshot_and_state_preview_defaults() -> None:
 
 def test_get_context_exposes_preview_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     async def _fake_ready(context_id: str):  # type: ignore[no-untyped-def]
-        return context_records._context_state(context_id)
+        return context_store.context_state(context_id)
 
     monkeypatch.setattr(session_recovery, "ensure_context_ready", _fake_ready)
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.get_context",
             {"context_id": "ctx-preview"},
             transport="test",
@@ -121,12 +130,12 @@ def test_open_preview_rejects_non_current_session(monkeypatch: pytest.MonkeyPatc
     )
 
     async def _fake_ready(context_id: str):  # type: ignore[no-untyped-def]
-        return context_records._context_state(context_id)
+        return context_store.context_state(context_id)
 
     monkeypatch.setattr(session_recovery, "ensure_context_ready", _fake_ready)
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.open_preview",
             {"context_id": "ctx-preview", "session_id": "sess_other"},
             transport="test",
@@ -167,7 +176,7 @@ def test_open_preview_failure_does_not_leave_enabled_intent(monkeypatch: pytest.
     )
 
     async def _fake_ready(context_id: str):  # type: ignore[no-untyped-def]
-        return context_records._context_state(context_id)
+        return context_store.context_state(context_id)
 
     async def _fake_ensure_live_session(session_id: str):  # type: ignore[no-untyped-def]
         return live_state.ReplayHandle(session_id=str(session_id), capture_file_id="capf_preview", frame_index=0, active_event_id=23)
@@ -193,7 +202,7 @@ def test_open_preview_failure_does_not_leave_enabled_intent(monkeypatch: pytest.
     monkeypatch.setattr(preview_sync, "_create_preview_binding", _fake_create_preview_binding)
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.open_preview",
             {"context_id": "ctx-preview"},
             transport="test",
@@ -250,7 +259,7 @@ def test_close_preview_clears_enabled_intent(monkeypatch: pytest.MonkeyPatch) ->
     )
 
     async def _fake_ready(context_id: str):  # type: ignore[no-untyped-def]
-        return context_records._context_state(context_id)
+        return context_store.context_state(context_id)
 
     async def _fake_close_preview_binding(context_id=None, *, close_window=True):  # type: ignore[no-untyped-def]
         return None
@@ -259,7 +268,7 @@ def test_close_preview_clears_enabled_intent(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(preview_sync, "_close_preview_binding", _fake_close_preview_binding)
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.close_preview",
             {"context_id": "ctx-preview"},
             transport="test",
@@ -301,11 +310,11 @@ def test_open_preview_uses_selected_context(monkeypatch: pytest.MonkeyPatch) -> 
     )
 
     async def _fake_ready(context_id: str):  # type: ignore[no-untyped-def]
-        return context_records._context_state(context_id)
+        return context_store.context_state(context_id)
 
     async def _fake_sync_preview(context_id=None, *, strict=False, enable_intent=None):  # type: ignore[no-untyped-def]
         ctx = normalize_context_id(context_id or "ctx-preview")
-        state = context_records._context_state(ctx)
+        state = context_store.context_state(ctx)
         preview = preview_sync._preview_update_payload(
             ctx,
             preview_sync._preview_state_value(ctx),
@@ -334,7 +343,7 @@ def test_open_preview_uses_selected_context(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(preview_sync, "_sync_context_preview", _fake_sync_preview)
 
     opened = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.open_preview",
             {"context_id": "ctx-preview"},
             transport="test",
@@ -1090,7 +1099,7 @@ def test_set_active_waits_for_preview_sync(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(preview_sync, "_auto_sync_preview_if_enabled", _fake_preview_sync)
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "event.set_active",
             {"session_id": "sess_preview", "event_id": 77},
             transport="test",
@@ -1140,7 +1149,7 @@ def test_set_frame_waits_for_preview_sync(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(replay_access, "_ensure_live_session", _fake_ensure_live_session)
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "capture.set_frame",
             {"session_id": "sess_preview", "frame_index": 0},
             transport="test",
@@ -1177,7 +1186,7 @@ def test_select_session_waits_for_preview_sync(tmp_path: Path, monkeypatch: pyte
     monkeypatch.setattr(preview_sync, "_auto_sync_preview_if_enabled", _fake_preview_sync)
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.select_session",
             {"session_id": "sess_a"},
             transport="test",
@@ -1219,7 +1228,7 @@ def test_resume_waits_for_preview_sync(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
     async def _fake_recover_context_sessions(context_id: str, **kwargs):  # type: ignore[no-untyped-def]
-        return context_records._context_state(context_id)
+        return context_store.context_state(context_id)
 
     preview_sync_calls: list[str] = []
 
@@ -1230,7 +1239,7 @@ def test_resume_waits_for_preview_sync(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(preview_sync, "_auto_sync_preview_if_enabled", _fake_preview_sync)
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.resume",
             {},
             transport="test",

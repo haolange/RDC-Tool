@@ -8,9 +8,10 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from gpu_tool.core import pipeline_service as pipeline
-from gpu_tool.runtime import context_records, dispatch, envelope, live_state, renderdoc_api, replay_access, routing, truth_matrix
-from gpu_tool.runtime.operations import shader_debug as shader_debug_ops
+from gpu_tool.backends.renderdoc import context_records, live_state, replay_access, truth_matrix, worker
+from gpu_tool.backends.renderdoc.operations import shader_debug as shader_debug_ops
+from gpu_tool.core import context_store, dispatch, envelope, worker_state
+from gpu_tool.native.renderdoc import pipeline_service as pipeline, renderdoc_api
 
 
 class Code(IntEnum):
@@ -48,7 +49,7 @@ def runtime(monkeypatch):
         assert session_id == 'native-session'
 
     monkeypatch.setattr(replay_access, '_ensure_live_session', ensure_live_session)
-    monkeypatch.setattr(context_records, '_context_snapshot', lambda: {'runtime': {'session_id': 'native-session'}})
+    monkeypatch.setattr(context_store, 'snapshot', lambda: {'runtime': {'session_id': 'native-session'}})
     monkeypatch.setattr(live_state, '_session_manager', NS(get_controller=lambda session_id: controller))
     monkeypatch.setattr(context_records, '_update_context_session_record',
                         lambda session_id, **fields: updates.append((session_id, fields)))
@@ -58,7 +59,7 @@ def runtime(monkeypatch):
 def _route_namespace(monkeypatch, namespace, handler):
     async def namespace_dispatch(action, args):
         return await handler(action, args, {})
-    monkeypatch.setattr(routing.OPERATION_MODULES[namespace], 'dispatch', namespace_dispatch)
+    monkeypatch.setattr(worker.RUNTIME.modules[namespace], 'dispatch', namespace_dispatch)
 
 
 def execute(monkeypatch, operation, handler):
@@ -70,7 +71,7 @@ def execute(monkeypatch, operation, handler):
         args = {'out_path': '/qa/observation.png'}
     elif operation == 'pipeline.get_state':
         args.update(event_id=1716, detail='summary', sections=['blend'])
-    return asyncio.run(dispatch._execute(operation, args, live_state.ExecutionContext()))
+    return asyncio.run(dispatch._execute(worker.RUNTIME, operation, args, worker_state.ExecutionContext()))
 
 
 @pytest.mark.parametrize('operation', ['texture.get_pixel_value', 'pipeline.get_state', 'session.observe'])
@@ -235,8 +236,8 @@ def test_concurrent_health_scopes_do_not_mix_controllers(monkeypatch):
 
         _route_namespace(monkeypatch, 'texture', handler)
         async def query(key):
-            return await dispatch._execute('texture.get_pixel_value', {
-                'session_id': key, 'texture_id': 'ResourceId::187074', 'x': 0, 'y': 0}, live_state.ExecutionContext())
+            return await dispatch._execute(worker.RUNTIME, 'texture.get_pixel_value', {
+                'session_id': key, 'texture_id': 'ResourceId::187074', 'x': 0, 'y': 0}, worker_state.ExecutionContext())
         broken, healthy = await asyncio.gather(query('broken'), query('healthy'))
         assert broken['error']['code'] == 'replay_fatal_error'
         assert healthy['ok'] is True and healthy['data']['r'] == 0
@@ -278,7 +279,7 @@ def test_debug_start_capability_probe_uses_owning_replay_executor(monkeypatch):
         monkeypatch.setattr(replay_access, '_ensure_event', ensure_event)
         monkeypatch.setattr(renderdoc_api, '_get_rd', lambda: NS())
         monkeypatch.setattr(truth_matrix, '_session_remote_capability_matrix', capabilities)
-        monkeypatch.setattr(live_state, '_runtime_context_id', lambda: 'native-caps-context')
+        monkeypatch.setattr(worker_state, 'current_context_id', lambda: 'native-caps-context')
         result = await shader_debug_ops.dispatch('start', {
             'session_id': 'native-session', 'event_id': 1716, 'params': {'x': 685, 'y': 70}})
         assert result.code == 'shader_debug_backend_unsupported'

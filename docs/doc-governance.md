@@ -13,7 +13,7 @@
 
 ## 生成物
 
-`gpu_tool/operation_definitions.py` 是操作定义的唯一真源。`spec/tool_catalog.json` 与 `docs/tool-reference.md` 由它生成，不得手改，也不得叠加第二份 metadata overlay：
+`gpu_tool/core/definitions/` 是操作定义的唯一真源。`spec/tool_catalog.json` 与 `docs/tool-reference.md` 由它生成，不得手改，也不得叠加第二份 metadata overlay：
 
 ```bash
 python -B spec/build_catalog.py [--check]

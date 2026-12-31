@@ -3,8 +3,13 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from gpu_tool.core.replay_read import InitialContentsUnavailable, ReplayRestoreError, initial_provenance, preserving_event
-from gpu_tool.runtime_catalog import validate_operation_arguments
+from gpu_tool.core.catalog import validate_operation_arguments
+from gpu_tool.native.renderdoc.replay_read import (
+    InitialContentsUnavailable,
+    ReplayRestoreError,
+    initial_provenance,
+    preserving_event,
+)
 
 
 def test_read_failure_restores_event_before_propagating():

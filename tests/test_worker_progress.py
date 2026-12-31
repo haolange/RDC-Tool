@@ -6,12 +6,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool.runtime import worker_main
+from gpu_tool.backends.renderdoc.worker import RUNTIME
+from gpu_tool.backends.workers import TOOLS
+from gpu_tool.core import dispatch as runtime_dispatch
 from gpu_tool.daemon.server import DaemonRuntime
-from gpu_tool.daemon.worker import RuntimeWorkerProcess
+from gpu_tool.host import worker_main
+from gpu_tool.host.worker_process import WorkerProcess
 from gpu_tool.progress import ProgressEvent
-from gpu_tool.runtime import dispatch as runtime_dispatch
-from gpu_tool.runtime import runtime_lifecycle
 
 
 def event(stage="installing", **changes):
@@ -20,7 +21,7 @@ def event(stage="installing", **changes):
 
 
 def worker(monkeypatch, frames):
-    process = RuntimeWorkerProcess(context_id="progress-test")
+    process = WorkerProcess(TOOLS, context_id="progress-test")
     process._proc = SimpleNamespace(poll=lambda: None, stdin=io.StringIO(), pid=4321)
     monkeypatch.setattr(process, "_save_state", lambda: None)
     for frame in frames:
@@ -86,18 +87,18 @@ def test_runtime_worker_progress_and_final_reply_share_request_identity(monkeypa
         if payload.get("kind") == "progress" and sink_write_fails:
             raise OSError("progress pipe write failed")
         outputs.append(payload)
-    async def dispatch(operation, args, *, progress_sink, **kwargs):
+    async def dispatch(runtime, operation, args, *, progress_sink, **kwargs):
         progress_sink.publish(ProgressEvent(trace_id="trace-owned", operation=operation, stage="installing", message="Installing"))
         return {"ok": True, "data": {"installed_apk": True}}
-    async def shutdown(*, clear_context_state):
-        assert clear_context_state is False
+    async def shutdown():
+        return None
     monkeypatch.setattr(runtime_dispatch, "dispatch_operation", dispatch)
-    monkeypatch.setattr(runtime_lifecycle, "runtime_shutdown", shutdown)
+    monkeypatch.setattr(RUNTIME, "shutdown", shutdown)
     requests = [{"id": "call", "method": "exec", "params": {"operation": "renderdoc.connect"}},
         {"id": "stop", "method": "shutdown"}]
     monkeypatch.setattr(worker_main.sys, "stdin", io.StringIO("\n".join(json.dumps(item) for item in requests)))
     monkeypatch.setattr(worker_main, "_emit", emit)
-    assert worker_main.main(["--context-id", "progress-worker"]) == 0
+    assert worker_main.serve(RUNTIME, "progress-worker") == 0
     if not sink_write_fails:
         progress = next(item for item in outputs if item.get("kind") == "progress")
         assert progress["id"] == "call"
@@ -174,7 +175,7 @@ def test_worker_reports_native_calls_under_the_request_identity(monkeypatch):
     from gpu_tool import native_calls
     monkeypatch.setenv("GPU_TOOL_CONTEXT_ID", "default")
     outputs = []
-    async def dispatch(operation, args, *, trace_id, **kwargs):
+    async def dispatch(runtime, operation, args, *, trace_id, **kwargs):
         def OpenCapture():
             return None
         await native_calls.offload(OpenCapture)
@@ -182,12 +183,12 @@ def test_worker_reports_native_calls_under_the_request_identity(monkeypatch):
     async def shutdown(**kwargs):
         return None
     monkeypatch.setattr(runtime_dispatch, "dispatch_operation", dispatch)
-    monkeypatch.setattr(runtime_lifecycle, "runtime_shutdown", shutdown)
+    monkeypatch.setattr(RUNTIME, "shutdown", shutdown)
     requests = [{"id": "call", "method": "exec", "params": {"operation": "capture.open_replay", "trace_id": "trc_daemon"}},
                 {"id": "stop", "method": "shutdown"}]
     monkeypatch.setattr(worker_main.sys, "stdin", io.StringIO("\n".join(json.dumps(item) for item in requests)))
     monkeypatch.setattr(worker_main, "_emit", outputs.append)
-    assert worker_main.main(["--context-id", "native-frames"]) == 0
+    assert worker_main.serve(RUNTIME, "native-frames") == 0
     frame = next(item for item in outputs if item.get("kind") == "native_call")
     assert frame == {"id": "call", "kind": "native_call", "trace_id": "trc_daemon", "name": "OpenCapture",
                      "phase": "enter", "ts_ms": frame["ts_ms"]}

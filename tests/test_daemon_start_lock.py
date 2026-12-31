@@ -233,7 +233,7 @@ def _line(process, timeout=20):
 
 def _stop_forensics(context):
     """What the OS reports about a daemon whose stop could not be confirmed."""
-    from gpu_tool.daemon import state as daemon_state
+    from gpu_tool import daemon_state
     from gpu_tool.platform import process
     try:
         state = daemon_state.load_state(context)

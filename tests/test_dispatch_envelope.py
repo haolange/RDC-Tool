@@ -4,15 +4,16 @@ import asyncio
 
 import pytest
 
-from gpu_tool.runtime import dispatch, envelope, routing
-from gpu_tool.runtime.live_state import ExecutionContext
+from gpu_tool.backends.renderdoc import worker
+from gpu_tool.core import dispatch, envelope, routing
+from gpu_tool.core.worker_state import ExecutionContext
 
 
 def _execute_returning(monkeypatch, outcome: object, operation: str = "test.result", **context) -> dict:
-    async def route(name: str, args: dict) -> object:
+    async def route(runtime: object, name: str, args: dict) -> object:
         return outcome
     monkeypatch.setattr(routing, "route", route)
-    return asyncio.run(dispatch._execute(operation, {}, ExecutionContext(**context)))
+    return asyncio.run(dispatch._execute(worker.RUNTIME, operation, {}, ExecutionContext(**context)))
 
 
 def test_success_metadata_survives_but_cannot_override_envelope_fields(monkeypatch) -> None:

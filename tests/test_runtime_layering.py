@@ -1,40 +1,84 @@
-"""Structure of gpu_tool/runtime: dependencies point down, routing covers the catalog exactly."""
+"""Structure of gpu_tool: every layer depends only on layers below it, and routing covers the catalog exactly."""
 from __future__ import annotations
 
 import ast
 import inspect
 from pathlib import Path
 
-from gpu_tool.operation_definitions import OPERATIONS
-from gpu_tool.runtime import routing
+import pytest
+
+from gpu_tool.backends import tools, workers
+from gpu_tool.backends.renderdoc import worker as renderdoc_worker
+from gpu_tool.core.definitions import OPERATIONS
+from gpu_tool.core.operations import artifact, session, system
 
 ROOT = Path(__file__).resolve().parents[1] / "gpu_tool"
-RUNTIME = ROOT / "runtime"
-# The replay services restore and probe each other; this is the one cycle the runtime allows.
+# From the public surface down. Whatever is not listed is a base module that anything may use.
+LAYERS = [{"cli", "cli_batch", "sdk"}, {"daemon"}, {"backends"}, {"native"}, {"host"}, {"core"}]
+BASE = len(LAYERS)
+# The replay services restore and probe each other; this is the one cycle allowed.
 REPLAY_SERVICES = {"replay_access", "session_recovery", "shader_patches", "truth_matrix", "visual_target"}
-TOP = {"routing", "dispatch", "worker_main"}
+
+
+def _sources() -> list[Path]:
+    return [path for path in sorted(ROOT.rglob("*.py")) if "__pycache__" not in path.parts]
 
 
 def _module(path: Path) -> str:
-    return path.relative_to(RUNTIME).with_suffix("").as_posix().replace("/", ".")
+    parts = path.relative_to(ROOT.parent).with_suffix("").parts
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
-def _runtime_imports(path: Path) -> set[str]:
-    """Runtime modules imported at module level (function-local imports are deliberate re-entries)."""
+MODULES = {_module(path): path for path in _sources()}
+
+
+def _imports(path: Path, *, module_level: bool = False) -> set[str]:
+    """Every gpu_tool module and every other top-level module a source file imports."""
+    tree = ast.parse(path.read_text(encoding="utf-8-sig"))
     found = set()
-    for node in ast.parse(path.read_text(encoding="utf-8")).body:
-        if isinstance(node, ast.ImportFrom) and node.module == "gpu_tool.runtime":
+    for node in tree.body if module_level else ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            source = node.module or ""
+            submodules = {f"{source}.{alias.name}" for alias in node.names} & set(MODULES)
+            found |= submodules
+            if not submodules or len(submodules) < len(node.names):
+                found.add(source)
+        elif isinstance(node, ast.Import):
             found |= {alias.name for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module == "gpu_tool.runtime.operations":
-            found |= {f"operations.{alias.name}" for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("gpu_tool.runtime."):
-            found.add(node.module.removeprefix("gpu_tool.runtime."))
-    return found
+    return found - {"gpu_tool"}
 
 
-def _graph() -> dict[str, set[str]]:
-    return {_module(path): _runtime_imports(path)
-            for path in [*RUNTIME.glob("*.py"), *RUNTIME.glob("operations/*.py")] if path.name != "__init__.py"}
+def _layer(module: str) -> int:
+    area = module.split(".")[1]
+    return next((index for index, areas in enumerate(LAYERS) if area in areas), BASE)
+
+
+def _in(area: str) -> list[tuple[str, set[str]]]:
+    return [(module, _imports(path)) for module, path in MODULES.items() if module.startswith(f"gpu_tool.{area}")]
+
+
+@pytest.mark.parametrize("module", [module for module in MODULES if module != "gpu_tool"])
+def test_imports_point_down(module):
+    upward = {name for name in _imports(MODULES[module])
+              if name.startswith("gpu_tool.") and _layer(name) < _layer(module)}
+    assert not upward, f"{module} imports {sorted(upward)}"
+
+
+def test_hosts_and_the_daemon_know_no_vendor():
+    for module, imports in [*_in("host"), *_in("daemon.")]:
+        vendor = {name for name in imports if name.startswith(("gpu_tool.native", "gpu_tool.backends."))}
+        assert vendor <= {"gpu_tool.backends.workers"}, module
+
+
+def test_native_access_stays_usable_without_the_unified_model():
+    for module, imports in _in("native"):
+        unified = {name for name in imports if name.startswith("gpu_tool.core")}
+        assert unified <= {"gpu_tool.errors", "gpu_tool.coerce"}, module
+
+
+def test_only_native_access_hosts_and_the_platform_touch_processes_and_libraries():
+    for module, imports in [*_in("backends"), *_in("core")]:
+        assert not imports & {"ctypes", "multiprocessing", "subprocess"}, module
 
 
 def _cycles(graph: dict[str, set[str]]) -> list[set[str]]:
@@ -69,51 +113,65 @@ def _cycles(graph: dict[str, set[str]]) -> list[set[str]]:
 
 
 def test_only_the_replay_services_form_a_cycle():
-    assert _cycles(_graph()) == [REPLAY_SERVICES]
+    # Imports inside a function are deliberate re-entries.
+    graph = {module: _imports(path, module_level=True) & set(MODULES) for module, path in MODULES.items()}
+    packages = {module for module, path in MODULES.items() if path.name == "__init__.py"}
+    graph = {module: targets - packages for module, targets in graph.items() if module not in packages}
+    assert _cycles(graph) == [{f"gpu_tool.backends.renderdoc.{name}" for name in REPLAY_SERVICES}]
 
 
-def test_services_never_import_operations_or_the_dispatch_layer():
-    for module, imports in _graph().items():
-        if module.startswith("operations.") or module in TOP:
+def test_services_never_import_operations():
+    for module, imports in [*_in("backends"), *_in("core")]:
+        if ".operations" in module or module in {"gpu_tool.backends.renderdoc.worker", "gpu_tool.backends.tools"}:
             continue
-        upward = {name for name in imports if name.startswith("operations.") or name in TOP}
-        assert not upward, f"{module} imports {sorted(upward)}"
+        assert not {name for name in imports if ".operations." in name}, module
 
 
-def _is_runtime(module: str) -> bool:
-    return module == "gpu_tool.runtime" or module.startswith("gpu_tool.runtime.")
+def _handled_actions(module) -> set[str]:
+    handled = set()
+    for node in ast.walk(ast.parse(Path(module.__file__).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Compare) and isinstance(node.left, ast.Name) and node.left.id == "action":
+            for op, value in zip(node.ops, node.comparators):
+                if isinstance(op, ast.Eq) and isinstance(value, ast.Constant):
+                    handled.add(value.value)
+                elif isinstance(op, ast.In) and isinstance(value, (ast.Set, ast.Tuple, ast.List)):
+                    handled |= {item.value for item in value.elts if isinstance(item, ast.Constant)}
+    return handled
 
 
-def test_code_outside_the_runtime_does_not_import_it():
-    for path in ROOT.rglob("*.py"):
-        if path.is_relative_to(RUNTIME) or "__pycache__" in path.parts:
-            continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
-            if isinstance(node, ast.ImportFrom):
-                assert not _is_runtime(node.module or ""), path
-            elif isinstance(node, ast.Import):
-                assert not any(_is_runtime(alias.name) for alias in node.names), path
-
-
-def test_every_catalog_namespace_routes_to_a_dispatching_module():
-    namespaces = {operation["name"].split(".")[0] for operation in OPERATIONS}
-    assert set(routing.OPERATION_MODULES) == namespaces
-    for module in routing.OPERATION_MODULES.values():
-        assert inspect.iscoroutinefunction(module.dispatch), module.__name__
-
-
-def test_each_namespace_handles_exactly_its_catalog_actions():
+def _catalog() -> dict[str, set[str]]:
     catalog: dict[str, set[str]] = {}
     for operation in OPERATIONS:
         namespace, action = operation["name"].split(".")
         catalog.setdefault(namespace, set()).add(action)
-    for namespace, module in routing.OPERATION_MODULES.items():
-        handled = set()
-        for node in ast.walk(ast.parse(Path(module.__file__).read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Compare) and isinstance(node.left, ast.Name) and node.left.id == "action":
-                for op, value in zip(node.ops, node.comparators):
-                    if isinstance(op, ast.Eq) and isinstance(value, ast.Constant):
-                        handled.add(value.value)
-                    elif isinstance(op, ast.In) and isinstance(value, (ast.Set, ast.Tuple, ast.List)):
-                        handled |= {item.value for item in value.elts if isinstance(item, ast.Constant)}
+    return catalog
+
+
+def test_each_namespace_handles_exactly_its_catalog_actions():
+    # RenderDoc's session and system modules handle what needs a replay and delegate the rest to core.
+    shared = {"session": session, "system": system}
+    catalog = _catalog()
+    assert set(renderdoc_worker.RUNTIME.modules) == set(catalog)
+    for namespace, module in renderdoc_worker.RUNTIME.modules.items():
+        assert inspect.iscoroutinefunction(module.dispatch), module.__name__
+        handled = _handled_actions(module) | (_handled_actions(shared[namespace]) if namespace in shared else set())
         assert handled == catalog[namespace], namespace
+
+
+@pytest.mark.parametrize("missing", ["", "no library"])
+def test_every_operation_is_routed_to_a_worker_that_handles_it(monkeypatch, missing):
+    monkeypatch.setattr(workers, "renderdoc_missing", lambda: missing)
+    core = {"artifact": _handled_actions(artifact), "session": _handled_actions(session), "system": _handled_actions(system)}
+    assert set(tools.RUNTIME.modules) == set(core)
+    refused = set()
+    for operation in OPERATIONS:
+        namespace, action = operation["name"].split(".")
+        try:
+            spec = workers.route(operation["name"])
+        except workers.BackendUnavailable:
+            refused.add(operation["name"])
+            continue
+        assert spec is workers.RENDERDOC or action in core[namespace], operation["name"]
+        assert not (missing and spec is workers.RENDERDOC), operation["name"]
+    assert bool(refused) is bool(missing)
+    assert not {name for name in refused if name.startswith("artifact.")}

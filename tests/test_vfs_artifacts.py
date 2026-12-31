@@ -8,17 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from gpu_tool import operation_arguments
+from gpu_tool.backends.renderdoc import live_state, observation, worker
 from gpu_tool.config import GpuToolConfig
-from gpu_tool.runtime import (
-    artifact_index,
-    dispatch,
-    envelope,
-    live_state,
-    observation,
-)
+from gpu_tool.core import artifact_index, envelope, operation_arguments, worker_state
+from gpu_tool.core.artifact_store import ArtifactStore
 from gpu_tool.runtime_state import default_context_state
-from gpu_tool.utils.artifact_store import ArtifactStore
 
 
 @pytest.fixture
@@ -28,19 +22,19 @@ def artifact_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     state = default_context_state("default")
     state["sessions"] = {sid: {"session_id": sid} for sid in ("sess_a", "sess_b")}
     state["current_session_id"] = "sess_a"
-    runtime.context_states["default"] = state
+    monkeypatch.setattr(worker_state, "context_states", {"default": state})
     runtime.hydrated_contexts.add("default")
     store = ArtifactStore(tmp_path / "store")
     store.root.mkdir()
     monkeypatch.setattr(live_state, "_runtime", runtime)
     monkeypatch.setattr(live_state, "_runtime_bootstrapped", True)
-    monkeypatch.setattr(live_state, "_artifact_store", store)
-    monkeypatch.setattr(live_state, "_config", GpuToolConfig())
+    monkeypatch.setattr(worker_state, "artifact_store", store)
+    monkeypatch.setattr(worker_state, "config", GpuToolConfig())
     return runtime, store
 
 
 def call(operation: str, args: dict) -> dict:
-    return asyncio.run(dispatch.dispatch_operation(operation, args, transport="test", context_id="default"))
+    return asyncio.run(worker.dispatch_operation(operation, args, transport="test", context_id="default"))
 
 
 def seed(store: ArtifactStore, path: Path, session_id: str) -> None:
@@ -69,8 +63,8 @@ def test_artifacts_listing_without_session_matches_global_util(artifact_runtime,
     a, b = tmp_path / "outside" / "a.png", store.root / "ab" / "cd" / "blob"
     seed(store, a, "sess_a")
     seed(store, b, "sess_b")
-    runtime.context_states["default"]["current_session_id"] = ""
-    runtime.context_states["default"]["sessions"] = {}
+    worker_state.context_states["default"]["current_session_id"] = ""
+    worker_state.context_states["default"]["sessions"] = {}
     listing = call("vfs.ls", {"path": "/artifacts"})
     direct = call("artifact.list", {})
     assert paths(listing) == {str(a), str(b)}
@@ -127,7 +121,7 @@ def test_index_does_not_guess_historical_ownership(artifact_runtime, tmp_path: P
     runtime, _ = artifact_runtime
     image = tmp_path / "historical.png"
     image.write_bytes(b"old")
-    runtime.context_snapshots["default"] = {"last_artifacts": [{"path": str(image), "type": "image"}]}
+    worker_state.context_snapshots["default"] = {"last_artifacts": [{"path": str(image), "type": "image"}]}
     assert paths(call("vfs.ls", {"path": "/artifacts"})) == {str(image)}
     assert paths(call("vfs.ls", {"path": "/artifacts", "session_id": "sess_a"})) == set()
 
@@ -180,7 +174,7 @@ def test_concurrent_processes_preserve_both_ownership_records(artifact_runtime, 
     images = [tmp_path / "a.png", tmp_path / "b.png"]
     for image in images:
         image.write_bytes(image.name.encode())
-    code = ("from pathlib import Path; import sys; from gpu_tool.runtime import artifact_index; "
+    code = ("from pathlib import Path; import sys; from gpu_tool.core import artifact_index; "
             "artifact_index.record_outputs({'image_path': sys.argv[1]}, store_root=Path(sys.argv[2]), "
             "context_id='default', session_id=sys.argv[3])")
     processes = [subprocess.Popen([sys.executable, "-B", "-c", code, str(image), str(store.root), sid],

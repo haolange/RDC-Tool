@@ -6,7 +6,7 @@
 
 | 脚本 | 作用 |
 |---|---|
-| `generate_tool_reference.py` | 从 `gpu_tool/operation_definitions.py` 生成 `docs/tool-reference.md`；`--check` 只校验是否最新 |
+| `generate_tool_reference.py` | 从 `gpu_tool/core/definitions/` 生成 `docs/tool-reference.md`；`--check` 只校验是否最新 |
 | `check_markdown_health.py` | 检查 Markdown 编码、BOM、乱码与必需文档 |
 | `check_identity.py` | 检查产品名、命令名与历史身份残留 |
 | `release_gate.py` | 发布前的源码、仓库运行库与公开 CLI 门禁；`--require-smoke-reports`、`--require-release-package` 用于正式发布 |

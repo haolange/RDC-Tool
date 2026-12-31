@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from gpu_tool.core import render_service
-from gpu_tool.core import replay_facts
-from gpu_tool.runtime import live_state, renderdoc_api, replay_access, texture_export, truth_matrix
-from gpu_tool.runtime.operations import texture as texture_ops
+from gpu_tool.backends.renderdoc import live_state, replay_access, texture_export, truth_matrix
+from gpu_tool.backends.renderdoc.operations import texture as texture_ops
+from gpu_tool.core import worker_state
+from gpu_tool.native.renderdoc import render_service, renderdoc_api, replay_facts
 
 
 def _setup(monkeypatch, tmp_path, view_name, *, shader_resource=False):
@@ -47,7 +47,7 @@ def _setup(monkeypatch, tmp_path, view_name, *, shader_resource=False):
     monkeypatch.setattr(truth_matrix, "_event_truth_metadata", truth)
     monkeypatch.setattr(live_state, "_render_service", render_service.RenderService())
     monkeypatch.setattr(live_state, "_session_manager", SimpleNamespace(get_controller=lambda session: controller))
-    monkeypatch.setattr(live_state, "_artifact_store", SimpleNamespace(store=store, get_path=lambda _: tmp_path / "region.npz"))
+    monkeypatch.setattr(worker_state, "artifact_store", SimpleNamespace(store=store, get_path=lambda _: tmp_path / "region.npz"))
     return controller, texture, rd, calls, saved
 
 
@@ -133,7 +133,7 @@ def test_texture_decode_failure_restores_event_and_returns_qualified_error(monke
     monkeypatch.setattr(replay_access, "_ensure_event", ensure)
     monkeypatch.setattr(replay_access, "_resolve_texture_id", resolve)
     monkeypatch.setattr(replay_access, "_active_event", lambda session: active["event"])
-    monkeypatch.setattr(live_state, "_runtime_context_id", lambda: "context")
+    monkeypatch.setattr(worker_state, "current_context_id", lambda: "context")
     monkeypatch.setattr(live_state, "_render_service", SimpleNamespace(read_texture_array=fail))
     result = asyncio.run(texture_ops.dispatch(action, {
         "session_id": "session", "event_id": 42, **extra}))

@@ -8,14 +8,13 @@ import subprocess
 import pytest
 
 from gpu_tool import cli
-from gpu_tool.daemon import client as daemon_client
-from gpu_tool.daemon import server as daemon_server
-from gpu_tool.daemon.state import state_path
+from gpu_tool.daemon import client as daemon_client, server as daemon_server
+from gpu_tool.daemon_state import state_path
+from gpu_tool.host.worker_state import worker_state_path
 from gpu_tool.io_utils import atomic_write_json
 from gpu_tool.platform import process
 from gpu_tool.platform.ipc import Endpoint
 from gpu_tool.runtime_state import context_state_path, save_context_state
-from gpu_tool.runtime_worker_state import worker_state_path
 
 CONTEXT = "status-read-only"
 WORKER_EXIT = {"pid": 4242, "birth": "gone", "reason": "no_progress", "trace_id": "trc_dead",
@@ -36,9 +35,9 @@ def recorded_context():
         "birth": "linux-start-ticks:gone:1", "started_at": "2026-11-26T00:00:00+00:00",
         "active_operation": {"operation": "shader_debug.run_to", "stage": "stepping", "request_id": "req-dead"},
         "worker_lifecycle": [{"event": "exited", "reason": "no_progress", "pid": 4242}]})
-    atomic_write_json(worker_state_path(CONTEXT), {"context_id": CONTEXT, "running": True, "pid": 999998,
+    atomic_write_json(worker_state_path("renderdoc", CONTEXT), {"context_id": CONTEXT, "running": True, "pid": 999998,
                                                     "birth": "linux-start-ticks:gone:2"})
-    paths = [state_path(CONTEXT), context_state_path(CONTEXT), worker_state_path(CONTEXT)]
+    paths = [state_path(CONTEXT), context_state_path(CONTEXT), worker_state_path("renderdoc", CONTEXT)]
     yield paths
     for path in paths:
         path.unlink(missing_ok=True)
@@ -59,7 +58,8 @@ def test_status_without_a_daemon_reads_recorded_state_and_probes_identities(monk
     data = payload["data"]
     assert data["source"] == "state_files"
     assert data["daemon"]["state"] == "exited" and data["daemon"]["pid"] == 999999
-    assert data["worker"]["state"] == "exited" and data["worker"]["pid"] == 999998
+    assert data["workers"]["renderdoc"]["state"] == "exited" and data["workers"]["renderdoc"]["pid"] == 999998
+    assert data["workers"]["tools"]["state"] == "absent"
     assert data["active_operation"]["request_id"] == "req-dead"
     assert data["worker_lifecycle"] == [{"event": "exited", "reason": "no_progress", "pid": 4242}]
     assert data["session_locator"] == {"rdc_path": "/captures/owned.rdc", "session_id": "sess-owned",
@@ -73,7 +73,7 @@ def test_status_without_a_daemon_reads_recorded_state_and_probes_identities(monk
 def test_daemon_status_neither_writes_state_nor_starts_a_worker(monkeypatch, recorded_context):
     daemon = daemon_server.DaemonRuntime(endpoint=Endpoint("fixture"), token="fixture", daemon_context=CONTEXT)
     monkeypatch.setattr(daemon, "_persist_state", lambda: pytest.fail("context status persisted daemon state"))
-    monkeypatch.setattr(daemon, "_ensure_worker", lambda: pytest.fail("context status started a worker"))
+    monkeypatch.setattr(daemon, "_ensure_worker", lambda spec: pytest.fail("context status started a worker"))
     daemon.state["active_operation"] = {"operation": "capture.open_replay", "stage": "opening",
                                         "native_call": {"name": "OpenCapture", "phase": "enter", "at_ms": 1}}
     daemon.state["worker_lifecycle"] = [{"event": "started", "pid": 7}]
@@ -83,7 +83,7 @@ def test_daemon_status_neither_writes_state_nor_starts_a_worker(monkeypatch, rec
     assert result["source"] == "daemon"
     assert result["daemon"] == {"state": "alive", "pid": os.getpid(), "start_generation": process.self_identity().birth,
                                 "started_at": daemon.state["started_at"], "last_activity_at": activity}
-    assert result["worker"]["state"] == "exited" and result["worker"]["pid"] == 999998
+    assert result["workers"]["renderdoc"]["state"] == "exited" and result["workers"]["renderdoc"]["pid"] == 999998
     assert result["active_operation"]["native_call"]["name"] == "OpenCapture"
     assert result["worker_lifecycle"] == [{"event": "started", "pid": 7}]
     assert result["queued_request_ids"] == []
@@ -110,7 +110,8 @@ def test_status_of_an_unknown_context_is_empty_and_creates_no_state(monkeypatch,
     args = cli._build_parser().parse_args(["--daemon-context", "never-used-context", "context", "status", "--json"])
     assert cli._cmd_context_status(args) == cli.EXIT_OK
     data = json.loads(capsys.readouterr().out)["data"]
-    assert data["daemon"]["state"] == "absent" and data["worker"]["state"] == "absent"
+    assert data["daemon"]["state"] == "absent"
+    assert {name: worker["state"] for name, worker in data["workers"].items()} == {"renderdoc": "absent", "tools": "absent"}
     assert data["sessions"] == []
     assert not state_path("never-used-context").exists()
     assert not context_state_path("never-used-context").exists()

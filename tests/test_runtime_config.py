@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import asyncio
 
-from gpu_tool.runtime import dispatch
+from gpu_tool.backends.renderdoc import worker
 
 
 def _call(operation, args):
-    return asyncio.run(dispatch.dispatch_operation(operation, args, transport="test"))
+    return asyncio.run(worker.dispatch_operation(operation, args, transport="test"))
 
 
 def test_set_config_rejects_unsupported_keys_instead_of_ignoring_them():

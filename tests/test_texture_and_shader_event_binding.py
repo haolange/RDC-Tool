@@ -8,12 +8,21 @@ from types import SimpleNamespace
 import pytest
 import numpy as np
 
-from gpu_tool.core import replay_facts
-from gpu_tool.core.errors import CoreError
-from gpu_tool.core.patch_engine import PatchEngine
-from gpu_tool.runtime import artifact_payloads, context_records, live_state, pixel_trace, renderdoc_api, replay_access, shader_values, texture_export, truth_matrix, visual_target
-from gpu_tool.runtime.operations import shader as shader_ops
-from gpu_tool.runtime.operations import texture as texture_ops
+from gpu_tool.backends.renderdoc import (
+    artifact_payloads,
+    context_records,
+    live_state,
+    pixel_trace,
+    replay_access,
+    texture_export,
+    truth_matrix,
+    visual_target,
+)
+from gpu_tool.backends.renderdoc.operations import shader as shader_ops, texture as texture_ops
+from gpu_tool.core import worker_state
+from gpu_tool.errors import CoreError
+from gpu_tool.native.renderdoc import renderdoc_api, replay_facts, shader_values
+from gpu_tool.native.renderdoc.patch_engine import PatchEngine
 
 pytestmark = pytest.mark.usefixtures("fake_renderdoc")
 
@@ -242,7 +251,7 @@ def test_region_values_stats_describe_exported_stride_samples(monkeypatch: pytes
     monkeypatch.setattr(replay_access, "_ensure_event", _fake_ensure_event)
     monkeypatch.setattr(replay_access, "_resolve_texture_id", _fake_resolve_texture_id)
     monkeypatch.setattr(truth_matrix, "_event_truth_metadata", _fake_event_truth_metadata)
-    monkeypatch.setattr(live_state, "_artifact_store", SimpleNamespace(store=_fake_store, get_path=lambda sha: artifact_path))
+    monkeypatch.setattr(worker_state, "artifact_store", SimpleNamespace(store=_fake_store, get_path=lambda sha: artifact_path))
     live_state._session_manager = SimpleNamespace()
     live_state._render_service = SimpleNamespace(read_texture_array=_fake_read_texture_array)
 
@@ -501,7 +510,7 @@ def test_pixel_history_rejects_invalid_vulkan_attachment_and_restores_entry(monk
     monkeypatch.setattr(replay_access, "_active_event", lambda session_id: active["event"])
     monkeypatch.setattr(replay_access, "_resolve_texture_id", resolve_texture)
     monkeypatch.setattr(renderdoc_api, "_get_rd", lambda: SimpleNamespace(Subresource=SimpleNamespace))
-    monkeypatch.setattr(live_state, "_runtime_context_id", lambda: "owned-context")
+    monkeypatch.setattr(worker_state, "current_context_id", lambda: "owned-context")
     monkeypatch.setattr(replay_facts, "pixel_history_input_attachment_conflict", lambda *args: (7, 0x10))
     monkeypatch.setattr(pixel_trace, "_pixel_history_raw", forbidden_native_call)
     monkeypatch.setattr(live_state, "_render_service", object())
@@ -971,7 +980,7 @@ def test_constant_buffer_failure_restores_original_event_without_success(monkeyp
     async def buffers(*args, **kwargs):
         return [] if failure == "slot" else [{"contents": [], "flattened_contents": {}}]
     monkeypatch.setattr(replay_access, "_active_event", lambda _: active[0])
-    monkeypatch.setattr(live_state, "_runtime_context_id", lambda: "owned-context")
+    monkeypatch.setattr(worker_state, "current_context_id", lambda: "owned-context")
     monkeypatch.setattr(replay_access, "_ensure_event", ensure)
     monkeypatch.setattr(renderdoc_api, "_offload", offload)
     monkeypatch.setattr(replay_access, "_get_controller", controller)
@@ -1018,7 +1027,7 @@ def test_region_inline_view_matches_full_export_and_bound(monkeypatch, tmp_path,
     monkeypatch.setattr(replay_access, "_resolve_texture_id", resolve)
     monkeypatch.setattr(truth_matrix, "_event_truth_metadata", truth)
     monkeypatch.setattr(live_state, "_render_service", SimpleNamespace(read_texture_array=read))
-    monkeypatch.setattr(live_state, "_artifact_store", SimpleNamespace(store=store, get_path=lambda _: tmp_path / "region.npz"))
+    monkeypatch.setattr(worker_state, "artifact_store", SimpleNamespace(store=store, get_path=lambda _: tmp_path / "region.npz"))
     result = asyncio.run(texture_ops.dispatch("get_region_values", {
         "session_id": "session", "event_id": 9, "texture_id": "texture",
         "rect": {"x": 3, "y": 5, "w": shape[1], "h": shape[0]}, "stride": stride, "as_type": value_type,
@@ -1060,7 +1069,7 @@ def test_region_inline_nonfinite_values_remain_explicit_and_channel_stats_finite
     monkeypatch.setattr(replay_access, "_resolve_texture_id", resolve)
     monkeypatch.setattr(truth_matrix, "_event_truth_metadata", truth)
     monkeypatch.setattr(live_state, "_render_service", SimpleNamespace(read_texture_array=read))
-    monkeypatch.setattr(live_state, "_artifact_store", SimpleNamespace(store=store, get_path=lambda _: tmp_path / "region.npz"))
+    monkeypatch.setattr(worker_state, "artifact_store", SimpleNamespace(store=store, get_path=lambda _: tmp_path / "region.npz"))
     args = {"session_id": "session", "event_id": 9, "texture_id": "texture", "rect": {"x": 0, "y": 0, "w": 2, "h": 1}}
     result = asyncio.run(texture_ops.dispatch("get_region_values", args))
     assert result.data['values'] == [[["NaN", "Infinity", "-Infinity", 1.0], ["NaN", 2.0, 3.0, 1.0]]]

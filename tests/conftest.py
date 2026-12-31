@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.core import context_store, worker_state
 from gpu_tool.platform import host as platform_host
 from gpu_tool.runtime_paths import cli_runtime_dir
 from gpu_tool.runtime_state import clear_context_state
@@ -50,6 +51,15 @@ def pin_host(monkeypatch):
     def pin(target: str) -> None:
         monkeypatch.setattr(platform_host, "host_target", lambda: target)
     return pin
+
+
+@pytest.fixture(autouse=True)
+def _isolate_worker_state(monkeypatch) -> None:
+    """Each test starts with the empty in-process state of a fresh worker."""
+    for name in ("config", "config_overrides", "logs", "context_states", "context_snapshots"):
+        monkeypatch.setattr(worker_state, name, type(getattr(worker_state, name))())
+    monkeypatch.setattr(worker_state, "artifact_store", None)
+    monkeypatch.setattr(context_store, "_seen_files", {})
 
 
 @pytest.fixture(autouse=True)

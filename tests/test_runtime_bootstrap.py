@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from gpu_tool.runtime_bootstrap import bootstrap_renderdoc_runtime
+from gpu_tool.native.renderdoc.library import bootstrap_renderdoc_runtime
 from gpu_tool.runtime_paths import binaries_root, binding_module_path, pymodules_dir
 
 

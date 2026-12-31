@@ -3,6 +3,9 @@
 ## 2.0.0 — 未发布
 
 - RDC-Tool 更名为 GPU Tool，命令、包、环境变量与全部操作名一次性改名，不保留别名；调用方按 [工具参考](tool-reference.md) 改用新名字。升级时先用旧版 CLI 停止其 daemon，再安装 2.0.0。
+- 每个 daemon 按 backend 使用独立的 worker 进程：回放崩溃不影响产物、context 与外部工具操作，反之亦然。`context status` 的 `worker` 字段改为 `workers`。
+- 没有 RenderDoc 运行库的主机可以使用不需要回放的操作，其余操作返回 `backend_unavailable`。
+- 回放 worker 意外退出后，可以用 `capture.close_replay` 或 `context clear` 正常收尾并重新打开 capture。
 
 ## 1.3.1 — Windows x64
 

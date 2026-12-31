@@ -14,21 +14,22 @@ VFS、facade 命令、`diff pipeline` 或 `assert pipeline` 报告 `session_requ
 
 `session.clear_context` 返回 `context_cleanup_failed`：读取 `details.cleanup_reason_code` 与 `details.cleanup_errors`。session、连接或重启后过期 remote 的清理失败会保留 context；不要删除状态文件，也不要先停 daemon。Android helper 记录的 `owned_pids` 必须与当前进程一致才可停止；旧快照没有该证明且进程仍在时保持隔离。确认原 helper 已退出后，仍须让 Tool 验证并移除自己创建的 ADB forward，再取得成功的 `clear_context` 与 `daemon stop` 回执。
 
-worker 退出后的 `requires_restart` 会话只有在旧 worker 退出身份可核实、没有活动 replacement 且远程归属可确认时才允许继续清理。原生清理失败时保留会话和未确认的句柄；不要把重试或进程身份不可读当作释放证明。
+worker 退出后的 `requires_restart` 会话只有在旧 worker 退出身份可核实时才可清理：本地回放随进程一起结束，`capture.close_replay` 或 `session.clear_context` 直接移除记录；远端回放还要求没有活动 replacement，并且远程归属可确认。原生清理失败时保留会话和未确认的句柄；不要把重试或进程身份不可读当作释放证明。
 
 ### 操作卡住、取消与 worker 丢失
 
 操作没有固定时长上限，只有无进展预算（默认 300 秒，见[公共契约](public-contract.md#execution-budget)）。正在报告进度或原生调用帧的慢操作不会被判为卡住；用 `call … --progress-stream` 可以在 stderr 上看到 progress、native_call 与 heartbeat 帧。宿主不应再在外层套一个固定进程超时，判断 daemon 是否仍在服务看心跳即可。
 
-- `worker_stuck`，`reason=no_progress`：在预算内没有任何帧，worker 已在打印栈之后被终止。读取 `details.stack_log.tail`（从栈转储开始，完整内容在 `details.stack_log.path` 指向的 `worker.log`）与 `details.last_progress.native_call` 定位卡在哪个原生调用。`details.replay_requires_restart=true` 时，所属回放已隔离为 `requires_restart`：先用 `gpu-tool context status --json` 核对 `sessions[].recovery.worker_exit`，再关闭并重新打开 capture。若同一个原生调用在真实数据上确实需要更久，对该请求调大 `--no-progress-ms`（上限 3600000），不要重试同一请求来“碰运气”。
+- `worker_stuck`，`reason=no_progress`：在预算内没有任何帧，worker 已在打印栈之后被终止。读取 `details.stack_log.tail`（从栈转储开始，完整内容在 `details.stack_log.path` 指向的日志中）与 `details.last_progress.native_call` 定位卡在哪个原生调用。`details.replay_requires_restart=true` 时，所属回放已隔离为 `requires_restart`：先用 `gpu-tool context status --json` 核对 `sessions[].recovery.worker_exit`，再关闭并重新打开 capture。若同一个原生调用在真实数据上确实需要更久，对该请求调大 `--no-progress-ms`（上限 3600000），不要重试同一请求来“碰运气”。
 - `worker_stuck`，`reason=cancel_unsettled`：取消后 10 秒内运行中的原生调用仍未返回，worker 已被终止；按上一条恢复。
 - `worker_lost`：worker 在回复前退出，`stack_log.tail` 中通常有致命信号的 Python 栈。`worker_request_failed`：帧无效、请求无法送达或 worker 自身报错。两者都是未知结果，daemon 从不重新提交；按上文核对后再决定是否重开。
+- `backend_unavailable`：本机没有安装执行该操作的 backend，操作未执行。运行 `gpu-tool --json doctor` 查看缺失的文件；不需要回放的操作不受影响。
 - `operation_cancelled`：请求按调用方要求取消。`outcome=not_started` 表示从未开始；`outcome=cancelled` 表示在原生调用边界停下，已完成的原生调用不回滚，worker 与回放继续可用。
 - `daemon_lost` / `daemon_unresponsive`：CLI 与 daemon 的连接中断或 daemon 停止发送心跳。结果未知；用只读的 `context status` 查看 daemon、worker 与活动请求的实际状态，它不会启动任何进程。
 
 取消运行中的请求用 `gpu-tool daemon cancel --request-id <id>`（id 即 `call --request-id` 传入的值），回执的 `outcome` 说明请求的实际结局。不要通过结束 CLI 进程来取消：daemon 会继续执行该请求并占用执行锁。
 
-daemon 与 worker 的有界日志分别是运行目录中的 `daemon.log`（非 `default` context 为 `daemon_<context>.log`）与 worker 状态目录中的 `worker.log`（`worker_<context>.log`），各保留当前文件与一代轮转。
+daemon 与 worker 的有界日志分别是运行目录中的 `daemon.log`（非 `default` context 为 `daemon_<context>.log`）与 worker 状态目录中的 `worker_renderdoc.log`、`worker_tools.log`（其他 context 为 `worker_<名称>_<context>.log`），各保留当前文件与一代轮转。
 
 ## Daemon 启动与状态锁
 

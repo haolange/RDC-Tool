@@ -6,7 +6,7 @@ from pathlib import Path
 
 from conftest import DEFAULT_FIXTURE_DEVICES
 from scripts.generate_tool_reference import generate_tool_reference
-from gpu_tool.runtime_catalog import catalog_payload
+from gpu_tool.core.catalog import catalog_payload
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -6,31 +6,32 @@ from pathlib import Path
 
 import pytest
 
+from gpu_tool.backends.renderdoc import live_state, worker
 from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.core import worker_state
 from gpu_tool.runtime_state import clear_context_state
-from gpu_tool.runtime import dispatch, live_state
 
 
 @pytest.fixture(autouse=True)
 def _reset_runtime_state() -> None:
     original_captures = dict(live_state._runtime.captures)
     original_replays = dict(live_state._runtime.replays)
-    original_context_snapshots = dict(live_state._runtime.context_snapshots)
-    original_context_states = dict(live_state._runtime.context_states)
+    original_context_snapshots = dict(worker_state.context_snapshots)
+    original_context_states = dict(worker_state.context_states)
     original_hydrated = set(live_state._runtime.hydrated_contexts)
-    original_logs = list(live_state._runtime.logs)
+    original_logs = list(worker_state.logs)
     original_session_manager = live_state._session_manager
     original_bootstrapped = live_state._runtime_bootstrapped
-    original_config = live_state._config
+    original_config = worker_state.config
     for context_id in ("default", "ctx-alpha"):
         clear_context_snapshot(context_id)
         clear_context_state(context_id)
     live_state._runtime.captures.clear()
     live_state._runtime.replays.clear()
-    live_state._runtime.context_snapshots.clear()
-    live_state._runtime.context_states.clear()
+    worker_state.context_snapshots.clear()
+    worker_state.context_states.clear()
     live_state._runtime.hydrated_contexts.clear()
-    live_state._runtime.logs.clear()
+    worker_state.logs.clear()
     try:
         yield
     finally:
@@ -39,18 +40,18 @@ def _reset_runtime_state() -> None:
             clear_context_state(context_id)
         live_state._runtime.captures = original_captures
         live_state._runtime.replays = original_replays
-        live_state._runtime.context_snapshots = original_context_snapshots
-        live_state._runtime.context_states = original_context_states
+        worker_state.context_snapshots = original_context_snapshots
+        worker_state.context_states = original_context_states
         live_state._runtime.hydrated_contexts = original_hydrated
-        live_state._runtime.logs = original_logs
+        worker_state.logs = original_logs
         live_state._session_manager = original_session_manager
         live_state._runtime_bootstrapped = original_bootstrapped
-        live_state._config = original_config
+        worker_state.config = original_config
 
 
 def test_context_lifecycle_tools_report_session_locators() -> None:
     created = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.create_context",
             {"new_context_id": "ctx-alpha"},
             transport="test",
@@ -60,7 +61,7 @@ def test_context_lifecycle_tools_report_session_locators() -> None:
     assert created["data"]["context_id"] == "ctx-alpha"
 
     updated = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.update_context",
             {"key": "notes", "value": "alpha-notes", "context_id": "ctx-alpha"},
             transport="test",
@@ -69,13 +70,13 @@ def test_context_lifecycle_tools_report_session_locators() -> None:
     assert updated["ok"] is True
     assert updated["data"]["notes"] == "alpha-notes"
 
-    default_snapshot = asyncio.run(dispatch.dispatch_operation("session.get_context", {}, transport="test"))
+    default_snapshot = asyncio.run(worker.dispatch_operation("session.get_context", {}, transport="test"))
     assert default_snapshot["ok"] is True
     assert default_snapshot["data"]["context_id"] == "default"
     assert default_snapshot["data"]["notes"] == ""
     assert default_snapshot["data"]["session_locator"] == {"rdc_path": "", "session_id": "", "frame_index": 0, "active_event_id": 0}
 
-    listed = asyncio.run(dispatch.dispatch_operation("session.list_contexts", {}, transport="test"))
+    listed = asyncio.run(worker.dispatch_operation("session.list_contexts", {}, transport="test"))
     assert listed["ok"] is True
     contexts = listed["data"]["contexts"]
     context_ids = {item["context_id"] for item in contexts}
@@ -83,7 +84,7 @@ def test_context_lifecycle_tools_report_session_locators() -> None:
     assert all("session_locator" in item for item in contexts)
 
     selected = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.get_context",
             {},
             transport="test",
@@ -95,7 +96,7 @@ def test_context_lifecycle_tools_report_session_locators() -> None:
     assert selected["data"]["notes"] == "alpha-notes"
 
     cleared = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "session.clear_context",
             {"target_context_id": "ctx-alpha"},
             transport="test",

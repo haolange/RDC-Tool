@@ -8,13 +8,13 @@
 
 | Batch | 依赖 | 状态 | 交付与验收 |
 |---|---|---|---|
-| B0 真实回放环境与基线 | 无 | 执行中 | Linux 候选从 `dde8822` 构建（源码摘要与发布回执一致），软件 Vulkan fixture 回放通过；多 pass 样例与错误变体待录制 |
-| B1 改名与重新分层 | B0 | 执行中 | 改名完成；五层目录与 `renderdoc`/`tools` 两个 worker 待完成 |
+| B0 真实回放环境与基线 | 无 | 通过 | Linux 候选从 `dde8822` 构建（源码摘要与发布回执一致），软件 Vulkan fixture 回放通过；多 pass 样例与 6 个错误变体已录制 |
+| B1 改名与重新分层 | B0 | 通过 | 改名完成；分层由层级测试守护；`renderdoc` 与 `tools` 两个 worker 在候选上真实验证：分别终止一个，另一个的进程与会话不变，丢失的回放可关闭后重开 |
 | B2 确定性计算 | B1 | 待执行 | Pass、Render Graph、资源版本、来源追溯、Capture Diff、Shader 指纹 |
 | B3 度量、设备与实验 | B1 | 待执行 | 测量条件、`metric.compare`、`device.*`、GPUPerfAPI/NvPerf 探测 |
 | B4 Python SDK 与 Native Access | B1 | 待执行 | `gpu_tool/sdk`、`gpu-tool run`、`native.*`、回放 workload |
 | B5 厂商 backend 与统一 Trace | B4 | 待执行 | Perfetto（Adreno/Mali）、Streamline、Nsight、Apple |
-| B6 RenderDoc fork EID label | B0 | 待执行 | Vulkan/D3D12 回放按 EID 发 label，默认关闭 |
+| B6 RenderDoc fork EID label | B0 | 待验证 | Vulkan/D3D12 回放按 EID 发 label，默认关闭。Vulkan 在 lavapipe 上用 API dump 确认 label 与 EID 一一对应；D3D12 只完成源码，需在 Windows 编译与核对 |
 | B9 收口与交接 | 以上全部 | 待执行 | 全量门禁、文档同步、清理与本地交接 |
 
 ## 阻塞与已知差距

@@ -1,4 +1,4 @@
-"""Context daemon: owns one context, its runtime worker and its authenticated endpoint."""
+"""Context daemon: owns one context, its worker processes and its authenticated endpoint."""
 
 from __future__ import annotations
 
@@ -15,22 +15,33 @@ from multiprocessing import AuthenticationError
 from typing import Any, Dict
 
 from gpu_tool import timeout_policy
+from gpu_tool.backends import workers
+from gpu_tool.backends.workers import BackendUnavailable
 from gpu_tool.context_snapshot import normalize_context_id
 from gpu_tool.core.contracts import canonical_error
-from gpu_tool.io_utils import rotating_log_handler
 from gpu_tool.daemon import context_status
 from gpu_tool.daemon.client import context_has_unreleased_resources, owner_lost_should_stop
-from gpu_tool.daemon.state import (
-    DEFAULT_IDLE_TIMEOUT_S, DEFAULT_LEASE_TIMEOUT_S, daemon_log_path, epoch_ms, iso_to_ms, normalize_timeout,
-    owner_process, process_identity, public_view, save_state, state_path, utc_now_iso,
+from gpu_tool.daemon_state import (
+    DEFAULT_IDLE_TIMEOUT_S,
+    DEFAULT_LEASE_TIMEOUT_S,
+    daemon_log_path,
+    epoch_ms,
+    iso_to_ms,
+    normalize_timeout,
+    owner_process,
+    process_identity,
+    public_view,
+    save_state,
+    state_path,
+    utc_now_iso,
 )
-from gpu_tool.daemon.ownership import OwnerLease
-from gpu_tool.daemon.worker import RequestCancelled, RuntimeWorkerProcess, WorkerFailure
+from gpu_tool.daemon_ownership import OwnerLease
+from gpu_tool.host.worker_process import RequestCancelled, WorkerFailure, WorkerProcess, WorkerSpec
+from gpu_tool.io_utils import rotating_log_handler
 from gpu_tool.platform import ipc, process
 from gpu_tool.platform.ipc import Endpoint
 from gpu_tool.progress import NativeCallFrame, ProgressEvent
 from gpu_tool.runtime_state import load_context_state, save_context_state
-from gpu_tool.runtime_worker_state import load_worker_state
 
 logger = logging.getLogger("gpu_tool.daemon")
 # Do not release an owner's kernel lock while this process is still alive,
@@ -41,7 +52,7 @@ WORKER_LIFECYCLE_LIMIT = 16
 # completion still gets a truthful receipt.
 _SETTLED_REQUEST_LIMIT = 32
 # A persisted worker exit keeps the head of its stack dump; the full tail stays
-# in worker.log and in the failing request's error envelope.
+# in the worker's log and in the failing request's error envelope.
 _PERSISTED_STACK_TAIL_CHARS = 2048
 
 
@@ -67,6 +78,7 @@ class _ClientChannel:
         self.state = "queued"
         self.trace_id = ""
         self.cancel_requested = threading.Event()
+        self.worker: WorkerProcess | None = None  # the worker running this request
         self.settled = threading.Event()
         self.receipt: Dict[str, Any] = {}
 
@@ -82,7 +94,7 @@ class _ClientChannel:
         elif code in {"worker_stuck", "worker_lost", "worker_request_failed"}:
             worker = details.get("worker") if isinstance(details.get("worker"), dict) else {}
             receipt["outcome"] = "terminated"
-            receipt["worker_exit"] = {"pid": worker.get("pid"), "start_generation": worker.get("start_generation"),
+            receipt["worker_exit"] = {"name": worker.get("name"), "pid": worker.get("pid"), "start_generation": worker.get("start_generation"),
                                       "reason": details.get("reason"),
                                       "exit_confirmed": bool(details.get("worker_exit_confirmed"))}
         else:
@@ -200,20 +212,13 @@ class DaemonRuntime:
             "capture_count": 0,
             "recovery_status": "idle",
             "backend": "local",
-            "worker": {
-                "running": False,
-                "pid": 0,
-                "birth": "",
-                "binaries_dir": "",
-                "pymodules_dir": "",
-                "source_manifest": "",
-            },
+            "workers": {},
         }
         self._listener = None
         self._stop_event = threading.Event()
         self._state_lock = threading.Lock()
         self._exec_lock = threading.Lock()
-        self._worker: RuntimeWorkerProcess | None = None
+        self._workers: Dict[str, WorkerProcess] = {}
         self._owner_lease: OwnerLease | None = None
         self._requests_lock = threading.Lock()
         self._requests: Dict[str, _ClientChannel] = {}
@@ -270,7 +275,6 @@ class DaemonRuntime:
             self._refresh_state_from_runtime_locked()
             payload = dict(self.state)
             payload["attached_clients"] = [dict(item) for item in payload.get("attached_clients", [])]
-            payload["worker"] = dict(payload.get("worker") or {})
         return payload
 
     def _context_status(self) -> Dict[str, Any]:
@@ -282,23 +286,18 @@ class DaemonRuntime:
                       "last_activity_at": str(self.state.get("last_activity_at") or "")}
             active = dict(self.state.get("active_operation") or {})
             lifecycle = [dict(item) for item in self.state.get("worker_lifecycle") or [] if isinstance(item, dict)]
-        worker = self._worker
-        if worker is not None and worker.is_running():
-            identity = worker.previous_identity()
-            worker_view = {"state": "alive", "pid": identity.pid, "start_generation": identity.birth}
-        elif worker is not None:
-            try:
-                identity = worker.previous_identity()
-            except RuntimeError:
-                identity = process.ProcessIdentity(0)
-            worker_view = context_status.probe_identity(identity.pid, identity.birth)
-        else:
-            worker_view = context_status.worker_from_state_file(self.daemon_context)
         with self._requests_lock:
             queued = [channel.request_id for channel in self._requests.values() if channel.state == "queued"]
         return {"ok": True, "result": {**context_status.report(
-            self.daemon_context, source="daemon", daemon=daemon, worker=worker_view, active_operation=active,
+            self.daemon_context, source="daemon", daemon=daemon, active_operation=active,
+            workers={spec.name: self._worker_view(spec) for spec in workers.WORKERS},
             worker_lifecycle=lifecycle), "queued_request_ids": queued}}
+
+    def _worker_view(self, spec: WorkerSpec) -> Dict[str, Any]:
+        worker = self._workers.get(spec.name)
+        if worker is None or not worker.is_running():
+            return context_status.recorded_worker_view(spec.name, self.daemon_context)
+        return context_status.probe_identity(worker.previous_identity())
 
     def _status_payload(self) -> Dict[str, Any]:
         state = self._snapshot_state()
@@ -306,11 +305,11 @@ class DaemonRuntime:
         return {"ok": True, "result": {"running": self.running, "state": public_view(state)}}
 
     def _stop(self) -> None:
-        if self._worker is not None:
+        for name, worker in self._workers.items():
             try:
-                self._worker.stop()
+                worker.stop()
             except Exception:
-                logger.exception("daemon context=%s worker stop failed", self.daemon_context)
+                logger.exception("daemon context=%s worker=%s stop failed", self.daemon_context, name)
                 return
         self.running = False
         self._stop_event.set()
@@ -405,24 +404,14 @@ class DaemonRuntime:
             else:
                 self.state[key] = str(value or "")
 
-    def _worker_snapshot_locked(self) -> Dict[str, Any]:
-        if self._worker is not None:
-            worker = dict(self._worker.snapshot())
-        else:
-            worker = dict(load_worker_state(self.daemon_context) or {})
-            identity = process_identity(worker.get("pid"), worker.get("birth"))
-            worker["running"] = bool(worker.get("running")) and identity.pid > 0 and process.is_alive(identity)
-            if not worker["running"]:
-                worker["pid"] = 0
-                worker["birth"] = ""
-        return {
-            "running": bool(worker.get("running")),
-            "pid": int(worker.get("pid") or 0),
-            "birth": str(worker.get("birth") or ""),
-            "binaries_dir": str(worker.get("binaries_dir") or ""),
-            "pymodules_dir": str(worker.get("pymodules_dir") or ""),
-            "source_manifest": str(worker.get("source_manifest") or ""),
-        }
+    def _worker_records(self) -> Dict[str, Dict[str, Any]]:
+        """The running workers, as the state file records them for whoever cleans up after this daemon."""
+        records = {}
+        for spec in workers.WORKERS:
+            view = self._worker_view(spec)
+            if view["state"] == "alive":
+                records[spec.name] = {"running": True, "pid": view["pid"], "birth": view["start_generation"]}
+        return records
 
     def _refresh_state_from_runtime_locked(self) -> None:
         context_state = load_context_state(self.daemon_context)
@@ -446,30 +435,31 @@ class DaemonRuntime:
         self.state["capture_count"] = len(context_state.get("captures", {}))
         self.state["recovery_status"] = str((context_state.get("recovery") or {}).get("status") or "idle")
         self.state["backend"] = str(context_state.get("backend") or "local")
-        self.state["worker"] = self._worker_snapshot_locked()
+        self.state["workers"] = self._worker_records()
 
-    def _record_worker_lifecycle(self, event: str, worker: process.ProcessIdentity, **facts: Any) -> None:
-        entry = {"event": event, "pid": worker.pid, "start_generation": worker.birth, "at_ms": epoch_ms(), **facts}
+    def _record_worker_lifecycle(self, event: str, name: str, identity: process.ProcessIdentity, **facts: Any) -> None:
+        entry = {"event": event, "worker": name, "pid": identity.pid, "start_generation": identity.birth,
+                 "at_ms": epoch_ms(), **facts}
         with self._state_lock:
             history = [item for item in self.state.get("worker_lifecycle") or [] if isinstance(item, dict)]
             self.state["worker_lifecycle"] = [*history, entry][-WORKER_LIFECYCLE_LIMIT:]
 
-    def _ensure_worker(self) -> RuntimeWorkerProcess:
-        if self._worker is None:
-            self._worker = RuntimeWorkerProcess(context_id=self.daemon_context)
-        if self._worker.is_running():
-            return self._worker
-        prior = self._worker.previous_identity()
+    def _ensure_worker(self, spec: WorkerSpec) -> WorkerProcess:
+        worker = self._workers.setdefault(spec.name, WorkerProcess(spec, context_id=self.daemon_context))
+        if worker.is_running():
+            return worker
+        prior = worker.previous_identity()
         if prior.pid and process.probe(prior) is not process.Liveness.EXITED:
             raise RuntimeError("Previous worker identity is still live or unavailable; preserve context for recovery")
-        # A request after a worker loss starts a fresh worker, but it never
-        # restores replay: persisted sessions stay requires_restart.
-        self._mark_replay_requires_restart(
-            "Replay worker changed; close and reopen the capture through its owning lifecycle", prior,
-            reason="previous_worker_exited")
-        self._worker.ensure_started()
-        self._record_worker_lifecycle("started", self._worker.previous_identity())
-        return self._worker
+        if spec.holds_sessions:
+            # A request after a worker loss starts a fresh worker, but it never
+            # restores replay: persisted sessions stay requires_restart.
+            self._mark_replay_requires_restart(
+                "Replay worker changed; close and reopen the capture through its owning lifecycle", prior,
+                reason="previous_worker_exited")
+        worker.ensure_started()
+        self._record_worker_lifecycle("started", spec.name, worker.previous_identity())
+        return worker
 
     def _mark_replay_requires_restart(self, message: str, exited_worker: process.ProcessIdentity | None = None, *,
                                       reason: str = "", trace_id: str = "", request_id: str = "",
@@ -502,22 +492,23 @@ class DaemonRuntime:
             save_context_state(state, self.daemon_context)
         return bool(sessions)
 
-    def _request_worker(self, method: str, params: Dict[str, Any], *, no_progress_s: float,
-                        frames: Any = None, cancelled: threading.Event | None = None) -> Dict[str, Any]:
+    def _request_worker(self, spec: WorkerSpec, method: str, params: Dict[str, Any], *, no_progress_s: float,
+                        channel: _ClientChannel) -> Dict[str, Any]:
         try:
-            worker = self._ensure_worker()
+            worker = self._ensure_worker(spec)
         except Exception as exc:
             raise WorkerUnavailable(str(exc)) from exc
-        request_id = str(params.get("request_id") or "")
+        channel.worker = worker
+        trace_id = str(params.get("trace_id") or "")
         try:
-            response = worker.request(method, params, no_progress_s=no_progress_s, frame_sink=frames or self,
-                                      **({"cancelled": cancelled} if cancelled is not None else {}))
+            response = worker.request(method, params, no_progress_s=no_progress_s,
+                                      frame_sink=_RequestFrames(self, channel), cancelled=channel.cancel_requested)
             if not bool(response.get("ok")):
                 error = response.get("error") if isinstance(response.get("error"), dict) else {}
                 raise WorkerFailure("worker_request_failed", "worker_error",
                                     str(error.get("message") or f"worker {method} failed"),
                                     worker=worker.previous_identity(), stack_log={"path": worker.log_path, "tail": ""},
-                                    trace_id=str(params.get("trace_id") or ""))
+                                    trace_id=trace_id)
             return dict(response)
         except RequestCancelled:
             raise
@@ -526,21 +517,25 @@ class DaemonRuntime:
             # to a fresh worker or recover the old controller implicitly.
             failure = exc if isinstance(exc, WorkerFailure) else WorkerFailure(
                 "worker_request_failed", "daemon_error", str(exc), worker=worker.previous_identity(),
-                stack_log={"path": worker.log_path, "tail": ""}, trace_id=str(params.get("trace_id") or ""))
+                stack_log={"path": worker.log_path, "tail": ""}, trace_id=trace_id)
             prior = failure.worker if failure.worker.pid > 0 else worker.previous_identity()
-            message = (f"Replay worker request failed ({failure.code}: {failure.reason}); outcome unknown; "
-                       f"clear context before retrying: {failure}")
+            cleanup_note = ""
             try:
                 worker.stop()
             except Exception as cleanup_error:
-                message += f"; worker cleanup failed: {cleanup_error}"
+                cleanup_note = f"; worker cleanup failed: {cleanup_error}"
+            failure.worker_name = spec.name
             failure.exit_confirmed = prior.pid > 0 and process.probe(prior) is process.Liveness.EXITED
-            failure.replay_requires_restart = self._mark_replay_requires_restart(
-                message, prior if failure.exit_confirmed else None, reason=failure.reason, trace_id=failure.trace_id,
-                request_id=request_id, stack_log=failure.stack_log)
+            if spec.holds_sessions:
+                failure.replay_requires_restart = self._mark_replay_requires_restart(
+                    f"Replay worker request failed ({failure.code}: {failure.reason}); outcome unknown; "
+                    f"clear context before retrying: {failure}{cleanup_note}",
+                    prior if failure.exit_confirmed else None, reason=failure.reason, trace_id=failure.trace_id,
+                    request_id=channel.request_id, stack_log=failure.stack_log)
             self._record_worker_lifecycle(
-                "exited", prior, reason=failure.reason, code=failure.code, exit_confirmed=failure.exit_confirmed,
-                trace_id=failure.trace_id, request_id=request_id, stack_log={"path": failure.stack_log.get("path", "")})
+                "exited", spec.name, prior, reason=failure.reason, code=failure.code,
+                exit_confirmed=failure.exit_confirmed, trace_id=failure.trace_id, request_id=channel.request_id,
+                stack_log={"path": failure.stack_log.get("path", "")})
             if failure is exc:
                 raise
             raise failure from exc
@@ -553,9 +548,10 @@ class DaemonRuntime:
             "failure_stage": failure_stage,
             "reason": failure.reason,
             "outcome": "unknown",
-            "worker": {"pid": failure.worker.pid, "start_generation": failure.worker.birth},
+            "worker": {"name": failure.worker_name, "pid": failure.worker.pid,
+                       "start_generation": failure.worker.birth},
             "worker_exit_confirmed": failure.exit_confirmed,
-            "replay_requires_restart": bool(getattr(failure, "replay_requires_restart", False)),
+            "replay_requires_restart": failure.replay_requires_restart,
             "stack_log": {"path": str(failure.stack_log.get("path") or ""), "tail": str(failure.stack_log.get("tail") or "")},
             "trace_id": failure.trace_id or str(active.get("trace_id") or ""),
             "request_id": request_id,
@@ -667,6 +663,14 @@ class DaemonRuntime:
     def _run_exec(self, operation: str, args: Dict[str, Any], *, transport: str, remote: bool, request_id: str,
                   no_progress_ms: int, channel: _ClientChannel) -> Dict[str, Any]:
         trace_id = channel.trace_id = f"trc_{uuid.uuid4().hex[:12]}"
+        try:
+            spec = workers.route(operation)
+        except BackendUnavailable as exc:
+            return {"ok": True, "result": canonical_error(
+                result_kind=operation, code=exc.code, category=exc.category, message=str(exc),
+                details={"failure_stage": "routing", "backend": exc.backend, "outcome": "not_started",
+                         "request_id": request_id, "trace_id": trace_id},
+                trace_id=trace_id, transport=transport)}
         if not self._acquire_exec_lock(channel):
             return self._not_started(operation, channel, transport)
         try:
@@ -683,6 +687,7 @@ class DaemonRuntime:
             self._persist_state()
             try:
                 response = self._request_worker(
+                    spec,
                     "exec",
                     {
                         "operation": operation,
@@ -695,8 +700,7 @@ class DaemonRuntime:
                         "no_progress_ms": no_progress_ms,
                     },
                     no_progress_s=timeout_policy.watchdog_s(no_progress_ms),
-                    frames=_RequestFrames(self, channel),
-                    cancelled=channel.cancel_requested,
+                    channel=channel,
                 )
                 result = response.get("result")
                 with self._state_lock:
@@ -749,9 +753,8 @@ class DaemonRuntime:
             cleared = False
             try:
                 response = self._request_worker(
-                    "clear_context", {"context_id": self.daemon_context},
-                    no_progress_s=timeout_policy.watchdog_s(timeout_policy.DEFAULT_NO_PROGRESS_MS),
-                    frames=_RequestFrames(self, channel))
+                    workers.route("session.clear_context"), "clear_context", {"context_id": self.daemon_context},
+                    no_progress_s=timeout_policy.watchdog_s(timeout_policy.DEFAULT_NO_PROGRESS_MS), channel=channel)
                 result = response.get("result")
                 if not isinstance(result, dict) or result.get("ok") is not True:
                     error = result.get("error") if isinstance(result, dict) else None
@@ -909,8 +912,8 @@ class DaemonRuntime:
             return {"ok": True, "result": receipt}
         logger.info("daemon.cancel request_id=%s state=%s", request_id, channel.state)
         channel.cancel_requested.set()
-        worker = self._worker
-        if channel.state == "running" and worker is not None:
+        worker = channel.worker
+        if worker is not None:
             worker.send_cancel(request_id)
         if not channel.settled.wait(timeout_policy.CANCEL_GRACE_S):
             if worker is not None:

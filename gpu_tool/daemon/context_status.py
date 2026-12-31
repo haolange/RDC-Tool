@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
+from gpu_tool.backends.workers import WORKERS
 from gpu_tool.context_snapshot import context_snapshot_path, normalize_context_id, normalize_context_snapshot
-from gpu_tool.daemon.state import load_json_with_status, process_identity, state_path
+from gpu_tool.daemon_state import load_json_with_status, process_identity, state_path
+from gpu_tool.host.worker_state import recorded_worker, worker_log_path
 from gpu_tool.platform import process
 from gpu_tool.runtime_state import context_state_path, normalize_context_state
-from gpu_tool.runtime_worker_state import worker_log_path, worker_state_path
 
 
 def _int(value: Any) -> int:
@@ -23,18 +24,17 @@ def _int(value: Any) -> int:
         return 0
 
 
-def probe_identity(pid: Any, birth: Any) -> Dict[str, Any]:
+def probe_identity(identity: process.ProcessIdentity) -> Dict[str, Any]:
     """A recorded process identity and what the OS says about it now."""
-    identity = process_identity(pid, birth)
     state = "absent" if identity.pid <= 0 else process.probe(identity).value
     return {"state": state, "pid": identity.pid, "start_generation": identity.birth}
 
 
-def worker_from_state_file(context: str) -> Dict[str, Any]:
-    status, record = load_json_with_status(worker_state_path(context))
-    if status == "invalid":
+def recorded_worker_view(worker: str, context: str) -> Dict[str, Any]:
+    try:
+        return probe_identity(recorded_worker(worker, context))
+    except RuntimeError:
         return {"state": "unknown", "pid": 0, "start_generation": "", "reason": "worker_state_invalid"}
-    return probe_identity(record.get("pid"), record.get("birth"))
 
 
 def _session_view(session_id: str, record: Dict[str, Any]) -> Dict[str, Any]:
@@ -57,7 +57,7 @@ def _session_view(session_id: str, record: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def report(context: Optional[str], *, source: str, daemon: Dict[str, Any], worker: Dict[str, Any],
+def report(context: Optional[str], *, source: str, daemon: Dict[str, Any], workers: Dict[str, Dict[str, Any]],
            active_operation: Dict[str, Any], worker_lifecycle: list[Any]) -> Dict[str, Any]:
     ctx = normalize_context_id(context)
     _, raw_state = load_json_with_status(context_state_path(ctx))
@@ -73,7 +73,7 @@ def report(context: Optional[str], *, source: str, daemon: Dict[str, Any], worke
         "context_id": ctx,
         "source": source,
         "daemon": daemon,
-        "worker": {**worker, "log_path": str(worker_log_path(ctx))},
+        "workers": {name: {**worker, "log_path": str(worker_log_path(name, ctx))} for name, worker in workers.items()},
         "active_operation": dict(active_operation or {}),
         "worker_lifecycle": [dict(item) for item in worker_lifecycle or [] if isinstance(item, dict)],
         "backend": str(state.get("backend") or "local"),
@@ -98,7 +98,7 @@ def from_state_files(context: Optional[str], *, daemon_error: str = "") -> Dict[
     ctx = normalize_context_id(context)
     status, daemon_state = load_json_with_status(state_path(ctx))
     if status == "ok":
-        daemon = probe_identity(daemon_state.get("pid"), daemon_state.get("birth"))
+        daemon = probe_identity(process_identity(daemon_state.get("pid"), daemon_state.get("birth")))
         daemon.update(started_at=str(daemon_state.get("started_at") or ""),
                       last_activity_at=str(daemon_state.get("last_activity_at") or ""))
     else:
@@ -107,6 +107,7 @@ def from_state_files(context: Optional[str], *, daemon_error: str = "") -> Dict[
     if daemon_error:
         daemon["reason"] = daemon_error
     active = daemon_state.get("active_operation") if status == "ok" else {}
-    return report(ctx, source="state_files", daemon=daemon, worker=worker_from_state_file(ctx),
+    return report(ctx, source="state_files", daemon=daemon,
+                  workers={spec.name: recorded_worker_view(spec.name, ctx) for spec in WORKERS},
                   active_operation=active if isinstance(active, dict) else {},
                   worker_lifecycle=list(daemon_state.get("worker_lifecycle") or []) if status == "ok" else [])

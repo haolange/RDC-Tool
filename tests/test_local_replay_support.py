@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool.core import session_manager as sm
-from gpu_tool.core.errors import CoreError
+from gpu_tool.errors import CoreError
+from gpu_tool.native.renderdoc import session_manager as sm
 
 
 class _Capture:

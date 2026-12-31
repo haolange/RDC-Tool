@@ -1,6 +1,6 @@
 {
   "schema_version": "1",
-  "source_path": "gpu_tool/operation_definitions.py",
+  "source_path": "gpu_tool/core/definitions/",
   "fingerprint": "767c59d82c52105fdfc6ff78b7d8e7774c7d7f4d51c7499824924043977e8214",
   "tool_count": 129,
   "groups": {

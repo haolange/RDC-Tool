@@ -5,9 +5,9 @@ from enum import IntEnum
 from types import SimpleNamespace
 
 import pytest
-from gpu_tool.core import patch_engine
-from gpu_tool.runtime import live_state, renderdoc_api, replay_access, truth_matrix
-from gpu_tool.runtime.operations import shader as shader_ops
+from gpu_tool.backends.renderdoc import live_state, replay_access, truth_matrix
+from gpu_tool.backends.renderdoc.operations import shader as shader_ops
+from gpu_tool.native.renderdoc import patch_engine, renderdoc_api
 
 
 class Encoding(IntEnum):

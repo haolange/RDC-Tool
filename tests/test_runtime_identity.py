@@ -10,7 +10,7 @@ import zipfile
 
 import pytest
 
-from gpu_tool import runtime_identity as identity
+from gpu_tool.native.renderdoc import runtime_identity as identity
 
 SOURCE = {"repository": "https://github.com/haolange/renderdoc", "revision": "d" * 40,
           "base_revision": "a" * 40, "upstream_revision": "b" * 40, "tree_sha256": "c" * 64}

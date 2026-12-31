@@ -6,10 +6,9 @@ import sys
 
 import pytest
 
-from gpu_tool.core.errors import CoreError
-from gpu_tool.platform import host, preview
-from gpu_tool.platform import process
-from gpu_tool.runtime import dispatch, live_state, preview_sync, runtime_lifecycle
+from gpu_tool.backends.renderdoc import live_state, preview_sync, worker
+from gpu_tool.errors import CoreError
+from gpu_tool.platform import host, preview, process
 
 
 @pytest.mark.skipif(not host.IS_WINDOWS, reason="Windows native preview host")
@@ -52,10 +51,10 @@ def test_preview_binding_maps_unsupported_host_to_capability_error(monkeypatch):
 
 
 def test_capabilities_declare_preview_window(monkeypatch):
-    asyncio.run(runtime_lifecycle.runtime_startup())
+    asyncio.run(worker.RUNTIME.startup())
     monkeypatch.setattr(host, "IS_WINDOWS", False)
     monkeypatch.setattr(host, "host_target", lambda: "linux-x64")
-    result = asyncio.run(dispatch.dispatch_operation("system.get_capabilities", {}, transport="test"))
+    result = asyncio.run(worker.dispatch_operation("system.get_capabilities", {}, transport="test"))
     assert result["ok"] is True
     entry = result["data"]["capabilities"]["preview_window"]
     assert entry["available"] is False

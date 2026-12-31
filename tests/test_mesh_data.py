@@ -1,11 +1,11 @@
 from types import SimpleNamespace as NS
 import struct
 import pytest
-from gpu_tool.core.mesh_data import decode_format, vertex_input, input_obj
-from gpu_tool.core.replay_facts import post_transform_outputs
-from gpu_tool.runtime import live_state, renderdoc_api, replay_access, texture_export
-from gpu_tool.runtime.operations import buffer as buffer_ops
-from gpu_tool.runtime.operations import mesh as mesh_ops
+from gpu_tool.backends.renderdoc import live_state, replay_access, texture_export
+from gpu_tool.backends.renderdoc.operations import buffer as buffer_ops, mesh as mesh_ops
+from gpu_tool.native.renderdoc import renderdoc_api
+from gpu_tool.native.renderdoc.mesh_data import decode_format, input_obj, vertex_input
+from gpu_tool.native.renderdoc.replay_facts import post_transform_outputs
 
 
 def fmt(kind='Float', width=4, count=3):
@@ -82,7 +82,7 @@ def test_regular_bgra_and_read_failures_are_not_unsupported():
 
 def test_obj_handler_preserves_buffer_failure(monkeypatch, tmp_path):
     import asyncio
-    from gpu_tool.core import mesh_data
+    from gpu_tool.native.renderdoc import mesh_data
     monkeypatch.setattr(replay_access,'_get_controller',lambda _:asyncio.sleep(0,result=object()))
     monkeypatch.setattr(replay_access,'_ensure_event',lambda *_:asyncio.sleep(0,result=10))
     monkeypatch.setattr(renderdoc_api,'_get_rd',lambda:object())
@@ -161,7 +161,7 @@ def test_vulkan_vs_output_preserves_nonfinite_and_rejects_incomplete_raw_bytes()
 @pytest.mark.parametrize('stage', ['vs', 'gs'])
 def test_post_transform_runtime_routes_only_vulkan_vs_to_proven_layout(monkeypatch, stage):
     import asyncio
-    from gpu_tool.core import replay_facts
+    from gpu_tool.native.renderdoc import replay_facts
     sig = vulkan_output_signature()
     mesh = NS(vertexResourceId='post-vs-buffer', vertexByteOffset=0, vertexByteSize=64, vertexByteStride=64)
     pipe = NS(GetShaderReflection=lambda _: NS(outputSignature=sig))
@@ -200,7 +200,7 @@ def post_transform_window_fixture():
 
 
 def test_post_transform_index_window_reads_only_corresponding_sparse_rows_and_native_bases():
-    from gpu_tool.core.mesh_data import read_post_transform_window
+    from gpu_tool.native.renderdoc.mesh_data import read_post_transform_window
     mesh, controller, calls = post_transform_window_fixture()
     result = read_post_transform_window(controller, mesh, first_index=4097, index_count=3, max_vertices=2, indexed=True)
     assert calls == [('internal-ib', 8206, 6), ('internal-vb', 32024, 32), ('internal-vb', 88, 32)]
@@ -217,7 +217,7 @@ def test_post_transform_index_window_reads_only_corresponding_sparse_rows_and_na
 
 @pytest.mark.parametrize('first,count,maximum', [(-1, 3, 3), (0, 0, 3), (0, 4097, 3), (0, 3, 0), (0, 3, 257)])
 def test_post_transform_window_limits_are_rejected_before_buffer_access(first, count, maximum):
-    from gpu_tool.core.mesh_data import read_post_transform_window
+    from gpu_tool.native.renderdoc.mesh_data import read_post_transform_window
     mesh, controller, calls = post_transform_window_fixture()
     with pytest.raises(ValueError):
         read_post_transform_window(controller, mesh, first_index=first, index_count=count, max_vertices=maximum, indexed=True)
@@ -226,7 +226,7 @@ def test_post_transform_window_limits_are_rejected_before_buffer_access(first, c
 
 @pytest.mark.parametrize('failure', ['index_short', 'vertex_short', 'negative_vertex', 'unique_budget', 'range'])
 def test_post_transform_window_never_zero_fills_or_truncates_failed_reads(failure):
-    from gpu_tool.core.mesh_data import read_post_transform_window, MeshReadError
+    from gpu_tool.native.renderdoc.mesh_data import MeshReadError, read_post_transform_window
     mesh, controller, calls = post_transform_window_fixture()
     read = controller.GetBufferData
     if failure == 'index_short': controller.GetBufferData = lambda *args: b'\x00'
@@ -239,7 +239,7 @@ def test_post_transform_window_never_zero_fills_or_truncates_failed_reads(failur
 
 
 def test_post_transform_restart_candidate_and_nonindexed_rows_are_explicit():
-    from gpu_tool.core.mesh_data import read_post_transform_window
+    from gpu_tool.native.renderdoc.mesh_data import read_post_transform_window
     mesh, controller, calls = post_transform_window_fixture()
     read = controller.GetBufferData
     mesh.baseVertex = 0
@@ -292,7 +292,7 @@ def test_native_inventory_failure_is_not_blessed_as_pre_effect_validation(monkey
 
 def test_post_transform_runtime_window_keeps_raw_mapping_and_absolute_vertex_identity(monkeypatch):
     import asyncio
-    from gpu_tool.core import replay_facts
+    from gpu_tool.native.renderdoc import replay_facts
     mesh, controller, calls = post_transform_window_fixture()
     sig = [NS(stream=0, varType='Float', systemValue='Position', regIndex=0xffffffff, compCount=4, varName='p', regChannelMask=15, perPrimitiveRate=False),
            NS(stream=0, varType='Float', systemValue='Undefined', regIndex=7, compCount=4, varName='v', regChannelMask=15, perPrimitiveRate=False)]

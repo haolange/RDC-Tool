@@ -2,8 +2,9 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
-from gpu_tool.runtime import live_state, renderdoc_api, replay_access
-from gpu_tool.runtime.operations import shader_debug as shader_debug_ops
+from gpu_tool.backends.renderdoc import live_state, replay_access
+from gpu_tool.backends.renderdoc.operations import shader_debug as shader_debug_ops
+from gpu_tool.native.renderdoc import renderdoc_api
 
 
 @pytest.fixture
@@ -123,7 +124,7 @@ def test_release_failure_keeps_handle(native_debug):
 
 
 def test_current_catalog_admits_trace_pc_and_rejects_unimplemented_modes():
-    from gpu_tool.runtime_catalog import validate_operation_arguments
+    from gpu_tool.core.catalog import validate_operation_arguments
     identity = {'session_id': 'replay', 'shader_debug_id': 'trace'}
     validate_operation_arguments('shader_debug.run_to', {**identity, 'target': {'pc': 17}})
     validate_operation_arguments('shader_debug.set_breakpoints', {**identity, 'breakpoints': [{'pc': 17}]})
@@ -225,7 +226,7 @@ def test_step_state_exposes_location_without_changing_pc_target(native_debug):
 
 
 def test_catalog_rejects_unknown_state_detail():
-    from gpu_tool.runtime_catalog import validate_operation_arguments
+    from gpu_tool.core.catalog import validate_operation_arguments
     identity = {'session_id': 'replay', 'shader_debug_id': 'trace'}
     for detail in ['summary', 'full']:
         validate_operation_arguments('shader_debug.get_state', {**identity, 'detail_level': detail})
@@ -251,12 +252,12 @@ def test_debug_variable_snapshots_include_immutable_native_inputs(native_debug):
 
 @pytest.mark.parametrize("action, args", [("run_to", {"target": {"pc": 10_000}}), ("continue", {})])
 def test_exhausted_stepping_budget_reports_where_the_debugger_stopped(native_debug, monkeypatch, action, args):
-    from gpu_tool.runtime import settings
+    from gpu_tool.core import settings
     d = native_debug
     pcs = iter(range(1, 100))
     d.controller.ContinueDebug = lambda debugger: [SimpleNamespace(stepIndex=next(pcs), changes=[], callstack=['main'])]
     clock = iter(range(0, 10_000, 4))
-    monkeypatch.setattr(settings, "_now_ms", lambda: next(clock))
+    monkeypatch.setattr(settings, "now_ms", lambda: next(clock))
     result = d.call(action, timeout_ms=10, **args)
     assert result.ok is True
     assert result.data["stopped_reason"] == "timeout"

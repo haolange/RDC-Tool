@@ -25,12 +25,11 @@ SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 if str(SCRIPT_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPT_ROOT))
 
-from gpu_tool import runtime_identity  # noqa: E402
-from gpu_tool.host_tools import bundled_host_files  # noqa: E402
-from gpu_tool.io_utils import sha256_file  # noqa: E402
-from gpu_tool.platform import process  # noqa: E402
-from gpu_tool.platform import host as platform_host  # noqa: E402
-from gpu_tool.runtime_paths import HOST_LAYOUTS, HostLayout, tools_root  # noqa: E402
+from gpu_tool.host_tools import bundled_host_files
+from gpu_tool.io_utils import sha256_file
+from gpu_tool.native.renderdoc import runtime_identity
+from gpu_tool.platform import host as platform_host, process
+from gpu_tool.runtime_paths import HOST_LAYOUTS, HostLayout, tools_root
 from scripts._shared import ensure_within_root, resolve_repo_path, task_directory, write_text  # noqa: E402
 from scripts.distribution_metadata import write_distribution_metadata  # noqa: E402
 

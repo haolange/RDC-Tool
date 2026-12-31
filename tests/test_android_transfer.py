@@ -7,10 +7,12 @@ from types import SimpleNamespace
 import pytest
 
 from fakes.android_device import FakeAndroidDevice
-from gpu_tool import progress, remote_bootstrap
-from gpu_tool.core.session_manager import TransferInterrupted
-from gpu_tool.runtime import context_records, live_state, remote_session
-from gpu_tool.runtime.operations import session as session_ops
+from gpu_tool import progress
+from gpu_tool.backends.renderdoc import live_state, remote_session
+from gpu_tool.backends.renderdoc.operations import session as session_ops
+from gpu_tool.core import context_store, worker_state
+from gpu_tool.native.renderdoc import remote_bootstrap
+from gpu_tool.native.renderdoc.session_manager import TransferInterrupted
 
 
 def test_growing_transfers_report_progress_and_finish_without_a_fixed_deadline(monkeypatch, tmp_path):
@@ -56,9 +58,9 @@ def test_cancelled_request_stops_the_writer_and_keeps_both_recovery_paths(monkey
 @pytest.fixture
 def owned_context(monkeypatch):
     context = "android-transfer-cleanup"
-    monkeypatch.setattr(live_state, "_runtime_context_id", lambda: context)
+    monkeypatch.setattr(worker_state, "current_context_id", lambda: context)
     yield context
-    context_records._reset_context_snapshot(context)
+    context_store.reset_context(context)
 
 
 def test_retained_directories_move_into_the_context_and_clear_context_releases_them(monkeypatch, owned_context, tmp_path):
@@ -67,7 +69,7 @@ def test_retained_directories_move_into_the_context_and_clear_context_releases_t
     monkeypatch.setattr(live_state, "_session_manager", SimpleNamespace(get_state=lambda session_id: device.state))
     remote_session._record_device_transfers("copy")
     assert device.state.retained_transfer_dirs == []
-    assert context_records._context_snapshot(owned_context)["device_transfers"] == [
+    assert context_store.snapshot(owned_context)["device_transfers"] == [
         {"device_serial": "device", "shell_dir": device.shell_dir}]
     removed = []
     monkeypatch.setattr(remote_bootstrap, "resolve_adb_path", lambda: "adb")
@@ -77,11 +79,11 @@ def test_retained_directories_move_into_the_context_and_clear_context_releases_t
     monkeypatch.setattr(remote_bootstrap, "remove_android_transfer_dir", remove)
     failed = asyncio.run(session_ops.dispatch("clear_context", {"context_id": owned_context}))
     assert failed.ok is False and failed.details["cleanup_reason_code"] == "device_transfer_cleanup_failed"
-    assert context_records._context_snapshot(owned_context)["device_transfers"]  # Kept for the next attempt.
+    assert context_store.snapshot(owned_context)["device_transfers"]  # Kept for the next attempt.
     cleared = asyncio.run(session_ops.dispatch("clear_context", {"context_id": owned_context}))
     assert cleared.ok is True
     assert removed == [("adb", "device", device.shell_dir)] * 2
-    assert context_records._context_snapshot(owned_context)["device_transfers"] == []
+    assert context_store.snapshot(owned_context)["device_transfers"] == []
 
 
 def test_device_transfer_removal_only_touches_its_own_directory(monkeypatch):

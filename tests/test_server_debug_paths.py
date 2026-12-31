@@ -6,11 +6,20 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool.core import replay_facts
-from gpu_tool.runtime import dispatch, live_state, pixel_trace, renderdoc_api, replay_access, runtime_lifecycle, shader_patches
-from gpu_tool.runtime.operations import system as system_ops
-from gpu_tool.runtime.operations import shader_debug as shader_debug_ops
-from gpu_tool.runtime.operations import texture as texture_ops
+from gpu_tool.backends.renderdoc import (
+    live_state,
+    pixel_trace,
+    replay_access,
+    shader_patches,
+    worker,
+)
+from gpu_tool.backends.renderdoc.operations import (
+    shader_debug as shader_debug_ops,
+    system as system_ops,
+    texture as texture_ops,
+)
+from gpu_tool.core import worker_state
+from gpu_tool.native.renderdoc import renderdoc_api, replay_facts
 
 
 class _FakeTrace:
@@ -160,7 +169,7 @@ def test_debug_start_rejects_unsupported_pixel_history_and_restores_entry(monkey
 
     monkeypatch.setattr(replay_access, "_ensure_event", ensure_event)
     monkeypatch.setattr(replay_access, "_active_event", lambda session_id: active["event"])
-    monkeypatch.setattr(live_state, "_runtime_context_id", lambda: "owned-context")
+    monkeypatch.setattr(worker_state, "current_context_id", lambda: "owned-context")
     monkeypatch.setattr(replay_facts, "pixel_history_input_attachment_conflict", lambda *args: (7, 0x10))
     monkeypatch.setattr(pixel_trace, "_pixel_history_raw", forbidden_native_call)
     payload = asyncio.run(shader_debug_ops.dispatch("start", {
@@ -531,7 +540,7 @@ def test_texture_get_pixel_history_waits_for_a_slow_native_history(monkeypatch) 
 
 def test_removed_shader_hotfix_macro_is_not_dispatchable() -> None:
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "pipeline.shader_hotfix_validate",
             {"session_id": "sess_test"},
             transport="test",
@@ -550,7 +559,7 @@ def test_capabilities_and_compile_error_are_structured() -> None:
         assert set(("available", "reason", "optional", "source")).issubset(entry.keys())
 
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "shader.compile",
             {
                 "source_text": "float4 main() : SV_Target { return 0; }",
@@ -570,7 +579,7 @@ def test_capabilities_and_compile_error_are_structured() -> None:
         assert payload["error"]["code"] == "validation_error"
         assert "session_id" in str(payload["error"]["message"])
     finally:
-        asyncio.run(runtime_lifecycle.runtime_shutdown())
+        asyncio.run(worker.RUNTIME.shutdown())
 
 
 def test_shader_compile_source_path_normalization_adds_file_directory(tmp_path: Path) -> None:

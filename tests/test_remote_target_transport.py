@@ -8,11 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool import remote_bootstrap as android
-from gpu_tool import remote_bootstrap
-from gpu_tool.core.errors import RuntimeToolError
-from gpu_tool.runtime import live_state, remote_records, remote_session, remote_target, renderdoc_api
-from gpu_tool.runtime.operations import renderdoc as renderdoc_ops
+from gpu_tool.backends.renderdoc import live_state, remote_records, remote_session, remote_target
+from gpu_tool.backends.renderdoc.operations import renderdoc as renderdoc_ops
+from gpu_tool.errors import RuntimeToolError
+from gpu_tool.native.renderdoc import remote_bootstrap, remote_bootstrap as android, renderdoc_api
 
 
 HEADER = "Num       RefCount Protocol Flags    Type St Inode Path\n"

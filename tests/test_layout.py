@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_pipeline_stage_schema_defers_names_to_structured_runtime_validation() -> None:
-    from gpu_tool.runtime_catalog import describe_operation, validate_operation_arguments
+    from gpu_tool.core.catalog import describe_operation, validate_operation_arguments
 
     for action in ("get_shader", "get_stage_state", "get_constant_buffers", "get_resource_bindings"):
         operation = f"pipeline.{action}"
@@ -24,7 +24,7 @@ def test_pipeline_stage_schema_defers_names_to_structured_runtime_validation() -
 
 
 def test_shader_disassembly_keeps_canonical_stage_vocabulary() -> None:
-    from gpu_tool.runtime_catalog import describe_operation, validate_operation_arguments
+    from gpu_tool.core.catalog import describe_operation, validate_operation_arguments
 
     for operation in ("shader.get_disassembly",):
         stage = describe_operation(operation)["input_schema"]["properties"]["stage"]
@@ -46,7 +46,7 @@ def test_catalog_has_unique_tools_and_declared_count() -> None:
 
 
 def test_read_only_replay_queries_do_not_claim_a_position_change() -> None:
-    from gpu_tool.operation_definitions import OPERATIONS
+    from gpu_tool.core.definitions import OPERATIONS
 
     effects = {item["name"]: item["effects"] for item in OPERATIONS}
     for name in (
@@ -62,7 +62,7 @@ def test_read_only_replay_queries_do_not_claim_a_position_change() -> None:
 def test_catalog_uses_repo_relative_source_path_and_readable_groups() -> None:
     catalog = ROOT / "spec" / "tool_catalog.json"
     payload = json.loads(catalog.read_text(encoding="utf-8"))
-    assert payload.get("source_path") == "gpu_tool/operation_definitions.py"
+    assert payload.get("source_path") == "gpu_tool/core/definitions/"
     assert isinstance(payload.get("fingerprint"), str) and len(payload["fingerprint"]) == 64
     groups = payload.get("groups", {})
     assert isinstance(groups, dict)
@@ -79,7 +79,7 @@ def test_catalog_matches_definitions_and_export_params() -> None:
     payload = json.loads(catalog.read_text(encoding="utf-8"))
     tools = payload.get("tools", [])
     names = {str(t.get("name", "")).strip() for t in tools}
-    from gpu_tool.operation_definitions import OPERATIONS
+    from gpu_tool.core.definitions import OPERATIONS
     assert int(payload.get("tool_count") or 0) == len(OPERATIONS)
     assert names == {item["name"] for item in OPERATIONS}
 

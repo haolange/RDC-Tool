@@ -11,22 +11,38 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Optional, Tuple
 
 from gpu_tool import timeout_policy
+from gpu_tool.backends.workers import WORKERS
 from gpu_tool.context_snapshot import clear_context_snapshot, context_snapshot_path, normalize_context_id
 from gpu_tool.daemon import context_status
-from gpu_tool.daemon.ownership import DaemonOwnerUnavailable, owner_is_busy, wait_for_owner_exit
-from gpu_tool.daemon.state import (
-    DEFAULT_IDLE_TIMEOUT_S, DEFAULT_LEASE_TIMEOUT_S, clear_state, context_from_state_path, daemon_process,
-    is_complete, iso_to_ms, list_daemon_context_ids, load_json_with_status, load_state, normalize_attached_clients,
-    normalize_state, normalize_timeout, epoch_ms, owner_identity, owner_process, process_identity, state_path,
-    utc_now_iso, worker_process,
+from gpu_tool.daemon_state import (
+    DEFAULT_IDLE_TIMEOUT_S,
+    DEFAULT_LEASE_TIMEOUT_S,
+    clear_state,
+    context_from_state_path,
+    daemon_process,
+    epoch_ms,
+    is_complete,
+    iso_to_ms,
+    load_json_with_status,
+    load_state,
+    normalize_attached_clients,
+    normalize_state,
+    normalize_timeout,
+    owner_identity,
+    owner_process,
+    process_identity,
+    state_path,
+    utc_now_iso,
+    worker_processes,
 )
+from gpu_tool.daemon_ownership import DaemonOwnerUnavailable, owner_is_busy, wait_for_owner_exit
+from gpu_tool.host.worker_state import clear_worker_state, recorded_worker, worker_state_path
 from gpu_tool.platform import ipc, process
 from gpu_tool.platform.ipc import Endpoint
 from gpu_tool.platform.locks import LockTimeout, path_lock
 from gpu_tool.platform.process import ProcessIdentity, SpawnProfile
-from gpu_tool.runtime_state import clear_context_state, context_log_path, context_state_path, list_context_ids
 from gpu_tool.runtime_paths import child_python_argv, child_python_env, cli_runtime_dir
-from gpu_tool.runtime_worker_state import clear_worker_state, worker_state_path
+from gpu_tool.runtime_state import clear_context_state, context_log_path, context_state_path, list_context_ids
 
 POLL_DELAYS = (0.1, 0.2, 0.3, 0.5, 0.8, 1.2, 1.6, 2.0)
 MAX_STOP_TIMEOUT_S = 8.0
@@ -155,23 +171,6 @@ def _daemon_state_excerpt(state: Dict[str, Any]) -> Dict[str, Any]:
     return excerpt
 
 
-def context_occupies_capacity(context: Optional[str] = None) -> bool:
-    ctx = normalize_context_id(context)
-    if owner_is_busy(state_path(ctx), ctx):
-        return True
-    state = load_state(context=ctx)
-    if not state:
-        return False
-    return any(identity.pid > 0 and process.is_alive(identity)
-               for identity in (daemon_process(state), owner_process(state), worker_process(state)))
-
-
-def list_occupying_context_ids() -> list[str]:
-    ids = { normalize_context_id(item) for item in list_context_ids() }
-    ids.update(normalize_context_id(item) for item in list_daemon_context_ids())
-    return sorted(ctx for ctx in ids if context_occupies_capacity(ctx))
-
-
 def _state_paths(context: Optional[str] = None) -> Iterable[Path]:
     if context is not None:
         path = state_path(context)
@@ -201,7 +200,8 @@ def _clear_orphan_context_artifacts(context: str, cleaned: Dict[str, list[str]])
     _remove_file_if_exists(context_state_path(ctx), cleaned["context_files"])
     _remove_file_if_exists(context_snapshot_path(ctx), cleaned["snapshot_files"])
     _remove_file_if_exists(context_log_path(ctx), cleaned["log_files"])
-    _remove_file_if_exists(worker_state_path(ctx), cleaned["worker_files"])
+    for spec in WORKERS:
+        _remove_file_if_exists(worker_state_path(spec.name, ctx), cleaned["worker_files"])
 
 
 def context_has_unreleased_resources(context: str) -> bool:
@@ -438,7 +438,7 @@ def cleanup_stale_daemon_states(context: Optional[str] = None) -> Dict[str, list
             live_contexts.add(ctx)
             continue
         daemon = daemon_process(state)
-        worker = worker_process(state)
+        workers = worker_processes(state)
 
         if _state_should_reap(state):
             if daemon.pid > 0 and process.is_alive(daemon):
@@ -450,18 +450,18 @@ def cleanup_stale_daemon_states(context: Optional[str] = None) -> Dict[str, list
                     if process.kill_tree(daemon):
                         cleaned["killed_pids"].append(str(daemon.pid))
                         process.wait_exit(daemon, 3.0)
-            if worker.pid > 0 and process.is_alive(worker):
-                if process.kill_tree(worker):
+            for worker in workers:
+                if process.is_alive(worker) and process.kill_tree(worker):
                     cleaned["killed_pids"].append(str(worker.pid))
                     process.wait_exit(worker, 3.0)
-            if (daemon.pid > 0 and process.is_alive(daemon)) or (worker.pid > 0 and process.is_alive(worker)):
+            if (daemon.pid > 0 and process.is_alive(daemon)) or any(process.is_alive(worker) for worker in workers):
                 live_contexts.add(ctx)
                 continue
             if owner_is_busy(path, ctx):
                 live_contexts.add(ctx)
                 continue
             clear_state(ctx, expected=state)
-            clear_worker_state(ctx)
+            _clear_worker_states(ctx)
             ipc.discard(Endpoint(state["endpoint"]))
             cleaned["state_files"].append(path.name)
             continue
@@ -552,8 +552,7 @@ def _ensure_daemon_locked(
             if owner_is_busy(owner_state, chosen_ctx):
                 raise DaemonOwnerUnavailable(chosen_ctx, owner_state, "owner_exit_unconfirmed")
             cleanup_stale_daemon_states(context=chosen_ctx)
-            worker = worker_process(existing)
-            if worker.pid > 0 and process.is_alive(worker):
+            if any(process.is_alive(worker) for worker in worker_processes(existing)):
                 raise DaemonOwnerUnavailable(chosen_ctx, owner_state, "worker_exit_unconfirmed")
             remaining_status, _ = load_json_with_status(owner_state)
             if remaining_status != "missing":
@@ -717,14 +716,17 @@ def detach_client(
     return True, "client detached", updated or state
 
 
-def _worker_record_exited(context: str) -> bool:
-    status, record = load_json_with_status(worker_state_path(context))
-    if status == "missing":
-        return True
-    if (status != "ok" or record.get("context_id") != context or type(record.get("pid")) is not int
-            or record["pid"] <= 0 or not isinstance(record.get("birth", ""), str)):
+def _recorded_workers_exited(context: str) -> bool:
+    try:
+        recorded = [recorded_worker(spec.name, context) for spec in WORKERS]
+    except RuntimeError:
         return False
-    return process.probe(ProcessIdentity(record["pid"], record.get("birth", ""))) is process.Liveness.EXITED
+    return all(worker.pid <= 0 or process.probe(worker) is process.Liveness.EXITED for worker in recorded)
+
+
+def _clear_worker_states(context: str) -> None:
+    for spec in WORKERS:
+        clear_worker_state(spec.name, context)
 
 
 def clear_context(context: Optional[str] = "default") -> Tuple[bool, str, Dict[str, Any]]:
@@ -737,11 +739,11 @@ def clear_context(context: Optional[str] = "default") -> Tuple[bool, str, Dict[s
         cleanup_stale_daemon_states(context=chosen_ctx)
         if context_has_unreleased_resources(chosen_ctx):
             return False, "context still owns resources; restart its daemon and clear it", {"context_id": chosen_ctx}
-        if not _worker_record_exited(chosen_ctx):
+        if not _recorded_workers_exited(chosen_ctx):
             return False, "context worker identity is unconfirmed; preserve its registration", {"context_id": chosen_ctx}
         clear_context_snapshot(context=chosen_ctx)
         clear_context_state(context=chosen_ctx)
-        clear_worker_state(context=chosen_ctx)
+        _clear_worker_states(chosen_ctx)
         return True, "context cleared (no active daemon)", {"released": {}, "state": {}}
 
     try:
@@ -755,11 +757,11 @@ def clear_context(context: Optional[str] = "default") -> Tuple[bool, str, Dict[s
             return False, "context clear failed", {"state": refreshed}
         if context_has_unreleased_resources(chosen_ctx):
             return False, "context clear failed; persisted resources remain", {"context_id": chosen_ctx}
-        if not _worker_record_exited(chosen_ctx):
+        if not _recorded_workers_exited(chosen_ctx):
             return False, "context clear failed; worker identity is unconfirmed", {"context_id": chosen_ctx}
         clear_context_snapshot(context=chosen_ctx)
         clear_context_state(context=chosen_ctx)
-        clear_worker_state(context=chosen_ctx)
+        _clear_worker_states(chosen_ctx)
         return True, "context cleared (no active daemon)", {"released": {}, "state": {}}
     if not bool(response.get("ok")):
         err = response.get("error") if isinstance(response.get("error"), dict) else {}
@@ -790,22 +792,22 @@ def _stop_daemon_locked(context: Optional[str]) -> Tuple[bool, str]:
         st = load_state(context=chosen_ctx)
     if not st:
         clear_state(context=chosen_ctx)
-        clear_worker_state(context=chosen_ctx)
+        _clear_worker_states(chosen_ctx)
         return False, "no active daemon"
 
     daemon = daemon_process(st)
-    worker = worker_process(st)
+    workers = worker_processes(st)
     if not _shutdown_stateful_daemon(daemon, st, chosen_ctx):
         # An unreadable identity is reported as such: it never authorizes a kill.
         return False, f"daemon stop timed out: pid {daemon.pid} is {process.probe(daemon).value}"
 
-    if worker.pid > 0 and process.is_alive(worker):
-        if not process.kill_tree(worker) or not process.wait_exit(worker, 3.0):
-            return False, "worker stop timed out"
+    for worker in workers:
+        if process.is_alive(worker) and not (process.kill_tree(worker) and process.wait_exit(worker, 3.0)):
+            return False, f"worker stop timed out: pid {worker.pid}"
 
     if not wait_for_owner_exit(state_path(chosen_ctx), chosen_ctx):
         return False, "daemon ownership release timed out"
     clear_state(context=chosen_ctx, expected=st)
     ipc.discard(Endpoint(st["endpoint"]))
-    clear_worker_state(context=chosen_ctx)
+    _clear_worker_states(chosen_ctx)
     return True, "daemon stopped"

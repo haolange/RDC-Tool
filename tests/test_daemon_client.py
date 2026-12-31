@@ -7,10 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from gpu_tool import cli
-from gpu_tool.context_snapshot import normalize_context_id
+from gpu_tool import cli, daemon_state
 from gpu_tool.daemon import client as daemon_client
-from gpu_tool.daemon import state as daemon_state
+from gpu_tool.host.worker_state import worker_state_path
 from gpu_tool.runtime_paths import cli_runtime_dir
 
 
@@ -37,24 +36,6 @@ def test_idle_daemon_retains_context_with_owned_replay_or_remote(monkeypatch, tm
 def _configure_runtime_dir(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("GPU_TOOL_INTERMEDIATE_ROOT", str(tmp_path))
     cli_runtime_dir().mkdir(parents=True, exist_ok=True)
-
-
-def _configure_context_artifact_paths(monkeypatch, tmp_path: Path) -> Path:
-    state_dir = cli_runtime_dir()
-    state_dir.mkdir(parents=True, exist_ok=True)
-
-    def _ctx_path(prefix: str, suffix: str, context: str = "default") -> Path:
-        ctx = normalize_context_id(context)
-        if ctx == "default":
-            return state_dir / f"{prefix}{suffix}"
-        token = "".join(ch if ch.isalnum() or ch in ("-", "_", ".") else "_" for ch in ctx)
-        return state_dir / f"{prefix}_{token}{suffix}"
-
-    monkeypatch.setattr(daemon_client, "context_state_path", lambda context="default": _ctx_path("runtime_state", ".json", context))
-    monkeypatch.setattr(daemon_client, "context_snapshot_path", lambda context="default": _ctx_path("context_snapshot", ".json", context))
-    monkeypatch.setattr(daemon_client, "context_log_path", lambda context="default": _ctx_path("runtime_logs", ".jsonl", context))
-    monkeypatch.setattr(daemon_client, "worker_state_path", lambda context="default": _ctx_path("worker_state", ".json", context))
-    return state_dir
 
 
 def test_cleanup_stale_daemon_state_removes_dead_pid(monkeypatch, tmp_path: Path) -> None:
@@ -90,11 +71,10 @@ def test_cleanup_stale_daemon_state_removes_dead_pid(monkeypatch, tmp_path: Path
 @pytest.mark.parametrize("worker_alive", [True, False])
 def test_dead_daemon_replacement_waits_for_recorded_worker_exit(monkeypatch, tmp_path: Path, worker_alive: bool) -> None:
     _configure_runtime_dir(monkeypatch, tmp_path)
-    _configure_context_artifact_paths(monkeypatch, tmp_path)
     context = "dead-daemon-worker"
     daemon_state.save_state({
         "pid": 100, "endpoint": "isolated", "token": "test",
-        "worker": {"pid": 200, "running": True},
+        "workers": {"renderdoc": {"pid": 200, "running": True, "birth": ""}},
     }, context)
     state_path = daemon_client.state_path(context)
     state_bytes = state_path.read_bytes()
@@ -161,15 +141,16 @@ def test_cleanup_stale_daemon_state_skips_invalid_json(monkeypatch, tmp_path: Pa
 
 def test_cleanup_stale_daemon_states_clears_orphan_context_artifacts(monkeypatch, tmp_path: Path) -> None:
     _configure_runtime_dir(monkeypatch, tmp_path)
-    state_dir = _configure_context_artifact_paths(monkeypatch, tmp_path)
+    state_dir = cli_runtime_dir()
 
     orphan_paths = [
         state_dir / "runtime_state_orphan.json",
         state_dir / "context_snapshot_orphan.json",
         state_dir / "runtime_logs_orphan.jsonl",
-        state_dir / "worker_state_orphan.json",
+        worker_state_path("renderdoc", "orphan"),
     ]
     for path in orphan_paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("{}", encoding="utf-8")
 
     monkeypatch.setattr(daemon_client, "list_context_ids", lambda: ["orphan"])
@@ -179,13 +160,13 @@ def test_cleanup_stale_daemon_states_clears_orphan_context_artifacts(monkeypatch
     assert "runtime_state_orphan.json" in cleaned["context_files"]
     assert "context_snapshot_orphan.json" in cleaned["snapshot_files"]
     assert "runtime_logs_orphan.jsonl" in cleaned["log_files"]
-    assert "worker_state_orphan.json" in cleaned["worker_files"]
+    assert "worker_state_renderdoc_orphan.json" in cleaned["worker_files"]
     assert all(not path.exists() for path in orphan_paths)
 
 
 def test_dead_daemon_preserves_unreleased_replay_and_refuses_false_clear(monkeypatch, tmp_path: Path) -> None:
     _configure_runtime_dir(monkeypatch, tmp_path)
-    state_dir = _configure_context_artifact_paths(monkeypatch, tmp_path)
+    state_dir = cli_runtime_dir()
     context = "owned"
     daemon_path = state_dir / "daemon_state_owned.json"
     daemon_path.write_text(json.dumps({"context_id": context, "pid": 99999, "endpoint": "dead-owned", "token": "test-nonce"}), encoding="utf-8")
@@ -215,7 +196,7 @@ def test_dead_daemon_preserves_unreleased_replay_and_refuses_false_clear(monkeyp
 
 def test_orphan_cleanup_preserves_unreadable_context_state(monkeypatch, tmp_path: Path) -> None:
     _configure_runtime_dir(monkeypatch, tmp_path)
-    state_dir = _configure_context_artifact_paths(monkeypatch, tmp_path)
+    state_dir = cli_runtime_dir()
     runtime_path = state_dir / "runtime_state_unknown.json"
     runtime_path.write_text("{invalid", encoding="utf-8")
     monkeypatch.setattr(daemon_client, "list_context_ids", lambda: ["unknown"])
@@ -338,7 +319,7 @@ def test_stop_daemon_kills_recorded_worker_for_same_context(monkeypatch, tmp_pat
         "context_id": "ctx-live",
         "token": "tok",
         "endpoint": "pipe-live",
-        "worker": {"pid": 22},
+        "workers": {"renderdoc": {"pid": 22, "birth": ""}},
     }
     monkeypatch.setattr(daemon_client, "load_state", lambda context="default": dict(state) if context == "ctx-live" else {})
     monkeypatch.setattr(daemon_client, "cleanup_stale_daemon_states", lambda context=None: {})
@@ -347,7 +328,7 @@ def test_stop_daemon_kills_recorded_worker_for_same_context(monkeypatch, tmp_pat
     monkeypatch.setattr(daemon_client.process, "kill_tree", lambda identity: killed.append(identity.pid) or True)
     monkeypatch.setattr(daemon_client.process, "wait_exit", lambda identity, timeout: True)
     monkeypatch.setattr(daemon_client, "clear_state", lambda context="default", **kwargs: None)
-    monkeypatch.setattr(daemon_client, "clear_worker_state", lambda context="default": None)
+    monkeypatch.setattr(daemon_client, "clear_worker_state", lambda worker, context="default": None)
 
     ok, message = daemon_client.stop_daemon("ctx-live")
     assert ok is True
@@ -381,8 +362,8 @@ def test_stop_daemon_does_not_kill_other_context_worker(monkeypatch, tmp_path: P
     _configure_runtime_dir(monkeypatch, tmp_path)
     killed: list[int] = []
     states = {
-        "ctx-live": {"pid": 11, "context_id": "ctx-live", "token": "tok", "endpoint": "pipe-live", "worker": {"pid": 22}},
-        "ctx-other": {"pid": 33, "context_id": "ctx-other", "token": "tok", "endpoint": "pipe-other", "worker": {"pid": 44}},
+        "ctx-live": {"pid": 11, "context_id": "ctx-live", "token": "tok", "endpoint": "pipe-live", "workers": {"renderdoc": {"pid": 22, "birth": ""}}},
+        "ctx-other": {"pid": 33, "context_id": "ctx-other", "token": "tok", "endpoint": "pipe-other", "workers": {"renderdoc": {"pid": 44, "birth": ""}}},
     }
     monkeypatch.setattr(daemon_client, "load_state", lambda context="default": dict(states.get(context, {})))
     monkeypatch.setattr(daemon_client, "cleanup_stale_daemon_states", lambda context=None: {})
@@ -391,7 +372,7 @@ def test_stop_daemon_does_not_kill_other_context_worker(monkeypatch, tmp_path: P
     monkeypatch.setattr(daemon_client.process, "kill_tree", lambda identity: killed.append(identity.pid) or True)
     monkeypatch.setattr(daemon_client.process, "wait_exit", lambda identity, timeout: True)
     monkeypatch.setattr(daemon_client, "clear_state", lambda context="default", **kwargs: None)
-    monkeypatch.setattr(daemon_client, "clear_worker_state", lambda context="default": None)
+    monkeypatch.setattr(daemon_client, "clear_worker_state", lambda worker, context="default": None)
 
     ok, message = daemon_client.stop_daemon("ctx-live")
     assert ok is True
@@ -539,7 +520,6 @@ def test_control_request_timeout_returns_structured_details(monkeypatch, tmp_pat
 @pytest.mark.parametrize("resource", ["session", "capture", "remote", "unreadable", "active_request"])
 def test_idle_client_cleanup_preserves_owned_daemon(monkeypatch, tmp_path: Path, resource: str) -> None:
     _configure_runtime_dir(monkeypatch, tmp_path)
-    _configure_context_artifact_paths(monkeypatch, tmp_path)
     context = "idle-owned"
     if resource in {"session", "capture"}:
         key = "sessions" if resource == "session" else "captures"

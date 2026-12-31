@@ -8,7 +8,7 @@ import pytest
 from test_server_event_pipeline_resource import (
     _FakeAction, _FakeController, _install_common_env, _seed_capture, _seed_session,
 )
-from gpu_tool.runtime import dispatch, replay_access
+from gpu_tool.backends.renderdoc import replay_access, worker
 
 
 class ResourceId:
@@ -54,7 +54,7 @@ def install(monkeypatch: pytest.MonkeyPatch, kind: str, value: int):
 @pytest.mark.parametrize("wrapped", [False, True])
 def test_resource_details_resolves_exact_native_identity(monkeypatch, kind, value, wrapped):
     controller, rid, _ = install(monkeypatch, kind, value)
-    result = asyncio.run(dispatch.dispatch_operation("resource.get_details", {
+    result = asyncio.run(worker.dispatch_operation("resource.get_details", {
         "session_id": "sess_demo", "resource_id": str(rid) if wrapped else str(value),
         "include_initialization": True,
     }, transport="test"))
@@ -72,7 +72,7 @@ def test_resource_details_resolves_exact_native_identity(monkeypatch, kind, valu
 
 def test_completed_inventory_miss_has_pre_effect_proof_before_binding_queries(monkeypatch):
     controller, _, binding_calls = install(monkeypatch, "texture", 203)
-    result = asyncio.run(dispatch.dispatch_operation("resource.get_details", {
+    result = asyncio.run(worker.dispatch_operation("resource.get_details", {
         "session_id": "sess_demo", "resource_id": "1203",
     }, transport="test"))
     assert result["ok"] is False
@@ -95,7 +95,7 @@ def test_incomplete_native_inventory_never_claims_pre_effect_proof(monkeypatch, 
         raise RuntimeError("native inventory read failed")
 
     monkeypatch.setattr(controller, method, fail)
-    result = asyncio.run(dispatch.dispatch_operation("resource.get_details", {
+    result = asyncio.run(worker.dispatch_operation("resource.get_details", {
         "session_id": "sess_demo", "resource_id": "203",
     }, transport="test"))
     assert result["ok"] is False

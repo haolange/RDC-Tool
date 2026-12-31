@@ -5,12 +5,14 @@ import time
 
 import pytest
 
-from gpu_tool import cli, progress, remote_bootstrap, timeout_policy
-from gpu_tool.operation_definitions import OPERATIONS
-from gpu_tool.remote_bootstrap import AndroidBootstrapResult
+from gpu_tool import cli, progress, timeout_policy
+from gpu_tool.backends.renderdoc import live_state, remote_target, worker
+from gpu_tool.backends.renderdoc.operations import renderdoc as renderdoc_ops
 from gpu_tool.context_snapshot import clear_context_snapshot, save_context_snapshot
-from gpu_tool.runtime import dispatch, live_state, oplog, remote_target, renderdoc_api
-from gpu_tool.runtime.operations import renderdoc as renderdoc_ops
+from gpu_tool.core import oplog, worker_state
+from gpu_tool.core.definitions import OPERATIONS
+from gpu_tool.native.renderdoc import remote_bootstrap, renderdoc_api
+from gpu_tool.native.renderdoc.remote_bootstrap import AndroidBootstrapResult
 
 pytestmark = pytest.mark.usefixtures("fake_renderdoc")
 
@@ -108,10 +110,10 @@ def test_connection_budget_moves_forward_on_reported_progress(monkeypatch):
     clock = {"now": 100.0}
     monkeypatch.setattr(remote_bootstrap.time, "monotonic", lambda: clock["now"])
     budget = remote_bootstrap.ConnectionBudget(10000)
-    token = remote_bootstrap._connection_budget.set(budget)
+    token = progress.CURRENT_DEADLINE.set(budget)
     try:
         clock["now"] = 108.0
-        oplog._progress("installing", "Installing helper")
+        oplog.progress("installing", "Installing helper")
         clock["now"] = 117.0
         assert budget.remaining() == pytest.approx(1.0)
         clock["now"] = 118.5
@@ -119,12 +121,12 @@ def test_connection_budget_moves_forward_on_reported_progress(monkeypatch):
             budget.remaining()
         assert raised.value.code == "remote_connect_timeout"
     finally:
-        remote_bootstrap._connection_budget.reset(token)
+        progress.CURRENT_DEADLINE.reset(token)
 
 
 def test_remote_connect_waits_within_the_requests_cooperative_window(monkeypatch) -> None:
     # Freeze the clock so this assertion checks the budget, not scheduler time.
-    monkeypatch.setattr("gpu_tool.remote_bootstrap.time.monotonic", lambda: 100.0)
+    monkeypatch.setattr("gpu_tool.native.renderdoc.remote_bootstrap.time.monotonic", lambda: 100.0)
     original_remotes = dict(live_state._runtime.remotes)
     original_enable_remote = live_state._runtime.enable_remote
     captured: dict[str, object] = {}
@@ -237,7 +239,7 @@ def test_remote_ping_rehydrates_handle_from_context_snapshot(monkeypatch) -> Non
     )
     try:
         payload = asyncio.run(
-            dispatch.dispatch_operation(
+            worker.dispatch_operation(
                 "renderdoc.ping",
                 {"remote_id": "remote_demo"},
                 transport="test",
@@ -251,7 +253,7 @@ def test_remote_ping_rehydrates_handle_from_context_snapshot(monkeypatch) -> Non
         assert retired_forwards == ["tcp:45678"]
     finally:
         clear_context_snapshot(context_id)
-        live_state._runtime.context_snapshots.pop(context_id, None)
+        worker_state.context_snapshots.pop(context_id, None)
         live_state._runtime.remotes.clear()
         live_state._runtime.remotes.update(original_remotes)
 

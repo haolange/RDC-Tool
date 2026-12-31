@@ -281,7 +281,7 @@ def test_capture_open_wraps_open_replay_exception_with_step_state(monkeypatch, t
                     "session_id": "sess_ready",
                     "active_event_id": 147,
                     "recovery_status": "ready",
-                    "worker": {"running": True, "pid": 1234},
+                    "workers": {"renderdoc": {"running": True, "pid": 1234}},
                 },
             },
         },
@@ -305,7 +305,7 @@ def test_capture_open_wraps_open_replay_exception_with_step_state(monkeypatch, t
     assert captured[0]["error"]["details"]["failed_step"] == "open_replay"
     assert captured[0]["error"]["details"]["capture_file_id"] == "capf_demo"
     assert captured[0]["error"]["details"]["daemon_state"]["session_id"] == "sess_ready"
-    assert captured[0]["error"]["details"]["daemon_state"]["worker"]["pid"] == 1234
+    assert captured[0]["error"]["details"]["daemon_state"]["workers"]["renderdoc"]["pid"] == 1234
     assert captured[0]["error"]["details"]["context_snapshot"]["ok"] is True
 
 

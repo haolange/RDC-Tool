@@ -21,7 +21,7 @@
 | `GPU_TOOL_INTERMEDIATE_ROOT` | 开发、测试与发布验证的运行目录根（默认 `intermediate/`）；所有运行路径（`runtime`、`artifacts`、`logs`）都从它派生，用于隔离一次任务自己的测试或 smoke |
 | `GPU_TOOL_ARTIFACT_DIR` | artifact 输出目录（默认 `<intermediate>/artifacts`） |
 | `GPU_TOOL_CONTEXT_ARTIFACT_TOTAL_LIMIT`、`GPU_TOOL_CONTEXT_ARTIFACT_PER_TYPE_LIMIT` | 每个 context 快照保留的 artifact 总数与单类上限 |
-| `GPU_TOOL_MAX_CONTEXTS`、`GPU_TOOL_MAX_SESSIONS_PER_CONTEXT`、`GPU_TOOL_MAX_CAPTURE_FILES`、`GPU_TOOL_MAX_CAPTURE_SIZE_BYTES`、`GPU_TOOL_MAX_ESTIMATED_REPLAY_MEMORY_BYTES`、`GPU_TOOL_REPLAY_MEMORY_MULTIPLIER`、`GPU_TOOL_MAX_RECENT_OPERATIONS` | 运行时资源上限（同 `system.set_config` 的 `runtime_limits`） |
+| `GPU_TOOL_MAX_CONTEXTS`、`GPU_TOOL_MAX_SESSIONS_PER_CONTEXT`、`GPU_TOOL_MAX_CAPTURE_FILES`、`GPU_TOOL_MAX_CAPTURE_SIZE_BYTES`、`GPU_TOOL_MAX_ESTIMATED_REPLAY_MEMORY_BYTES`、`GPU_TOOL_REPLAY_MEMORY_MULTIPLIER`、`GPU_TOOL_MAX_RECENT_OPERATIONS` | 运行时资源上限（同 `system.set_config` 的 `runtime_limits`；`set_config` 的修改保存在 context 中，对该 context 的所有 worker 生效，直到 context 被清除） |
 | `GPU_TOOL_REMOTE_DEVICE_SERIAL` | Android 远端 smoke 选择的设备序列号 |
 | `GPU_TOOL_SMOKE_TIMEOUT`、`GPU_TOOL_SMOKE_OPEN_TIMEOUT` | `scripts/smoke_cli.sh` 单步与 capture 打开的超时秒数（默认 120 / 600） |
 

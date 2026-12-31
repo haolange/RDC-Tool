@@ -7,8 +7,9 @@ import numpy as np
 from PIL import Image
 import pytest
 
-from gpu_tool.runtime import envelope, live_state
-from gpu_tool.runtime.operations import artifact as artifact_ops
+from gpu_tool.backends.renderdoc import live_state
+from gpu_tool.core.operations import artifact as artifact_ops
+from gpu_tool.core import envelope, worker_state
 
 
 def compare(tmp_path: Path, a: np.ndarray, b: np.ndarray, metrics=None) -> envelope.Outcome:
@@ -29,8 +30,8 @@ def test_missing_image_dependency_is_reported_before_read_or_write(monkeypatch, 
     monkeypatch.setattr(live_state._runtime, 'replays', {
         'session': live_state.ReplayHandle(session_id='session', capture_file_id='capture', active_event_id=1),
     })
-    monkeypatch.setattr(live_state._runtime, 'context_states', {
-        live_state._runtime_context_id(): {'current_session_id': 'session', 'sessions': {}},
+    monkeypatch.setattr(worker_state, 'context_states', {
+        worker_state.current_context_id(): {'current_session_id': 'session', 'sessions': {}},
     })
     import builtins
     original_import = builtins.__import__
@@ -43,7 +44,7 @@ def test_missing_image_dependency_is_reported_before_read_or_write(monkeypatch, 
         'output_path': str(tmp_path / 'output.png')}))
     assert not result.ok
     assert result.code == 'image_diff_dependency_unavailable'
-    assert result.category == 'validation'
+    assert result.category == 'capability'
     assert result.details['effects_attempted'] is False
     assert result.details['context_preserved'] is True
     assert not (tmp_path / 'output.png').exists()

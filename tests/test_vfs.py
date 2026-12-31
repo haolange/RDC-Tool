@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
-from gpu_tool.runtime import dispatch, replay_access
-from gpu_tool.runtime.operations import vfs as vfs_ops
+from gpu_tool.backends.renderdoc import replay_access, worker
+from gpu_tool.backends.renderdoc.operations import vfs as vfs_ops
 
 
 @pytest.fixture
@@ -42,7 +42,7 @@ def test_vfs_cat_context_uses_context_snapshot(monkeypatch) -> None:
             "meta": {},
         }
 
-    monkeypatch.setattr(dispatch, "dispatch_operation", _fake_dispatch)
+    monkeypatch.setattr(worker, "dispatch_operation", _fake_dispatch)
 
     payload = asyncio.run(vfs_ops.dispatch("cat", {"path": "/context"}))
 
@@ -80,7 +80,7 @@ def test_vfs_draw_shader_path_routes_through_pipeline_tools(monkeypatch, draw_42
             }
         raise AssertionError(f"unexpected tool: {tool_name}")
 
-    monkeypatch.setattr(dispatch, "dispatch_operation", _fake_dispatch)
+    monkeypatch.setattr(worker, "dispatch_operation", _fake_dispatch)
 
     payload = asyncio.run(
             vfs_ops.dispatch(
@@ -119,7 +119,7 @@ def test_vfs_shader_not_bound_becomes_unavailable_node(monkeypatch, draw_42_exis
             }
         raise AssertionError(f"unexpected tool: {tool_name}")
 
-    monkeypatch.setattr(dispatch, "dispatch_operation", _fake_dispatch)
+    monkeypatch.setattr(worker, "dispatch_operation", _fake_dispatch)
 
     payload = asyncio.run(
             vfs_ops.dispatch(
@@ -177,7 +177,7 @@ def test_vfs_tree_draws_defers_action_details(monkeypatch) -> None:
             raise AssertionError("vfs tree should not materialize full action details for /draws/<event>")
         raise AssertionError(f"unexpected tool: {tool_name}")
 
-    monkeypatch.setattr(dispatch, "dispatch_operation", _fake_dispatch)
+    monkeypatch.setattr(worker, "dispatch_operation", _fake_dispatch)
 
     payload = asyncio.run(
             vfs_ops.dispatch(

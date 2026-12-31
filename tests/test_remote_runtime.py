@@ -8,25 +8,40 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool.core.session_manager import SessionManager, SessionState, _map_graphics_api
-from gpu_tool.context_snapshot import clear_context_snapshot
-from gpu_tool.models import BackendType
-from gpu_tool.runtime_state import normalize_context_state
 from gpu_tool import context_snapshot
-from gpu_tool import remote_bootstrap
-from gpu_tool.core.errors import RuntimeToolError
-from gpu_tool.remote_bootstrap import AndroidBootstrapResult
+from gpu_tool.context_snapshot import clear_context_snapshot
+from gpu_tool.errors import RuntimeToolError
+from gpu_tool.models import BackendType
+from gpu_tool.native.renderdoc import remote_bootstrap
+from gpu_tool.native.renderdoc.remote_bootstrap import AndroidBootstrapResult
+from gpu_tool.native.renderdoc.session_manager import SessionManager, SessionState, _map_graphics_api
+from gpu_tool.platform import process
+from gpu_tool.runtime_state import normalize_context_state
 from fakes.android_device import FakeAndroidDevice as _AndroidCaptureDevice
 import time
-from gpu_tool.runtime import context_records, envelope, live_state, preview_sync, remote_records, remote_session, remote_target, renderdoc_api, replay_access, session_recovery, shader_patches, truth_matrix
-from gpu_tool.runtime.operations import buffer as buffer_ops
-from gpu_tool.runtime.operations import capture as capture_ops
-from gpu_tool.runtime.operations import system as system_ops
-from gpu_tool.runtime.operations import export as export_ops
-from gpu_tool.runtime.operations import mesh as mesh_ops
-from gpu_tool.runtime.operations import renderdoc as renderdoc_ops
-from gpu_tool.runtime.operations import session as session_ops
-from gpu_tool.runtime.operations import shader as shader_ops
+from gpu_tool.backends.renderdoc import (
+    live_state,
+    preview_sync,
+    remote_records,
+    remote_session,
+    remote_target,
+    replay_access,
+    session_recovery,
+    shader_patches,
+    truth_matrix,
+)
+from gpu_tool.backends.renderdoc.operations import (
+    buffer as buffer_ops,
+    capture as capture_ops,
+    export as export_ops,
+    mesh as mesh_ops,
+    renderdoc as renderdoc_ops,
+    session as session_ops,
+    shader as shader_ops,
+    system as system_ops,
+)
+from gpu_tool.core import context_store, envelope, worker_state
+from gpu_tool.native.renderdoc import renderdoc_api
 
 pytestmark = pytest.mark.usefixtures("fake_renderdoc")
 
@@ -53,7 +68,7 @@ def test_remote_capability_probe_does_not_block_target_draw_from_present_event(m
         "backend": "remote",
         "sessions": {"sess_target": {"backend_type": "remote", "active_event_id": 3029}},
     }
-    monkeypatch.setattr(context_records, "_context_state", lambda _context_id: state)
+    monkeypatch.setattr(context_store, "context_state", lambda _context_id: state)
     monkeypatch.setattr(remote_records, "_session_record_remote_metadata", lambda _record: {
         "endpoint": "127.0.0.1:38960",
         "origin_remote_id": "remote_target",
@@ -107,7 +122,7 @@ def test_android_recovery_uses_discovered_socket_and_fresh_local_forward(monkeyp
     monkeypatch.setattr(remote_target, '_connect_remote_endpoint', connect)
     monkeypatch.setattr(remote_bootstrap, 'describe_android_remote', lambda result: {'remote_port': result.remote_port})
     monkeypatch.setattr(remote_bootstrap, 'resolve_adb_path', lambda: 'adb-test')
-    monkeypatch.setattr(live_state, '_runtime_context_id', lambda: 'default')
+    monkeypatch.setattr(worker_state, 'current_context_id', lambda: 'default')
     retired = []
     monkeypatch.setattr(remote_bootstrap, 'cleanup_android_remote', lambda result: retired.append(result.forward_spec) or [])
     monkeypatch.setattr(live_state._runtime, 'remotes', {})
@@ -135,10 +150,10 @@ def test_android_recovery_uses_discovered_socket_and_fresh_local_forward(monkeyp
     assert handle.requested_port == 39920
     assert handle.origin_context_id == 'default'
     async def noop(*args): pass
-    monkeypatch.setattr(context_records, '_context_state', lambda *args: {'sessions': {}})
-    monkeypatch.setattr(context_records, '_context_snapshot', lambda *args: {'remote': {'state': 'none'}})
+    monkeypatch.setattr(context_store, 'context_state', lambda *args: {'sessions': {}})
+    monkeypatch.setattr(context_store, 'snapshot', lambda *args: {'remote': {'state': 'none'}})
     monkeypatch.setattr(preview_sync, '_close_preview_binding', noop)
-    monkeypatch.setattr(context_records, '_reset_context_snapshot', lambda ctx: {'context_id': ctx})
+    monkeypatch.setattr(context_store, 'reset_context', lambda ctx: {'context_id': ctx})
     live_state._runtime.remotes['remote_original'] = handle
     cleared = asyncio.run(session_ops.dispatch('clear_context', {}))
     assert cleared.ok is True
@@ -159,7 +174,7 @@ def test_android_snapshot_rehydration_rejects_missing_forward_ownership(monkeypa
         observed.append((port, dict(options)))
         bootstrap = SimpleNamespace(host='127.0.0.1', port=62000, remote_port=39920)
         return bootstrap, DummyRemoteServer(), {}
-    monkeypatch.setattr(live_state, '_runtime_context_id', lambda: 'test-context')
+    monkeypatch.setattr(worker_state, 'current_context_id', lambda: 'test-context')
     monkeypatch.setattr(context_snapshot, 'load_context_snapshot', lambda *args, **kwargs: payload)
     monkeypatch.setattr(remote_target, '_connect_remote_endpoint', connect)
     monkeypatch.setattr(remote_bootstrap, 'describe_android_remote', lambda result: {'remote_port': result.remote_port})
@@ -201,7 +216,7 @@ def test_android_snapshot_recovery_retires_only_verified_owned_forward(
     def cleanup(result):
         actions.append(('cleanup', result.forward_spec, result.started_activity))
         return []
-    monkeypatch.setattr(live_state, '_runtime_context_id', lambda: 'test-context')
+    monkeypatch.setattr(worker_state, 'current_context_id', lambda: 'test-context')
     monkeypatch.setattr(context_snapshot, 'load_context_snapshot', lambda *args, **kwargs: payload)
     monkeypatch.setattr(renderdoc_api, '_offload', offload)
     monkeypatch.setattr(remote_bootstrap, 'resolve_adb_path', lambda: 'adb-test')
@@ -222,7 +237,7 @@ def test_android_snapshot_recovery_retires_only_verified_owned_forward(
 
 
 def test_recovered_helper_ownership_requires_same_pid(monkeypatch) -> None:
-    from gpu_tool import remote_bootstrap
+    from gpu_tool.native.renderdoc import remote_bootstrap
 
     prior = remote_bootstrap.AndroidBootstrapResult(
         'adb-test', 'test-device', 'test-helper', '', '', '127.0.0.1',
@@ -300,8 +315,8 @@ def test_revert_keeps_remote_and_never_runs_owned_cleanup(monkeypatch) -> None:
     live_replay = object()
     state = {'sessions': {session_id: {'backend_type': 'remote',
         'remote': {'origin_remote_id': 'remote_original'}}}}
-    monkeypatch.setattr(live_state, '_runtime_context_id', lambda: 'test-context')
-    monkeypatch.setattr(context_records, '_context_state', lambda context_id: state)
+    monkeypatch.setattr(worker_state, 'current_context_id', lambda: 'test-context')
+    monkeypatch.setattr(context_store, 'context_state', lambda context_id: state)
     monkeypatch.setattr(live_state._runtime, 'remotes', {'remote_original': handle})
     monkeypatch.setattr(live_state._runtime, 'replays', {session_id: live_replay})
     monkeypatch.setattr(live_state._runtime, 'shader_replacements', {session_id: [{'replacement_id': 'patch-a'}]})
@@ -507,7 +522,7 @@ def test_dispatch_remote_connect_returns_live_handle_and_server_info(monkeypatch
     live_state._runtime.remotes.clear()
     live_state._runtime.enable_remote = True
     clear_context_snapshot()
-    live_state._runtime.context_snapshots.clear()
+    worker_state.context_snapshots.clear()
     try:
         payload = asyncio.run(renderdoc_ops.dispatch("connect", {"host": "127.0.0.1", "port": 38920}))
         assert payload.ok is True
@@ -517,7 +532,7 @@ def test_dispatch_remote_connect_returns_live_handle_and_server_info(monkeypatch
         assert live_state._runtime.remotes[remote_id].connected is True
     finally:
         clear_context_snapshot()
-        live_state._runtime.context_snapshots.clear()
+        worker_state.context_snapshots.clear()
         live_state._runtime.remotes.clear()
         live_state._runtime.remotes.update(original_remotes)
         live_state._runtime.enable_remote = original_enable_remote
@@ -575,7 +590,7 @@ def test_dispatch_remote_connect_allows_omitting_host_for_adb_android(monkeypatc
     live_state._runtime.remotes.clear()
     live_state._runtime.enable_remote = True
     clear_context_snapshot()
-    live_state._runtime.context_snapshots.clear()
+    worker_state.context_snapshots.clear()
     try:
         payload = asyncio.run(
                 renderdoc_ops.dispatch(
@@ -595,7 +610,7 @@ def test_dispatch_remote_connect_allows_omitting_host_for_adb_android(monkeypatc
         assert live_state._runtime.remotes[remote_id].requested_host == "127.0.0.1"
     finally:
         clear_context_snapshot()
-        live_state._runtime.context_snapshots.clear()
+        worker_state.context_snapshots.clear()
         live_state._runtime.remotes.clear()
         live_state._runtime.remotes.update(original_remotes)
         live_state._runtime.enable_remote = original_enable_remote
@@ -638,7 +653,7 @@ def test_dispatch_capture_open_replay_keeps_live_remote_handle(monkeypatch) -> N
     live_state._runtime.session_owned_remotes = {}
     live_state._runtime.consumed_remotes = {}
     clear_context_snapshot()
-    live_state._runtime.context_snapshots.clear()
+    worker_state.context_snapshots.clear()
 
     try:
         payload = asyncio.run(
@@ -674,7 +689,7 @@ def test_dispatch_capture_open_replay_keeps_live_remote_handle(monkeypatch) -> N
         assert fake_manager.controller_calls == controller_calls_after_open_replay
     finally:
         clear_context_snapshot()
-        live_state._runtime.context_snapshots.clear()
+        worker_state.context_snapshots.clear()
         live_state._session_manager = original_session_manager
         live_state._runtime.captures = original_captures
         live_state._runtime.replays = original_replays
@@ -685,7 +700,7 @@ def test_dispatch_capture_open_replay_keeps_live_remote_handle(monkeypatch) -> N
 
 def test_remote_handle_reuse_across_contexts_fails(monkeypatch) -> None:
     original_remotes = dict(live_state._runtime.remotes)
-    token = live_state._CURRENT_CONTEXT_ID.set("ctx_b")
+    token = worker_state.CURRENT_CONTEXT_ID.set("ctx_b")
     live_state._runtime.remotes = {
         "remote_demo": live_state.RemoteHandle(
             remote_id="remote_demo",
@@ -704,7 +719,7 @@ def test_remote_handle_reuse_across_contexts_fails(monkeypatch) -> None:
         assert payload.details["origin_context_id"] == "ctx_a"
         assert payload.details["current_context_id"] == "ctx_b"
     finally:
-        live_state._CURRENT_CONTEXT_ID.reset(token)
+        worker_state.CURRENT_CONTEXT_ID.reset(token)
         live_state._runtime.remotes = original_remotes
 
 
@@ -958,7 +973,7 @@ def test_buffer_base64_read_stays_in_memory_without_an_artifact(monkeypatch: pyt
 
 
 def test_capture_copy_reports_actual_native_progress(monkeypatch):
-    import gpu_tool.core.session_manager as manager_module
+    import gpu_tool.native.renderdoc.session_manager as manager_module
     progress = []
     def copy(path, callback):
         callback(0.25)
@@ -1043,8 +1058,8 @@ def test_clear_context_closes_only_owned_remotes_and_retains_failed_ownership(mo
     owned = SimpleNamespace(origin_context_id='clear-test')
     foreign = SimpleNamespace(origin_context_id='foreign')
     monkeypatch.setattr(live_state._runtime, 'remotes', {'owned': owned, 'foreign': foreign})
-    monkeypatch.setattr(live_state, '_runtime_context_id', lambda: 'clear-test')
-    monkeypatch.setattr(context_records, '_context_state', lambda *a: {'sessions': {}})
+    monkeypatch.setattr(worker_state, 'current_context_id', lambda: 'clear-test')
+    monkeypatch.setattr(context_store, 'context_state', lambda *a: {'sessions': {}})
     async def noop(*a): pass
     async def offload(fn, *args): return fn(*args)
     monkeypatch.setattr(preview_sync, '_close_preview_binding', noop)
@@ -1054,7 +1069,7 @@ def test_clear_context_closes_only_owned_remotes_and_retains_failed_ownership(mo
         return cleanup_errors
     monkeypatch.setattr(remote_target, '_disconnect_remote_handle_sync', disconnect)
     resets = []
-    monkeypatch.setattr(context_records, '_reset_context_snapshot', lambda ctx: resets.append(ctx) or {'context_id': ctx})
+    monkeypatch.setattr(context_store, 'reset_context', lambda ctx: resets.append(ctx) or {'context_id': ctx})
     result = asyncio.run(session_ops.dispatch('clear_context', {}))
     assert result.ok is (not cleanup_errors)
     assert live_state._runtime.remotes['foreign'] is foreign
@@ -1082,7 +1097,7 @@ def test_clear_context_closes_only_owned_remotes_and_retains_failed_ownership(mo
 def test_clear_context_deferred_remote_releases_only_verified_owned_forward(
     monkeypatch, record_live, forward_identity_valid, cleanup_error, recovery_status, started_activity, owned_pids, expected_success, remote_state,
 ):
-    from gpu_tool.core.session_manager import SessionError
+    from gpu_tool.native.renderdoc.session_manager import SessionError
 
     context_id = 'deferred-context'
     session_id = 'deferred-session'
@@ -1120,10 +1135,10 @@ def test_clear_context_deferred_remote_releases_only_verified_owned_forward(
         async def close_session(self, sid):
             pytest.fail('Missing native session must not be closed again')
     monkeypatch.setattr(live_state, '_session_manager', MissingManager())
-    monkeypatch.setattr(session_ops.process, 'probe', lambda identity: session_ops.process.Liveness.EXITED)
-    monkeypatch.setattr(live_state, '_runtime_context_id', lambda: context_id)
-    monkeypatch.setattr(context_records, '_context_state', lambda *a: {'sessions': {session_id: record}})
-    monkeypatch.setattr(context_records, '_context_snapshot', lambda *a: {'remote': remote})
+    monkeypatch.setattr(process, 'probe', lambda identity: process.Liveness.EXITED)
+    monkeypatch.setattr(worker_state, 'current_context_id', lambda: context_id)
+    monkeypatch.setattr(context_store, 'context_state', lambda *a: {'sessions': {session_id: record}})
+    monkeypatch.setattr(context_store, 'snapshot', lambda *a: {'remote': remote})
     monkeypatch.setattr(live_state._runtime, 'remotes', {})
     monkeypatch.setattr(live_state._runtime, 'replays', {})
     monkeypatch.setattr(live_state._runtime, 'session_owned_remotes', {})
@@ -1140,7 +1155,7 @@ def test_clear_context_deferred_remote_releases_only_verified_owned_forward(
         )
     monkeypatch.setattr(remote_bootstrap, 'cleanup_android_remote', cleanup)
     resets = []
-    monkeypatch.setattr(context_records, '_reset_context_snapshot', lambda ctx: resets.append(ctx) or {'context_id': ctx})
+    monkeypatch.setattr(context_store, 'reset_context', lambda ctx: resets.append(ctx) or {'context_id': ctx})
 
     result = asyncio.run(session_ops.dispatch('clear_context', {}))
     assert result.ok is expected_success
@@ -1163,29 +1178,49 @@ def test_clear_context_deferred_remote_releases_only_verified_owned_forward(
     ({'pid': 10123, 'birth': 'test-birth'}, 'exited', True),
 ])
 def test_clear_restart_session_preserves_unconfirmed_worker_or_replacement(monkeypatch, exit_record, liveness, replacement):
-    from gpu_tool.core.session_manager import SessionError
+    from gpu_tool.native.renderdoc.session_manager import SessionError
     class MissingManager:
         def get_state(self, sid):
             raise SessionError('session_not_found', 'No live native session')
     record = {'backend_type': 'remote', 'is_live': False, 'state': 'degraded',
               'recovery': {'status': 'requires_restart', 'worker_exit': exit_record}, 'shader_replacements': []}
     monkeypatch.setattr(live_state, '_session_manager', MissingManager())
-    monkeypatch.setattr(live_state, '_runtime_context_id', lambda: 'clear-test')
-    monkeypatch.setattr(context_records, '_context_state', lambda *a: {'sessions': {'session': record}})
+    monkeypatch.setattr(worker_state, 'current_context_id', lambda: 'clear-test')
+    monkeypatch.setattr(context_store, 'context_state', lambda *a: {'sessions': {'session': record}})
     monkeypatch.setattr(live_state._runtime, 'replays', {})
     monkeypatch.setattr(live_state._runtime, 'session_owned_remotes', {})
     monkeypatch.setattr(live_state._runtime, 'shader_replacements', {'session': [{'replacement_id': 'patch'}]} if replacement else {})
-    monkeypatch.setattr(session_ops.process, 'probe', lambda identity: session_ops.process.Liveness(liveness))
+    monkeypatch.setattr(process, 'probe', lambda identity: process.Liveness(liveness))
     async def noop(*a): pass
     monkeypatch.setattr(preview_sync, '_close_preview_binding', noop)
-    monkeypatch.setattr(context_records, '_reset_context_snapshot', lambda *a: pytest.fail('must preserve context'))
+    monkeypatch.setattr(context_store, 'reset_context', lambda *a: pytest.fail('must preserve context'))
     result = asyncio.run(session_ops.dispatch('clear_context', {}))
     assert not result.ok
     assert result.details['cleanup_reason_code'] == 'session_cleanup_failed'
 
 
+@pytest.mark.parametrize('operation', ['clear_context', 'close_replay'])
+@pytest.mark.parametrize('liveness, released', [('exited', True), ('alive', False), ('unknown', False)])
+def test_a_local_replay_is_released_once_its_worker_is_proven_gone(monkeypatch, operation, liveness, released):
+    from gpu_tool.backends.renderdoc.operations import capture as capture_ops
+    from gpu_tool.runtime_state import load_context_state, save_context_state
+    save_context_state({'current_session_id': 'lost', 'captures': {'capf': {'file_path': 'frame.rdc'}}, 'sessions': {'lost': {
+        'session_id': 'lost', 'capture_file_id': 'capf', 'backend_type': 'local', 'is_live': False, 'state': 'degraded',
+        'recovery': {'status': 'requires_restart', 'worker_exit': {'pid': 10123, 'birth': 'test-birth'}}}}}, 'default')
+    monkeypatch.setattr(live_state, '_runtime', live_state.RuntimeState())
+    monkeypatch.setattr(live_state, '_session_manager', SessionManager())
+    monkeypatch.setattr(process, 'probe', lambda identity: process.Liveness(liveness))
+    ops, args = (session_ops, {}) if operation == 'clear_context' else (capture_ops, {'session_id': 'lost'})
+    try:
+        ok = asyncio.run(ops.dispatch(operation, args)).ok
+    except Exception:
+        ok = False
+    assert ok is released
+    assert ('lost' in load_context_state('default')['sessions']) is not released
+
+
 def test_failed_native_session_cleanup_retains_owner_and_is_not_retried(monkeypatch):
-    from gpu_tool.core.session_manager import SessionError
+    from gpu_tool.native.renderdoc.session_manager import SessionError
     SessionManager.reset()
     manager = SessionManager()
     calls = []
@@ -1250,7 +1285,7 @@ def test_android_transfer_verifies_content_and_owns_only_new_paths(monkeypatch, 
 
 @pytest.mark.parametrize("error", ["device offline", "Permission denied", ""])
 def test_android_transfer_refuses_unverifiable_existing_path(monkeypatch, tmp_path, error):
-    import gpu_tool.core.session_manager as module
+    import gpu_tool.native.renderdoc.session_manager as module
     capture = tmp_path / "tiny.rdc"
     capture.write_bytes(b"capture")
     commands = []
@@ -1306,7 +1341,7 @@ def test_android_capture_unknown_writer_retains_asset_without_claim_or_cleanup(m
     assert len(device.commands) == 7  # Ends at the one device-local writer; no follow-up native action.
     assert device.state.retained_transfer_dirs == [device.shell_dir]
     if mode == "stall":
-        from gpu_tool.core.session_manager import TransferInterrupted
+        from gpu_tool.native.renderdoc.session_manager import TransferInterrupted
         assert isinstance(error.value.__cause__, TransferInterrupted) and error.value.__cause__.reason == "stalled"
         assert device.killed == [device.commands[-1]]
 
@@ -1352,7 +1387,7 @@ def test_android_capture_unknown_sync_retains_source_without_copy_or_cleanup(mon
     assert len(device.commands) == 5 and device.commands[-1][3] == "push"
     assert device.state.retained_transfer_dirs == [device.shell_dir]
     if mode == "stall":
-        from gpu_tool.core.session_manager import TransferInterrupted
+        from gpu_tool.native.renderdoc.session_manager import TransferInterrupted
         assert isinstance(error.value.__cause__, TransferInterrupted) and error.value.__cause__.reason == "stalled"
         assert device.killed == [device.commands[-1]]
 
@@ -1407,7 +1442,7 @@ def test_android_capture_private_root_failure_prevents_transfer(monkeypatch, tmp
 
 
 def test_texture_save_keeps_native_readback_failure_message(monkeypatch):
-    from gpu_tool.core import render_service
+    from gpu_tool.native.renderdoc import render_service
     monkeypatch.setattr(render_service, "_get_rd", lambda: SimpleNamespace(ResultCode=SimpleNamespace(Succeeded=0)))
     result = SimpleNamespace(code=29, Message=lambda: "Couldn't readback bytes for mip 2, slice 1, sample 0")
     ok, detail = render_service._save_texture_result(result)
@@ -1434,8 +1469,8 @@ def test_capability_discovery_resumes_only_full_selected_session(monkeypatch, de
         "sess_deferred": {"backend_type": "remote", "active_event_id": 7},
         "sess_other": {"backend_type": "remote", "active_event_id": 9},
     }}
-    monkeypatch.setattr(context_records, "_context_state", lambda _ctx: state)
-    monkeypatch.setattr(live_state, "_runtime_context_id", lambda: "discovery")
+    monkeypatch.setattr(context_store, "context_state", lambda _ctx: state)
+    monkeypatch.setattr(worker_state, "current_context_id", lambda: "discovery")
     monkeypatch.setattr(live_state._runtime, "replays", {})
     monkeypatch.setattr(live_state._runtime, "remotes", {})
     monkeypatch.setattr(live_state._runtime, "enable_remote", True)
@@ -1474,8 +1509,8 @@ def test_failed_live_capability_probe_preserves_unknown_not_unsupported(monkeypa
     state = {"backend": "remote", "current_session_id": "sess_deferred", "sessions": {
         "sess_deferred": {"backend_type": "remote", "active_event_id": 7},
     }}
-    monkeypatch.setattr(context_records, "_context_state", lambda _ctx: state)
-    monkeypatch.setattr(live_state, "_runtime_context_id", lambda: "discovery")
+    monkeypatch.setattr(context_store, "context_state", lambda _ctx: state)
+    monkeypatch.setattr(worker_state, "current_context_id", lambda: "discovery")
     monkeypatch.setattr(live_state._runtime, "replays", {})
     monkeypatch.setattr(live_state._runtime, "remotes", {})
 
@@ -1498,7 +1533,7 @@ def test_failed_live_capability_probe_preserves_unknown_not_unsupported(monkeypa
 
 def test_capability_encoding_probe_error_is_not_empty_unsupported(monkeypatch) -> None:
     state = {"backend": "remote", "sessions": {"sess_live": {"backend_type": "remote", "active_event_id": 7}}}
-    monkeypatch.setattr(context_records, "_context_state", lambda _ctx: state)
+    monkeypatch.setattr(context_store, "context_state", lambda _ctx: state)
     monkeypatch.setattr(live_state._runtime, "replays", {"sess_live": object()})
     monkeypatch.setattr(renderdoc_api, "_stage_candidates", lambda: ["ps"])
     monkeypatch.setattr(renderdoc_api, "_rd_stage", lambda stage: stage)

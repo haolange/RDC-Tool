@@ -57,9 +57,9 @@ class FakeAndroidDevice:
     chunk = 4
 
     def __init__(self, monkeypatch, tmp_path, *, existing=False, verified=True, window_s=0.2):
-        import gpu_tool.core.session_manager as module
-        from gpu_tool.core.session_manager import SessionState
+        import gpu_tool.native.renderdoc.session_manager as module
         from gpu_tool.models import BackendType
+        from gpu_tool.native.renderdoc.session_manager import SessionState
         self.capture = tmp_path / "binary capture.rdc"
         self.content = b"capture\x00\xff\xfe\r\n\x80 with more bytes"
         self.capture.write_bytes(self.content)
@@ -94,7 +94,7 @@ class FakeAndroidDevice:
         monkeypatch.setattr(module.timeout_policy, "cooperative_no_progress_s", lambda budget_ms: window_s)
 
     def transfer(self):
-        from gpu_tool.core.session_manager import SessionManager
+        from gpu_tool.native.renderdoc.session_manager import SessionManager
         return SessionManager()._copy_android_capture_with_adb(self.state, str(self.capture))
 
     def _progress(self, stage, fraction):

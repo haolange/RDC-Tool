@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from gpu_tool import runtime_catalog
-from gpu_tool.operation_definitions import OPERATIONS
+from gpu_tool.core import catalog
+from gpu_tool.core.definitions import OPERATIONS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,14 +27,14 @@ def test_runtime_never_reads_the_generated_catalog():
 
 
 def test_operation_index_is_the_code_owned_definitions_and_immutable():
-    assert list(runtime_catalog.OPERATION_INDEX) == [tool["name"] for tool in OPERATIONS]
+    assert list(catalog.OPERATION_INDEX) == [tool["name"] for tool in OPERATIONS]
     with pytest.raises(TypeError):
-        runtime_catalog.OPERATION_INDEX["fake.operation"] = {}  # type: ignore[index]
+        catalog.OPERATION_INDEX["fake.operation"] = {}  # type: ignore[index]
 
 
 def test_describe_operation_returns_a_caller_owned_copy():
-    copy = runtime_catalog.describe_operation("system.get_config")
+    copy = catalog.describe_operation("system.get_config")
     copy["description"] = "changed"
-    assert runtime_catalog.OPERATION_INDEX["system.get_config"]["description"] != "changed"
+    assert catalog.OPERATION_INDEX["system.get_config"]["description"] != "changed"
     with pytest.raises(ValueError, match="Unknown operation"):
-        runtime_catalog.describe_operation("missing.operation")
+        catalog.describe_operation("missing.operation")

@@ -51,4 +51,4 @@ capture 级缩略图读取使用应用所属的 capture 身份。结构化调用
 
 ## 参考
 
-任务级 SOP 见 [gpu-tool-native agent playbook](gpu-tool-native-agent-playbook.md)。精确的 catalog 覆盖见 [Tool reference](tool-reference.md)，它由 `gpu_tool/operation_definitions.py` 生成。
+任务级 SOP 见 [gpu-tool-native agent playbook](gpu-tool-native-agent-playbook.md)。精确的 catalog 覆盖见 [Tool reference](tool-reference.md)，它由 `gpu_tool/core/definitions/` 生成。

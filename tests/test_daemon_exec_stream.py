@@ -9,6 +9,7 @@ import time
 import pytest
 
 from gpu_tool import cli, timeout_policy
+from gpu_tool.backends import workers
 from gpu_tool.daemon import client as daemon_client
 from gpu_tool.daemon import server as daemon_server
 from gpu_tool.platform.ipc import Endpoint
@@ -111,6 +112,7 @@ class _DaemonConn:
 
 
 def _daemon(monkeypatch):
+    monkeypatch.setattr(workers, "renderdoc_missing", lambda: "")
     daemon = daemon_server.DaemonRuntime(endpoint=Endpoint("fixture"), token="fixture", daemon_context="stream-test")
     monkeypatch.setattr(daemon, "_persist_state", lambda: None)
     monkeypatch.setattr(daemon, "_refresh_state_from_runtime_locked", lambda: None)
@@ -122,8 +124,9 @@ def test_daemon_streams_frames_only_on_request_and_replies_last(monkeypatch, str
     daemon = _daemon(monkeypatch)
     calls = []
 
-    def request_worker(method, params, *, no_progress_s, frames, cancelled=None):
+    def request_worker(spec, method, params, *, no_progress_s, channel):
         calls.append((method, params, no_progress_s))
+        frames = daemon_server._RequestFrames(daemon, channel)
         frames.publish(ProgressEvent(trace_id=params["trace_id"], operation=params["operation"], stage="opening",
                                      message="Opening"))
         frames.native_call(NativeCallFrame(params["trace_id"], "OpenCapture", "enter", 1700000000000))

@@ -6,11 +6,11 @@ from types import SimpleNamespace
 import pytest
 
 from test_resource_identity_details import ResourceId, install
-from gpu_tool.runtime import dispatch
+from gpu_tool.backends.renderdoc import worker
 
 
 def invoke(**args):
-    return asyncio.run(dispatch.dispatch_operation("resource.list_all", {
+    return asyncio.run(worker.dispatch_operation("resource.list_all", {
         "session_id": "sess_demo", **args,
     }, transport="test"))
 

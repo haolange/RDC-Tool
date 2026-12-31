@@ -6,10 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_tool.core.errors import CoreError
-from gpu_tool.runtime import envelope, renderdoc_api, shader_values, texture_export
-from gpu_tool.runtime.operations import export as export_ops
-from gpu_tool.runtime.operations import pipeline as pipeline_ops
+from gpu_tool.backends.renderdoc import texture_export
+from gpu_tool.backends.renderdoc.operations import export as export_ops, pipeline as pipeline_ops
+from gpu_tool.core import envelope
+from gpu_tool.errors import CoreError
+from gpu_tool.native.renderdoc import renderdoc_api, shader_values
 
 
 def collect(monkeypatch, *, block=64, bound=64, budget=64, value=7, include=True, supported=True, unbound=False, backed=True):

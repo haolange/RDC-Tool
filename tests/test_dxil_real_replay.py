@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from gpu_tool.core.patch_engine import PatchEngine
+from gpu_tool.native.renderdoc.patch_engine import PatchEngine
 from gpu_tool.runtime_paths import HOST_LAYOUTS
 
 

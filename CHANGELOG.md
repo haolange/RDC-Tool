@@ -4,7 +4,14 @@
 
 - 产品由 RDC-Tool 改名为 GPU Tool：命令 `gpu-tool`、包 `gpu_tool`、环境变量 `GPU_TOOL_*`、安装脚本 `gpu_tool_install.ps1`。不提供旧命令、旧包名或旧变量的别名。
 - 操作名改为 `<领域>.<动作>`，不再带 `rd.` 前缀，旧名一律无效。归并的 namespace：`rd.replay`、`rd.diag` 并入 `capture`；`rd.macro` 并入 `pipeline`（`scan_pipeline_state` → `pipeline.scan_state`）；`rd.perf` → `metric`（`enumerate_counters`/`describe_counter`/`sample_counters` → `list`/`describe`/`sample`）；`rd.remote` → `renderdoc`；`rd.debug` 与 `rd.shader.debug_start`/`get_debug_state` → `shader_debug`（`start`/`get_state`）；`rd.core` → `system`；`rd.util` → `artifact`（`list_artifacts`/`cleanup_artifacts` → `list`/`cleanup`）。
-- 操作分组由 namespace 唯一决定（`operation_definitions.NAMESPACE_TITLES`），不再逐个手写。
+- 操作分组由 namespace 唯一决定（`core/definitions` 的 `NAMESPACE_TITLES`），不再逐个手写。
+- 重新分层：`runtime/` 目录消失，代码分为 Public、Daemon、Backend、Native Access、Host、Core 与基础层，依赖只能自上而下，由 `tests/test_runtime_layering.py` 逐模块检查；Native Access 不引用统一模型，Backend 与 Core 不启动进程也不加载动态库。
+- daemon 由单个 worker 改为按 backend 登记：`renderdoc` worker 加载 RenderDoc 并持有回放，`tools` worker 不加载任何厂商库。一个 worker 退出不影响另一个。没有 RenderDoc 绑定的主机上，`tools` worker 照常工作，需要 RenderDoc 的操作返回 `backend_unavailable`（category `capability`），不启动进程。
+- `context status` 与 daemon 状态的 `worker` 改为按名称的 `workers`；`worker_lifecycle` 条目增加 `worker`，worker 故障的 `details.worker` 与取消回执的 `worker_exit` 增加 `name`；worker 日志按名称分文件。
+- `system.set_config` 的修改保存在 context 中，对所有 worker 生效，清除 context 时恢复默认。
+- 修复本地回放在 worker 退出后无法清理：`capture.close_replay` 与 `session.clear_context` 此前总以 `session_not_found` 失败，context 和 daemon 因此无法正常关闭。现在确认原 worker 已退出后直接移除记录，退出无法确认时仍然拒绝。
+- `artifact.diff_images` 缺少 Pillow 时的 category 为 `capability`（此前被改写为 `validation`）。
+- 操作定义按 namespace 分模块存放，catalog 中的操作顺序随之按 namespace 排列；操作集合与每个定义不变，指纹改变。
 - `check_identity` 改为全仓白名单检查：除历史记录、`.qoder/` 与 `binaries/` 外，出现旧产品名或旧操作名即失败。
 
 ## 1.3.1 — 2026-12-26

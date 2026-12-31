@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gpu-tool"
 version = "2.0.0"
-description = "Local-first RenderDoc CLI runtime for .rdc replay and agent hosts."
+description = "Local-first GPU debugging and performance tool for command lines and agent hosts."
 readme = "README.md"
 requires-python = ">=3.14"
 license = { text = "Apache-2.0" }

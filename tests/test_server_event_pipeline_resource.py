@@ -9,24 +9,38 @@ from typing import Any
 
 import pytest
 
+from gpu_tool.backends.renderdoc import (
+    artifact_payloads,
+    context_records,
+    live_state,
+    preview_sync,
+    replay_access,
+    texture_export,
+    texture_naming,
+    truth_matrix,
+    visual_target,
+    worker,
+)
+from gpu_tool.backends.renderdoc.operations import (
+    capture as capture_ops,
+    event as event_ops,
+    export as export_ops,
+    pipeline as pipeline_ops,
+    resource as resource_ops,
+    shader as shader_ops,
+    texture as texture_ops,
+    vfs as vfs_ops,
+)
 from gpu_tool.context_snapshot import clear_context_snapshot
-from gpu_tool.core import pipeline_service as pipeline_module
-from gpu_tool.core.errors import CoreError
+from gpu_tool.core import context_store, dispatch, envelope, worker_state
+from gpu_tool.errors import CoreError
 from gpu_tool.models import ShaderStage
-from gpu_tool.runtime import artifact_payloads, context_records, dispatch, envelope, live_state, preview_sync, renderdoc_api, replay_access, shader_values, texture_export, texture_naming, truth_matrix, visual_target
-from gpu_tool.runtime.operations import capture as capture_ops
-from gpu_tool.runtime.operations import event as event_ops
-from gpu_tool.runtime.operations import export as export_ops
-from gpu_tool.runtime.operations import pipeline as pipeline_ops
-from gpu_tool.runtime.operations import resource as resource_ops
-from gpu_tool.runtime.operations import shader as shader_ops
-from gpu_tool.runtime.operations import texture as texture_ops
-from gpu_tool.runtime.operations import vfs as vfs_ops
+from gpu_tool.native.renderdoc import pipeline_service as pipeline_module, renderdoc_api, shader_values
 
 
 def _execute_routed(operation, args):
     """Run an operation through the real catalog router and envelope, without the process wrapper."""
-    return dispatch._execute(operation, args, live_state.ExecutionContext())
+    return dispatch._execute(worker.RUNTIME, operation, args, worker_state.ExecutionContext())
 
 
 class _FakeActionFlags:
@@ -249,19 +263,19 @@ def _poison_active_event(event_id: int) -> None:
 def _reset_server_state() -> None:
     original_captures = dict(live_state._runtime.captures)
     original_replays = dict(live_state._runtime.replays)
-    original_contexts = dict(live_state._runtime.context_snapshots)
+    original_contexts = dict(worker_state.context_snapshots)
     original_pipeline_service = live_state._pipeline_service
     original_session_manager = live_state._session_manager
     clear_context_snapshot()
-    live_state._runtime.context_snapshots.clear()
+    worker_state.context_snapshots.clear()
     try:
         yield
     finally:
         clear_context_snapshot()
-        live_state._runtime.context_snapshots.clear()
+        worker_state.context_snapshots.clear()
         live_state._runtime.captures = original_captures
         live_state._runtime.replays = original_replays
-        live_state._runtime.context_snapshots.update(original_contexts)
+        worker_state.context_snapshots.update(original_contexts)
         live_state._pipeline_service = original_pipeline_service
         live_state._session_manager = original_session_manager
 
@@ -276,10 +290,10 @@ def test_event_set_active_validates_before_mutating_state(monkeypatch: pytest.Mo
     _install_common_env(monkeypatch, controller)
     _seed_capture()
     _seed_session(202)
-    monkeypatch.setattr(live_state._runtime, "hydrated_contexts", {live_state._runtime_context_id()})
+    monkeypatch.setattr(live_state._runtime, "hydrated_contexts", {worker_state.current_context_id()})
     monkeypatch.setattr(live_state, "_runtime_bootstrapped", True)
 
-    invalid = asyncio.run(dispatch.dispatch_operation("event.set_active", {"session_id": "sess_demo", "event_id": 53}, transport="test"))
+    invalid = asyncio.run(worker.dispatch_operation("event.set_active", {"session_id": "sess_demo", "event_id": 53}, transport="test"))
     assert invalid["ok"] is False
     assert invalid["error"]["code"] == "event_not_found"
     assert invalid["error"]["category"] == "validation"
@@ -288,14 +302,14 @@ def test_event_set_active_validates_before_mutating_state(monkeypatch: pytest.Mo
                                              "effects_attempted": False, "context_preserved": True}
     assert controller.set_frame_calls == []
     assert live_state._runtime.replays["sess_demo"].active_event_id == 202
-    assert context_records._context_snapshot()["runtime"]["active_event_id"] == 202
+    assert context_store.snapshot()["runtime"]["active_event_id"] == 202
 
-    valid = asyncio.run(dispatch.dispatch_operation("event.set_active", {"session_id": "sess_demo", "event_id": 101}, transport="test"))
+    valid = asyncio.run(worker.dispatch_operation("event.set_active", {"session_id": "sess_demo", "event_id": 101}, transport="test"))
     assert valid["ok"] is True
     assert valid["data"]["active_event_id"] == 101
     assert controller.set_frame_calls == [101]
     assert live_state._runtime.replays["sess_demo"].active_event_id == 101
-    assert context_records._context_snapshot()["runtime"]["active_event_id"] == 101
+    assert context_store.snapshot()["runtime"]["active_event_id"] == 101
 
 
 @pytest.mark.parametrize('action', ['get_action_details', 'get_callstack', 'get_action_tree'])
@@ -399,7 +413,7 @@ def test_vfs_nested_effect_cannot_be_signed_as_outer_no_effect(monkeypatch):
     _install_common_env(monkeypatch, controller)
     _seed_capture()
     _seed_session(101)
-    monkeypatch.setattr(live_state._runtime, "hydrated_contexts", {live_state._runtime_context_id()})
+    monkeypatch.setattr(live_state._runtime, "hydrated_contexts", {worker_state.current_context_id()})
     monkeypatch.setattr(live_state, "_runtime_bootstrapped", True)
     checked_scopes = []
     original_failure = replay_access._event_rejection_failure
@@ -415,7 +429,7 @@ def test_vfs_nested_effect_cannot_be_signed_as_outer_no_effect(monkeypatch):
 
     monkeypatch.setattr(replay_access, "_event_rejection_failure", record_scope)
     monkeypatch.setattr(live_state, "_pipeline_service", FailingPipeline())
-    result = asyncio.run(dispatch.dispatch_operation("vfs.cat", {
+    result = asyncio.run(worker.dispatch_operation("vfs.cat", {
         "session_id": "sess_demo", "path": "/draws/101/pipeline",
     }, transport="test"))
 
@@ -435,7 +449,7 @@ def test_event_rejection_does_not_claim_changed_entry_snapshot(monkeypatch, muta
     _seed_session(101)
     monkeypatch.setattr(live_state._runtime, "shader_replacements", {"sess_demo": []})
     monkeypatch.setattr(live_state._runtime, "previews", {
-        live_state._runtime_context_id(): SimpleNamespace(bound_event_id=101, display={}),
+        worker_state.current_context_id(): SimpleNamespace(bound_event_id=101, display={}),
     })
     original = replay_access._load_action_index
 
@@ -448,11 +462,11 @@ def test_event_rejection_does_not_claim_changed_entry_snapshot(monkeypatch, muta
         elif mutation == "replacement":
             live_state._runtime.shader_replacements[session_id].append({"replacement_id": "changed"})
         elif mutation == "session":
-            context_records._context_state()["sessions"][session_id]["last_error"] = "changed"
+            context_store.context_state()["sessions"][session_id]["last_error"] = "changed"
         elif mutation == "capture":
             live_state._runtime.captures["capf_demo"].file_path = "changed.rdc"
         else:
-            live_state._runtime.previews[live_state._runtime_context_id()].bound_event_id = 202
+            live_state._runtime.previews[worker_state.current_context_id()].bound_event_id = 202
         return await original(session_id, **kwargs)
 
     monkeypatch.setattr(replay_access, "_load_action_index", changed)
@@ -485,7 +499,7 @@ def test_pipeline_rejection_precedes_preview_and_success_syncs_after_event(monke
     _install_common_env(monkeypatch, controller)
     _seed_capture()
     _seed_session(101)
-    monkeypatch.setattr(live_state._runtime, "hydrated_contexts", {live_state._runtime_context_id()})
+    monkeypatch.setattr(live_state._runtime, "hydrated_contexts", {worker_state.current_context_id()})
     monkeypatch.setattr(live_state, "_runtime_bootstrapped", True)
     monkeypatch.setattr(live_state, "_pipeline_service", _FakePipelineService())
     monkeypatch.setattr(truth_matrix, "_pipeline_truth_metadata", lambda *_: {})
@@ -495,7 +509,7 @@ def test_pipeline_rejection_precedes_preview_and_success_syncs_after_event(monke
         synced.append(list(controller.set_frame_calls))
 
     monkeypatch.setattr(preview_sync, "_auto_sync_preview_if_enabled", sync)
-    rejected = asyncio.run(dispatch.dispatch_operation("pipeline.get_state",
+    rejected = asyncio.run(worker.dispatch_operation("pipeline.get_state",
         {"session_id": "sess_demo", "event_id": 999, "sections": ["topology"]}, transport="test"))
     assert rejected["error"]["category"] == "validation"
     assert rejected["error"]["details"]["effects_attempted"] is False
@@ -503,7 +517,7 @@ def test_pipeline_rejection_precedes_preview_and_success_syncs_after_event(monke
     assert synced == []
     assert controller.set_frame_calls == []
 
-    succeeded = asyncio.run(dispatch.dispatch_operation("pipeline.get_state",
+    succeeded = asyncio.run(worker.dispatch_operation("pipeline.get_state",
         {"session_id": "sess_demo", "event_id": 101, "sections": ["topology"]}, transport="test"))
     assert succeeded["ok"] is True
     assert controller.set_frame_calls == [101]
@@ -565,7 +579,7 @@ def test_pixel_value_rejects_missing_event_before_replay_effects(monkeypatch: py
     }
     assert controller.set_frame_calls == []
     assert live_state._runtime.replays["sess_demo"].active_event_id == 1248
-    assert context_records._context_snapshot()["runtime"]["active_event_id"] == 1248
+    assert context_store.snapshot()["runtime"]["active_event_id"] == 1248
 
 
 def test_search_actions_filters_flags_before_result_limit(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -613,14 +627,14 @@ def test_search_actions_rejects_invalid_query_before_controller(monkeypatch: pyt
     _install_common_env(monkeypatch, controller)
     _seed_capture()
     _seed_session(202)
-    monkeypatch.setattr(live_state._runtime, "hydrated_contexts", {live_state._runtime_context_id()})
+    monkeypatch.setattr(live_state._runtime, "hydrated_contexts", {worker_state.current_context_id()})
     monkeypatch.setattr(live_state, "_runtime_bootstrapped", True)
 
     async def unexpected_controller(session_id: str) -> None:
         raise AssertionError("validation must precede controller acquisition")
 
     monkeypatch.setattr(replay_access, "_get_controller", unexpected_controller)
-    rejected = asyncio.run(dispatch.dispatch_operation("event.search_actions", {
+    rejected = asyncio.run(worker.dispatch_operation("event.search_actions", {
         "session_id": "sess_demo", "query": query,
     }, transport="test"))
     assert rejected["ok"] is False
@@ -632,7 +646,7 @@ def test_search_actions_rejects_invalid_query_before_controller(monkeypatch: pyt
     }
     assert controller.set_frame_calls == []
     assert live_state._runtime.replays["sess_demo"].active_event_id == 202
-    assert context_records._context_snapshot()["runtime"]["active_event_id"] == 202
+    assert context_store.snapshot()["runtime"]["active_event_id"] == 202
 
 
 def test_search_actions_native_failure_does_not_claim_pre_effect_validation(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -645,7 +659,7 @@ def test_search_actions_native_failure_does_not_claim_pre_effect_validation(monk
         raise RuntimeError("native action read failed")
 
     monkeypatch.setattr(controller, "GetRootActions", failed_roots)
-    rejected = asyncio.run(dispatch.dispatch_operation("event.search_actions", {
+    rejected = asyncio.run(worker.dispatch_operation("event.search_actions", {
         "session_id": "sess_demo", "query": {"flags_include": ["Drawcall"]},
     }, transport="test"))
     assert rejected["ok"] is False
@@ -760,11 +774,11 @@ def test_catalog_routed_vfs_draws_preserves_action_tree_pagination(
 
     async def routed_dispatch(operation, args, **kwargs):
         calls.append((operation, dict(args)))
-        return await dispatch._execute(operation, args, live_state.ExecutionContext())
+        return await dispatch._execute(worker.RUNTIME, operation, args, worker_state.ExecutionContext())
 
     # Only replace the process/context wrapper: both outer VFS and its nested
     # canonical action-tree query execute through the real catalog router.
-    monkeypatch.setattr(dispatch, "dispatch_operation", routed_dispatch)
+    monkeypatch.setattr(worker, "dispatch_operation", routed_dispatch)
     source = asyncio.run(_execute_routed("event.get_action_tree", {
         "session_id": "sess_demo", "max_depth": 2, "max_nodes": max(1, max_nodes),
     }))
@@ -810,9 +824,9 @@ def test_catalog_routed_vfs_node_readers_keep_upstream_pagination(monkeypatch, a
 
     async def routed_dispatch(operation, args, **kwargs):
         calls.append((operation, dict(args)))
-        return await dispatch._execute(operation, args, live_state.ExecutionContext())
+        return await dispatch._execute(worker.RUNTIME, operation, args, worker_state.ExecutionContext())
 
-    monkeypatch.setattr(dispatch, "dispatch_operation", routed_dispatch)
+    monkeypatch.setattr(worker, "dispatch_operation", routed_dispatch)
     source_args = {"session_id": "sess_demo", "max_depth": 2, "max_nodes": 2000}
     source = asyncio.run(_execute_routed("event.get_action_tree", source_args))
     args = {"session_id": "sess_demo", "path": "/draws"}
@@ -877,7 +891,7 @@ def test_ensure_event_repairs_polluted_active_event(monkeypatch: pytest.MonkeyPa
     assert resolved == 101
     assert controller.set_frame_calls == [101]
     assert live_state._runtime.replays["sess_demo"].active_event_id == 101
-    assert context_records._context_snapshot()["runtime"]["active_event_id"] == 101
+    assert context_store.snapshot()["runtime"]["active_event_id"] == 101
 
 
 def test_pipeline_dispatch_uses_one_resolved_event_context(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1348,7 +1362,7 @@ def test_capture_close_file_rejects_unknown_handle() -> None:
 
 def test_restored_capture_thumbnail_rejects_obsolete_size_parameter() -> None:
     payload = asyncio.run(
-        dispatch.dispatch_operation(
+        worker.dispatch_operation(
             "capture.get_thumbnail",
             {"capture_file_id": "capf_demo", "max_size_px": 640},
             transport="test",
@@ -1375,7 +1389,7 @@ def test_capture_close_file_rejects_when_replay_depends_on_capture() -> None:
     }
     assert "capf_demo" in live_state._runtime.captures
     assert live_state._runtime.replays["sess_demo"].capture_file_id == "capf_demo"
-    assert context_records._context_snapshot()["runtime"]["capture_file_id"] == "capf_demo"
+    assert context_store.snapshot()["runtime"]["capture_file_id"] == "capf_demo"
 
 
 
@@ -1416,7 +1430,7 @@ def test_capture_close_file_succeeds_after_close_replay() -> None:
     close_file = asyncio.run(capture_ops.dispatch("close_file", {"capture_file_id": "capf_demo"}))
     assert close_file.ok is True
     assert live_state._runtime.captures == {}
-    context = context_records._context_snapshot()
+    context = context_store.snapshot()
     assert context["runtime"]["session_id"] == ""
     assert context["runtime"]["capture_file_id"] == ""
 
@@ -1751,7 +1765,7 @@ def test_native_shader_stage_keeps_exact_supported_mapping(monkeypatch, stage):
 
 
 def test_missing_mesh_stage_never_falls_back_to_compute(monkeypatch):
-    from gpu_tool.core.errors import CoreError
+    from gpu_tool.errors import CoreError
     monkeypatch.setattr(renderdoc_api, "_get_rd", lambda: SimpleNamespace(
         ShaderStage=SimpleNamespace(Pixel="ps", Compute="cs")))
     with pytest.raises(CoreError) as error:

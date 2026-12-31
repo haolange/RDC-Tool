@@ -125,6 +125,16 @@ _CURRENT_REQUEST: contextvars.ContextVar[RequestScope | None] = contextvars.Cont
     "gpu_tool_current_request", default=None)
 
 
+class ProgressDeadline(Protocol):
+    def progressed(self) -> None:
+        ...
+
+
+# A bounded attempt inside a request (a device connection) whose deadline every reported progress moves forward.
+CURRENT_DEADLINE: contextvars.ContextVar[ProgressDeadline | None] = contextvars.ContextVar(
+    "gpu_tool_current_deadline", default=None)
+
+
 def current_reporter() -> ProgressReporter | None:
     return _CURRENT_PROGRESS_REPORTER.get()
 

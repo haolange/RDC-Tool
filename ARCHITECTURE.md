@@ -2,58 +2,74 @@
 
 本文描述 `gpu-tool` 的分层、依赖方向和跨进程模型，是实现与评审的结构基准；行为契约见 [docs/public-contract.md](docs/public-contract.md)，会话生命周期见 [docs/session-model.md](docs/session-model.md)，发布与原生运行库身份见 [docs/release-baseline.md](docs/release-baseline.md)。
 
+## 设计思路
+
+GPU 数据来自多家厂商，接入层次各不相同：RenderDoc 只有动态库和 Python 绑定，NVIDIA 与 Apple 提供 CLI，Android 的计数器来自设备端服务。三条决定贯穿整个工程：
+
+- **操作按 GPU 领域命名，厂商是操作的属性。** 参数与结果离开某个厂商仍然成立的能力进入领域 namespace（`event`、`resource`、`metric` 等），否则留在厂商 namespace（如 `renderdoc`）。厂商能力在第二家出现等价实现后再上移，上移时直接改名。
+- **接入差异在 Native Access 层抹平。** 该层保留厂商自己的语义，可以脱离统一操作单独使用；统一模型只在它之上出现。
+- **进程边界按“是否在进程内加载厂商动态库”划分。** 动态库会带来崩溃、线程亲和与全局状态，所以每个这样的库独占一个 worker；只启动子进程的接入方式共用 `tools` worker。
+
 ## 进程模型
 
 ```
 gpu-tool（CLI 进程，短命）
   └─ daemon（每个 --daemon-context 一个，长驻；持有 owner lock 与 state 文件）
-       └─ runtime worker（加载 RenderDoc 原生库与 Python binding，执行 操作）
+       ├─ renderdoc worker（加载 RenderDoc 原生库与 Python binding，持有回放会话）
+       └─ tools worker（不加载任何厂商库：产物、context 记录、配置与外部工具）
 ```
 
 - CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求，不加载 RenderDoc。
-- daemon 拥有一个 context：它的 state 文件、IPC endpoint、owner lock 与唯一的 worker。
-- worker 是唯一触碰原生库的进程；它随 daemon 退出而退出。
+- daemon 拥有一个 context：它的 state 文件、IPC endpoint、owner lock 与各个 worker。worker 在第一次需要时启动，随 daemon 退出而退出。
+- 哪个操作由哪个 worker 执行是静态的，由 `gpu_tool/backends/workers.py` 声明。本机没有 RenderDoc 绑定时，不需要回放的操作仍由 `tools` worker 执行，其余在启动任何进程之前返回 `backend_unavailable`。
+- 一个 context 同一时刻只执行一个操作，与它落在哪个 worker 无关：两个采集同时进行会互相污染测量。
+- worker 互不影响：一个退出只隔离它持有的会话，另一个的进程与会话不变。两者通过持久化的 context 状态文件共享记录，各自在操作开始时读入被对方替换过的文件。
 - 跨进程的存活与归属一律以进程身份 `(pid, birth)` 判断，见下文平台层。
 
 一次操作请求的生命周期：
 
 - CLI 把 `exec`（携带 `request_id`、`no_progress_ms` 与 `stream`）发给 daemon，并保持连接等待回复，不设总截止时间；daemon 在该连接上每 2 秒发送心跳，并按需转发 progress 与 native_call 帧。daemon 的 `(pid, birth)` 退出或心跳中断时 CLI 返回 `daemon_lost` / `daemon_unresponsive`。
 - daemon 以一把执行锁串行化请求；排队的请求以 1 秒切片等待，期间可被取消。`cancel` 与只读的 `context_status` 不占用执行锁。
-- worker 每收到一个帧，daemon 就把该请求的截止时间前移一个无进展预算；到期时 daemon 等待 worker 的 faulthandler 栈转储，终止 worker 进程树并确认退出，回放被隔离为 `requires_restart`。worker 的 stdin 由独立线程读取，取消控制行不排在它所取消的请求之后。
-- 预算与各控制期限只在 `gpu_tool/timeout_policy.py` 声明；daemon 与 worker 的 stderr 写入各自有界轮转的 `daemon.log` / `worker.log`。
+- worker 每收到一个帧，daemon 就把该请求的截止时间前移一个无进展预算；到期时 daemon 等待 worker 的 faulthandler 栈转储，终止 worker 进程树并确认退出；若它持有回放，回放被隔离为 `requires_restart`。worker 的 stdin 由独立线程读取，取消控制行不排在它所取消的请求之后。
+- 预算与各控制期限只在 `gpu_tool/timeout_policy.py` 声明；daemon 与各 worker 的 stderr 写入各自有界轮转的日志。
 
 ## 分层与依赖方向
 
-依赖只能自上而下：
+import 只能沿下表自上而下，`tests/test_runtime_layering.py` 逐模块检查：
 
-| 层 | 模块 | 职责 |
+| 层 | 模块 | 职责 | 不允许 |
+|---|---|---|---|
+| Public | `bin/gpu-tool*`、`cli/run_cli.py`、`gpu_tool/cli.py`、`gpu_tool/cli_batch.py` | 选择同安装的 Python，解析命令，输出 canonical JSON | 业务逻辑 |
+| Daemon | `gpu_tool/daemon/` | context 所有权、IPC 服务、执行锁、看门狗与取消、worker 的启动和回收 | 除 `backends/workers.py` 声明外的任何厂商知识 |
+| Backend | `gpu_tool/backends/` | 把操作翻译成原生调用，发布能力；每个 worker 的 runtime 与路由表也在这里 | 直接启动进程或加载动态库 |
+| Native Access | `gpu_tool/native/<vendor>/` | 厂商原生语义：绑定访问、会话句柄、协议与文件格式 | 引用 `core/` 的统一模型 |
+| Host | `gpu_tool/host/` | 承载 worker 的进程、帧协议、有界日志、身份记录 | 知道具体厂商 |
+| Core | `gpu_tool/core/` | 操作契约、分派、结果信封、context 记录、产物、发现 | 出现厂商类型或回放 controller |
+| 基础 | `gpu_tool/computation/`、`gpu_tool/platform/` 与顶层模块 | 纯计算、操作系统差异、错误与转换、路径、进度、原生调用边界、预算 | 引用以上任何一层 |
+
+运行时的调用方向与 import 方向不同。一次请求从 Public 到 Daemon，再到 Host 承载的 worker 进程；worker 加载 `WorkerSpec.module` 指定的 runtime，由 Core 的分派执行，经 Backend 的操作模块到 Native Access。Host 与 Core 因此不需要 import 上层：runtime 以模块名传入，操作模块由 runtime 的映射提供。
+
+### Worker runtime
+
+`gpu_tool/core/worker_runtime.py` 定义 worker 需要的全部：命名空间到操作模块的映射、启动与关闭、对外报告的身份、按能力拒绝操作、每次操作的作用域。每个 worker 实现一份：
+
+| Worker | Runtime | 内容 |
 |---|---|---|
-| 入口 | `bin/gpu-tool`、`bin/gpu-tool.cmd`、`cli/run_cli.py`、`gpu_tool/cli.py` | 选择同安装的 Python，解析命令，输出 canonical JSON |
-| daemon | `gpu_tool/daemon/` | context 所有权、state 文件（`daemon/state.py` 唯一所有者）、IPC 服务、worker 生命周期 |
-| 运行时 | `gpu_tool/runtime/`、`gpu_tool/core/` | worker 内执行 `<领域>.<动作>` 操作：路由、操作实现与回放服务（结构见下文） |
-| 契约 | `gpu_tool/operation_definitions.py`、`gpu_tool/runtime_catalog.py` | 操作定义唯一真源；catalog 与参考文档由它生成 |
-| 执行边界 | `gpu_tool/native_calls.py`、`gpu_tool/progress.py`、`gpu_tool/timeout_policy.py` | 原生调用唯一入口、每请求的进度与取消作用域、执行预算与控制期限 |
-| 平台 | `gpu_tool/platform/` | 所有操作系统差异 |
+| `renderdoc` | `gpu_tool/backends/renderdoc/worker.py` | 校验并加载 RenderDoc 绑定；操作前后检查所访问 controller 的 fatal 状态；同步 preview |
+| `tools` | `gpu_tool/backends/tools.py` | `artifact`、`session` 与 `system` 中不需要回放的操作 |
 
-## 运行时结构
+启动、帧协议、取消、看门狗、栈转储、日志与回收由 `host/` 与 `daemon/` 实现一次，两个 worker 共用。接入一个必须在进程内加载的新厂商库，需要新增一份 runtime 与 `backends/workers.py` 中的一项登记；只提供 CLI 的厂商直接进入 `tools` worker。
 
-`gpu_tool/runtime/` 只在 worker 进程内运行（入口 `worker_main.py`，daemon 以模块名启动它），自上而下分四层：
+### 操作的执行
 
-| 层 | 模块 | 职责 |
-|---|---|---|
-| 执行 | `dispatch.py`、`routing.py` | 一次操作的完整执行：context 就绪、preview 同步、路由、canonical 结果、操作日志与进程身份；路由按命名空间找到操作模块，并做参数校验、前置条件与 replay 健康作用域 |
-| 操作 | `operations/<ns>.py` | 每个 `<ns>` 一个模块，暴露 `dispatch(action, args)`，处理的动作集合与 catalog 完全一致 |
-| 服务 | replay 服务组（`replay_access`、`session_recovery`、`shader_patches`、`truth_matrix`、`visual_target`）、`preview_sync`、`remote_target`、`remote_session`、`texture_export`、`pixel_trace`、`shader_values`、`shader_debug`、`vfs_tree`、`discovery`、`observation`、`runtime_lifecycle` | 回放访问与恢复、可视目标与真值元数据、远端连接、导出、像素历史、着色器值、VFS 与发现 |
-| 记录与基础 | `context_records`、`remote_records`、`oplog`、`settings`；`live_state`、`envelope`、`coerce`、`renderdoc_api`、`action_index`、`texture_naming`、`artifact_payloads` | context 状态与快照、操作日志、配置；进程内对象与每次调用的上下文、结果信封、参数转换、RenderDoc 绑定访问 |
+`core/dispatch.py` 负责一次操作的完整执行：context 就绪、runtime 的拒绝检查、路由、canonical 结果、操作日志与进程身份。`core/routing.py` 按命名空间找到操作模块，并做参数校验与前置条件检查。
 
-规则：
-
-- 模块之间以 `module.name` 引用，每个函数只存在于一个命名空间；测试替换一次即对所有调用方生效。
-- 可变的进程内状态只在 `live_state`；可被替换的外部协作者（如 `remote_bootstrap`、`timeout_policy`）同样以模块引用。
-- 阻塞的原生工作只经 `gpu_tool/native_calls.py` 进入 replay executor（`renderdoc_api._offload` 只在其上记录拒绝作用域的效果）：调用方的 context 变量随调用进入执行线程，名称变化或至多每 0.5 秒发送一个 native_call enter 帧、超过 1 秒的调用发送 exit 帧，取消先等待原生调用返回再生效。它位于 `runtime/` 之外，`core/` 的服务同样使用它；`tests/test_native_calls.py` 保证没有其他执行器入口。
-- 每请求的上下文（进度 reporter、`RequestScope` 的 request id、trace id、预算与取消事件）在 `gpu_tool/progress.py` 中，`core/` 与 `runtime/` 都可读取；在单个原生调用内循环的代码（调试器步进、ADB 传输、远端 bootstrap）轮询其取消事件。
-- 唯一允许的循环是 replay 服务组之间的互相恢复与探测；服务层不导入操作层与执行层（VFS 读取重新进入完整执行流程时在函数内显式导入 `dispatch`）。
-- `gpu_tool/runtime` 之外的代码不导入它。`tests/test_runtime_layering.py` 守住以上规则与路由覆盖。
+- 每个操作 namespace 是一个模块，暴露 `dispatch(action, args)`，处理的动作集合与 catalog 完全一致。通用部分在 `core/operations/`，RenderDoc 部分在 `backends/renderdoc/operations/`；`session` 与 `system` 两者都有，互不重叠。
+- `backends/renderdoc/` 中操作模块之外的是服务：回放访问与恢复、可视目标、远端会话、导出、像素历史、着色器值、VFS。服务不导入操作模块；VFS 读取需要重新进入完整执行流程时，在函数内显式导入 worker 的分派入口。
+- 唯一允许的循环是回放服务组（`replay_access`、`session_recovery`、`shader_patches`、`truth_matrix`、`visual_target`）之间的互相恢复与探测。
+- 模块之间以 `module.name` 引用，每个函数只存在于一个命名空间；测试替换一次即对所有调用方生效。可变的 RenderDoc 进程内状态只在 `backends/renderdoc/live_state.py`。
+- 阻塞的原生工作只经 `gpu_tool/native_calls.py` 进入 replay executor：调用方的 context 变量随调用进入执行线程，名称变化或至多每 0.5 秒发送一个 native_call enter 帧、超过 1 秒的调用发送 exit 帧，取消先等待原生调用返回再生效。`tests/test_native_calls.py` 保证没有其他执行器入口。
+- 每请求的上下文（进度 reporter、`RequestScope` 的 request id、trace id、预算与取消事件）在 `gpu_tool/progress.py` 中，各层都可读取；在单个原生调用内循环的代码（调试器步进、ADB 传输、远端 bootstrap）轮询其取消事件。
 
 ### 操作结果
 
@@ -81,10 +97,10 @@ Windows 的主机工具与父进程控制台分离，保留重定向的标准输
 
 ## 契约真源
 
-`gpu_tool/operation_definitions.py` 是操作名称、参数、结果、前置条件与影响声明的唯一真源；`spec/tool_catalog.json` 与 `docs/tool-reference.md` 是生成物，生成与校验方式见 [docs/doc-governance.md](docs/doc-governance.md)。
+`gpu_tool/core/definitions/` 是操作名称、参数、结果、前置条件与影响声明的唯一真源；`spec/tool_catalog.json` 与 `docs/tool-reference.md` 是生成物，生成与校验方式见 [docs/doc-governance.md](docs/doc-governance.md)。
 
 ## 主机布局与原生身份
 
 `gpu_tool/runtime_paths.py` 的 `HOST_LAYOUTS` 为每个支持的主机（`windows-x64`、`linux-x64`）声明运行目录、原生库、Python 绑定、捆绑 Python、launcher 与主机工具；安装根目录就是 `gpu_tool` 包所在位置，运行路径一律由布局派生，不接受环境变量覆盖。未知主机以 `unsupported_host` 拒绝。
 
-`binaries/native_build.json` 是全目标共享的原生构建回执，`gpu_tool/runtime_identity.py` 按“存在即严格、缺席仅报告”校验它，并独立观察进程实际加载的原生库与绑定。回执结构、目标集合与资格规则见 [docs/release-baseline.md](docs/release-baseline.md)。
+`binaries/native_build.json` 是全目标共享的原生构建回执，`gpu_tool/native/renderdoc/runtime_identity.py` 按“存在即严格、缺席仅报告”校验它，并独立观察进程实际加载的原生库与绑定。回执结构、目标集合与资格规则见 [docs/release-baseline.md](docs/release-baseline.md)。
