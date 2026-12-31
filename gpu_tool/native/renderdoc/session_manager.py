@@ -392,6 +392,13 @@ class SessionManager:
         self._replay_initialized = True
         logger.debug("RenderDoc replay subsystem initialised")
 
+    async def shutdown_replay(self) -> None:
+        """End local replay for this process. RenderDoc supports one start and one end per process: a second
+        ShutdownReplay reads freed shader compiler state, so closing a session never calls this."""
+        if self._replay_initialized:
+            self._replay_initialized = False
+            await native_calls.offload(_get_rd().ShutdownReplay)
+
     async def _init_remote(self, state: SessionState, backend_config: Dict[str, Any]) -> None:
         rd = _get_rd()
         host = str(backend_config.get("host") or "").strip()
@@ -749,12 +756,4 @@ class SessionManager:
             await native_calls.offload(state.remote_server.ShutdownConnection)
         state.remote_server = None
         state.remote_server_owned = True
-
-        if state.backend_type == BackendType.LOCAL:
-            remaining_local = any(s is not state and s.backend_type == BackendType.LOCAL for s in self._sessions.values())
-            if not remaining_local and self._replay_initialized:
-                rd = _get_rd()
-                await native_calls.offload(rd.ShutdownReplay)
-                self._replay_initialized = False
-                logger.debug("RenderDoc replay subsystem shut down")
 

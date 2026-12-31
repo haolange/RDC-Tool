@@ -14,6 +14,7 @@
 - 可以直接运行本机安装的厂商工具（Nsight Graphics、Metal 命令行工具、Streamline、adb）：`gpu-tool native <tool> -- <参数>` 用于手工操作，`native.run` 用于自动化并登记产物。
 - 同时打开两个 Vulkan 捕获时，先打开的捕获不再丢失绑定信息（需要随 2.0.0 重建的原生库）。
 - 没有 RenderDoc 运行库的主机可以使用不需要回放的操作，其余操作返回 `backend_unavailable`。
+- 反复打开、关闭 capture 不再使回放 worker 崩溃。
 - 回放 worker 意外退出后，可以用 `capture.close_replay` 或 `context clear` 正常收尾并重新打开 capture。
 
 ## 1.3.1 — Windows x64

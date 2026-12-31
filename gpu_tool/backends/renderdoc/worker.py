@@ -149,6 +149,8 @@ class RenderDocRuntime(WorkerRuntime):
                 await renderdoc_api._offload(remote_target._disconnect_remote_handle_sync, handle)
             except Exception:
                 pass
+        if live_state._session_manager is not None:
+            await live_state._session_manager.shutdown_replay()
         live_state._runtime.session_owned_remotes.clear()
         live_state._runtime.consumed_remotes.clear()
         live_state._runtime.previews.clear()

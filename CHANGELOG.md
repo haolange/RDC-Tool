@@ -11,6 +11,7 @@
 - `context status` 与 daemon 状态的 `worker` 改为按名称的 `workers`；`worker_lifecycle` 条目增加 `worker`，worker 故障的 `details.worker` 与取消回执的 `worker_exit` 增加 `name`；worker 日志按名称分文件。
 - `system.set_config` 的修改保存在 context 中，对所有 worker 生效，清除 context 时恢复默认。
 - 修复本地回放在 worker 退出后无法清理：`capture.close_replay` 与 `session.clear_context` 此前总以 `session_not_found` 失败，context 和 daemon 因此无法正常关闭。现在确认原 worker 已退出后直接移除记录，退出无法确认时仍然拒绝。
+- 修复同一个 worker 第二次关闭最后一个本地回放时段错误：此前每次关闭都调用 `ShutdownReplay`，而 RenderDoc 在一个进程里只支持启动和结束各一次。现在只在 worker 退出时结束。
 - `artifact.diff_images` 缺少 Pillow 时的 category 为 `capability`（此前被改写为 `validation`）。
 - 操作定义按 namespace 分模块存放，catalog 中的操作顺序随之按 namespace 排列；操作集合与每个定义不变，指纹改变。
 - 新增整帧确定性分析：`graph.get_render_graph`、`graph.get_resource_versions`（可按 mip/slice 展开）、`graph.trace_provenance`（可从一个像素开始）、`graph.diff_captures` 与 `shader.get_fingerprint`。每条结论带 `certainty`，读取后恢复原事件。

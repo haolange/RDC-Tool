@@ -99,6 +99,27 @@ def test_capture_replays_and_observes_through_the_launcher(
         installation.run("--daemon-context", context, "daemon", "stop", timeout=120)
 
 
+def test_one_worker_opens_and_closes_its_last_replay_again_and_again(
+    installation: Installation, request: pytest.FixtureRequest,
+) -> None:
+    if "software-vulkan" not in request.config.getoption("--fixture-devices"):
+        pytest.skip("the multi-pass sample was recorded on a software Vulkan device")
+    context = f"fixture-reopen-{uuid.uuid4().hex[:8]}"
+    workers = set()
+    try:
+        for _ in range(3):
+            opened = installation.run("--daemon-context", context, "capture", "open", "--file",
+                                      str(FIXTURES / "multipass_good.rdc"), "--frame-index", "0")
+            assert opened["ok"], json.dumps(opened)[:4000]
+            closed = installation.call(context, "capture.close_replay", session_id=opened["data"]["session_id"])
+            assert closed["ok"], json.dumps(closed)[:2000]
+            workers.add(closed["meta"]["process_identity"]["worker"]["pid"])
+        assert len(workers) == 1
+    finally:
+        installation.run("--daemon-context", context, "context", "clear", timeout=120)
+        installation.run("--daemon-context", context, "daemon", "stop", timeout=120)
+
+
 class Replays:
     """Captures of the multi-pass sample open side by side in one context."""
 
