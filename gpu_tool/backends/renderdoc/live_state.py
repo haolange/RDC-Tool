@@ -6,16 +6,18 @@ import contextvars
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from gpu_tool.context_snapshot import default_preview_display_state
-from gpu_tool.native.renderdoc.event_graph import EventGraphService
 from gpu_tool.native.renderdoc.patch_engine import PatchEngine
 from gpu_tool.native.renderdoc.perf_service import PerfService
 from gpu_tool.native.renderdoc.pipeline_service import PipelineService
 from gpu_tool.native.renderdoc.render_service import RenderService
 from gpu_tool.native.renderdoc.session_manager import SessionManager
 from gpu_tool.platform import preview as platform_preview
+
+if TYPE_CHECKING:
+    from gpu_tool.backends.renderdoc.frame_facts import FrameFacts
 
 _CURRENT_REPLAY_HEALTH_SCOPE: contextvars.ContextVar[Dict[str, Any] | None] = contextvars.ContextVar("gpu_tool_replay_health_scope", default=None)
 
@@ -35,6 +37,7 @@ class ReplayHandle:
     capture_file_id: str
     frame_index: int = 0
     active_event_id: int = 0
+    frame_facts: Optional["FrameFacts"] = None
 
 
 @dataclass
@@ -127,7 +130,6 @@ class PreviewBinding:
 
 
 _session_manager: Optional[SessionManager] = None
-_event_graph_service: Optional[EventGraphService] = None
 _render_service: Optional[RenderService] = None
 _pipeline_service: Optional[PipelineService] = None
 _perf_service: Optional[PerfService] = None

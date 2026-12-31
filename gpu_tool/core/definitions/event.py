@@ -214,26 +214,29 @@ OPERATIONS = [
   'evidence_kind': None,
   'path_inputs': []},
   {'name': 'event.list_passes',
-  'description': '根据 Marker 或 Region 归纳当前帧的 Pass 列表，类似于 RenderDoc Event Browser 的 Region 视图。',
-  'parameter_raw': 'session_id (string): session_id (str)<br>marker_policy (string, optional): '
-                   "marker_policy (str, 可选, 默认 'region'): 可选值 'region', 'markers_only', 'both'",
-  'returns_raw': 'ok (bool)<br>data (dict): {passes}<br>artifacts (list)<br>error '
-                 '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
-  'param_names': ['session_id', 'marker_policy'],
+  'description': '按执行顺序列出当前帧的 Pass，附每个 Pass 的附件（load/store 行为）、依赖的帧内资源和写出的资源。',
+  'parameter_raw': 'session_id (string)<br>offset (integer, optional): 默认 0<br>limit (integer, optional): 默认 100',
+  'returns_raw': 'ok (bool)<br>data (dict): {passes, pagination}。每个 Pass 的 basis 说明划分依据：'
+                 'api_render_pass（API 的 render pass 或 subpass）、output_targets（输出目标相同的连续 draw）、'
+                 'dispatch_run、transfer_run、present；没有 API 边界时，连续的 dispatch 或传输在 marker 变化处、'
+                 '以及读取本组已写资源处断开。marker 只负责命名（name_source=marker|generated），不改变 API 与输出目标给出的边界。'
+                 'attachments[].load 为 clear|discard|load|unknown|none（API 没有 load op）；inputs/outputs 只列帧内会被写入的资源，'
+                 '其余输入计入 static_input_count；certainty 含义见 graph.get_render_graph。'
+                 '结果只来自捕获记录，不移动回放位置，同一捕获的 Pass index 固定。<br>'
+                 'artifacts (list)<br>error (dict|null)<br>meta (dict)',
+  'param_names': ['session_id', 'offset', 'limit'],
   'prerequisites': [{'requires': 'session_id',
                      'via_tools': ['capture.open_file', 'capture.open_replay'],
                      'reason': 'This tool operates on a live replay session.'}],
   'input_schema': {'type': 'object',
-                   'properties': {'session_id': {'description': 'session_id (str)',
-                                                 'type': 'string'},
-                                  'marker_policy': {'description': 'marker_policy (str, 可选, 默认 '
-                                                                   "'region'): 可选值 'region', "
-                                                                   "'markers_only', 'both'",
-                                                    'type': 'string'}},
+                   'properties': {'session_id': {'description': 'session_id (str)', 'type': 'string'},
+                                  'offset': {'description': '起始 Pass index，默认 0', 'type': 'integer', 'minimum': 0},
+                                  'limit': {'description': '返回的 Pass 数量，默认 100', 'type': 'integer',
+                                            'minimum': 1, 'maximum': 1000}},
                    'required': ['session_id'],
                    'additionalProperties': False},
   'scope': 'replay',
-  'effects': ['replay_position'],
+  'effects': [],
   'evidence_kind': None,
   'path_inputs': []},
   {'name': 'event.search_actions',

@@ -252,6 +252,19 @@ def _extract_depth_stencil(api_state: Any, api: GraphicsAPI) -> DepthStencilStat
         front=native_value(raw.frontFace), back=native_value(raw.backFace), details=native_value(raw))
 
 
+def depth_stencil_writes(controller: Any) -> Optional[bool]:
+    """Whether the bound state lets draws change the depth-stencil target; None for an API without that state."""
+    rd_api = controller.GetAPIProperties().pipelineType
+    api_state = _get_api_specific_state(controller, rd_api)
+    if api_state is None:
+        return None
+    state = _extract_depth_stencil(api_state, _map_graphics_api(rd_api))
+    stencil = state.stencil_enabled and any(
+        face.get("writeMask") and any(face.get(name) != "Keep" for name in ("failOperation", "depthFailOperation", "passOperation"))
+        for face in (state.front, state.back))
+    return state.depth_test_enabled and state.depth_write_enabled or stencil
+
+
 async def _extract_render_targets(
     pipe_state: Any,
     api: GraphicsAPI,

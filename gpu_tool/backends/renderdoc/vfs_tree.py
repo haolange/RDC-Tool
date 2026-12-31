@@ -307,7 +307,7 @@ async def _vfs_draws_node(parts: List[str], path: str, args: Dict[str, Any]) -> 
 
 async def _vfs_passes_node(parts: List[str], path: str, args: Dict[str, Any]) -> Dict[str, Any]:
     session_id = _vfs_require_session_id(path, args)
-    payload = await _vfs_call("event.list_passes", {"session_id": session_id, "marker_policy": args.get("marker_policy", "both")})
+    payload = await _vfs_call("event.list_passes", {"session_id": session_id, "limit": 1000})
     passes = list(payload.get("passes", []) or [])
     if len(parts) == 1:
         entries = [

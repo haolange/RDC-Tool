@@ -102,6 +102,14 @@ def initial_provenance(controller: Any, resource_id: Any, subresource: dict[str,
     raise InitialContentsUnavailable("Capture has no proven complete initial contents for this resource")
 
 
+async def restore_event(controller: Any, original_event: int) -> None:
+    """Return the replay to an event; a cancellation takes effect only once it is there."""
+    async def nothing() -> None:
+        return None
+
+    await preserving_event(controller, original_event, nothing)
+
+
 async def preserving_event(controller: Any, original_event: int, operation: Callable[[], Awaitable[Any]]) -> Any:
     """Drain in-flight native work before restoring, including on cancellation."""
     async def run() -> Any:

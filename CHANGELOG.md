@@ -12,6 +12,9 @@
 - 修复本地回放在 worker 退出后无法清理：`capture.close_replay` 与 `session.clear_context` 此前总以 `session_not_found` 失败，context 和 daemon 因此无法正常关闭。现在确认原 worker 已退出后直接移除记录，退出无法确认时仍然拒绝。
 - `artifact.diff_images` 缺少 Pillow 时的 category 为 `capability`（此前被改写为 `validation`）。
 - 操作定义按 namespace 分模块存放，catalog 中的操作顺序随之按 namespace 排列；操作集合与每个定义不变，指纹改变。
+- 新增整帧确定性分析：`graph.get_render_graph`、`graph.get_resource_versions`（可按 mip/slice 展开）、`graph.trace_provenance`（可从一个像素开始）、`graph.diff_captures` 与 `shader.get_fingerprint`。每条结论带 `certainty`，读取后恢复原事件。
+- `event.list_passes` 重新实现：依据 API render pass、输出目标、dispatch 与传输划分，附 load/store、依赖资源与写出资源，不再逐 draw 移动回放位置。删除参数 `marker_policy`，增加 `offset`；`/passes` VFS 节点随之更新。
+- 依赖 fork 修复（`haolange/renderdoc@fb7885f`）：同一进程同时打开两个 Vulkan 捕获时，先打开的捕获此前读不到任何 descriptor。未包含该提交的原生库上，`graph.diff_captures` 会把 Vulkan 绑定误报为差异。
 - `check_identity` 改为全仓白名单检查：除历史记录、`.qoder/` 与 `binaries/` 外，出现旧产品名或旧操作名即失败。
 
 ## 1.3.1 — 2026-12-26

@@ -11,6 +11,7 @@ from gpu_tool import coerce
 from gpu_tool.backends.renderdoc import (
     artifact_payloads,
     context_records,
+    frame_facts,
     live_state,
     replay_access,
     shader_patches,
@@ -291,6 +292,20 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
     coerce._require(args, "session_id")
     session_id = str(args["session_id"])
     controller = await replay_access._get_controller(session_id)
+    if action == "get_fingerprint":
+        event_id = replay_access._active_event(session_id)
+        if args.get("event_id") is not None:
+            _, _, by_event = await replay_access._load_action_index(session_id, controller=controller)
+            event_id = replay_access._require_action_event(session_id, int(args["event_id"]), by_event)
+        async with replay_access.restored(session_id):
+            await renderdoc_api._offload(controller.SetFrameEvent, event_id, True)
+            shaders = await frame_facts.bound_shaders(session_id, event_id)
+        if args.get("stage") is not None:
+            if args["stage"] not in shaders:
+                return envelope.failure(f"The action at event {event_id} runs no {args['stage']} shader", code="shader_not_bound",
+                                        category="validation", details={"event_id": event_id, "bound_stages": sorted(shaders)})
+            shaders = {args["stage"]: shaders[args["stage"]]}
+        return envelope.success(session_id=session_id, event_id=event_id, shaders=shaders)
     if action == "get_disassembly":
         requested_target = str(args.get("target", "auto")).strip()
         requested_encoding = str(args.get("source_encoding") or "")

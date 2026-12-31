@@ -95,3 +95,130 @@ def test_capture_replays_and_observes_through_the_launcher(
     finally:
         installation.run("--daemon-context", context, "context", "clear", timeout=120)
         installation.run("--daemon-context", context, "daemon", "stop", timeout=120)
+
+
+class Replays:
+    """Captures of the multi-pass sample open side by side in one context."""
+
+    def __init__(self, installation: Installation, context: str) -> None:
+        self._installation, self._context = installation, context
+        self._captures: dict[str, str] = {}
+        self.expected = json.loads((FIXTURES / "multipass" / "expected.json").read_text(encoding="utf-8"))
+
+    def ok(self, operation: str, **arguments: object) -> dict:
+        payload = self._installation.call(self._context, operation, **arguments)
+        assert payload["ok"], json.dumps(payload)[:4000]
+        return payload["data"]
+
+    def open(self, variant: str) -> str:
+        capture = self.ok("capture.open_file", file_path=str(FIXTURES / f"multipass_{variant}.rdc"))["capture_file_id"]
+        session_id = self.ok("capture.open_replay", capture_file_id=capture)["session_id"]
+        self._captures[session_id] = capture
+        return session_id
+
+    def close(self, session_id: str) -> None:
+        self.ok("capture.close_replay", session_id=session_id)
+        self.ok("capture.close_file", capture_file_id=self._captures.pop(session_id))
+
+    def event(self, session_id: str) -> int:
+        return self.ok("event.get_active", session_id=session_id)["active_event_id"]
+
+
+@pytest.fixture(scope="module")
+def replays(installation: Installation, request: pytest.FixtureRequest):
+    if "software-vulkan" not in request.config.getoption("--fixture-devices"):
+        pytest.skip("the multi-pass sample was recorded on a software Vulkan device")
+    context = f"frame-analysis-{uuid.uuid4().hex[:8]}"
+    try:
+        yield Replays(installation, context)
+    finally:
+        installation.run("--daemon-context", context, "context", "clear", timeout=120)
+        installation.run("--daemon-context", context, "daemon", "stop", timeout=120)
+
+
+@pytest.fixture(scope="module")
+def good(replays: Replays) -> str:
+    return replays.open("good")
+
+
+def test_passes_match_the_sample_source(replays: Replays, good: str) -> None:
+    before = replays.event(good)
+    passes = replays.ok("event.list_passes", session_id=good, limit=1000)["passes"]
+    kinds = {"copy": "transfer"}  # the sample's own word for them
+    assert [(item["name"], item["kind"], item["counts"].get("draw", 0), item["counts"].get("dispatch", 0)) for item in passes] == [
+        (item["name"], kinds.get(item["kind"], item["kind"]), item["draws"], item["dispatches"]) for item in replays.expected["passes"]]
+    assert replays.event(good) == before
+
+
+def _dependencies(versions: list[dict]) -> list[tuple]:
+    return [(item["version"], item["producer"] and item["producer"]["pass_name"],
+             {consumer["pass_name"] for consumer in item["consumers"]}) for item in versions]
+
+
+def test_resource_versions_match_the_sample_source(replays: Replays, good: str) -> None:
+    before = replays.event(good)
+    graph = replays.ok("graph.get_render_graph", session_id=good, limit=1000)
+    assert graph["unresolved_accesses"] == 0
+    ids = {item["name"]: item["resource_id"] for item in graph["resources"]}
+    ids |= {item["name"]: item["resource_id"] for item in replays.ok("graph.get_resource_versions", session_id=good)["lifetimes"]}
+
+    def expected(versions: list[dict]) -> list[tuple]:
+        return [(item["version"], item["writer"] if item["version"] else None, set(item["readers"])) for item in versions]
+
+    checked = 0
+    for name, resource in replays.expected["resources"].items():
+        if name not in ids:
+            assert all(item["version"] == 0 for item in resource["versions"]), name
+            continue
+        if resource.get("mips"):
+            found = replays.ok("graph.get_resource_versions", session_id=good, resource_id=ids[name], granularity="subresource")
+            assert found["accesses_covering_all_subresources_by_default"] == 0
+            assert [_dependencies(item["versions"]) for item in found["subresources"]] == [
+                expected(item["versions"]) for item in resource["mips"]], name
+        else:
+            found = replays.ok("graph.get_resource_versions", session_id=good, resource_id=ids[name])
+            assert _dependencies(found["versions"]) == expected(resource["versions"]), name
+        checked += 1
+    assert checked >= 11 and replays.event(good) == before
+
+
+@pytest.mark.parametrize("variant", ["good", "wrong_texture", "nan", "wrong_blend", "redundant_pass", "overdraw", "no_labels"])
+def test_a_comparison_points_at_the_injected_difference_and_nothing_else(replays: Replays, good: str, variant: str) -> None:
+    other = replays.open(variant)
+    try:
+        before = replays.event(good), replays.event(other)
+        diff = replays.ok("graph.diff_captures", session_id=good, other_session_id=other)
+        assert (replays.event(good), replays.event(other)) == before
+    finally:
+        replays.close(other)
+    found = {(item["pass"]["name"], item["kind"], item["subject"]) for item in diff["differences"]}
+    assert diff["coverage"]["states_compared"] == diff["coverage"]["with_state"] == 17
+    assert found == {
+        "wrong_texture": {("GBuffer", "state", "bindings.ps.SRV.0.1[0].resource")},
+        "nan": {("Lighting", "shader", "cs")},
+        "wrong_blend": {("Transparent", "state", f"blend.targets[0].{name}") for name in ("src_color", "dst_color", "src_alpha", "dst_alpha")},
+        "overdraw": {("LightCull", "shader", "cs"), ("Transparent", "count", "vertices_and_instances"), ("Transparent", "shader", "ps")},
+    }.get(variant, set())
+    assert [item["name"] for item in diff["passes"]["only_right"]] == (["DebugBlur"] if variant == "redundant_pass" else [])
+    assert diff["identical"] is (variant == "good")
+    if variant == "wrong_texture":
+        assert (diff["differences"][0]["left"], diff["differences"][0]["right"]) == ("tex_cube_a", "tex_ground")
+        assert [item["name"] for item in diff["resources"]["only_left"]] == ["tex_cube_a"]
+
+
+def test_provenance_of_a_bad_pixel_reaches_the_pass_that_made_it(replays: Replays) -> None:
+    session_id = replays.open("nan")
+    before = replays.event(session_id)
+    try:
+        lifetimes = replays.ok("graph.get_resource_versions", session_id=session_id)["lifetimes"]
+        output = next(item["resource_id"] for item in lifetimes if item["name"] == "ldr_output")
+        trace = replays.ok("graph.trace_provenance", session_id=session_id, resource_id=output, pixel={"x": 200, "y": 174})
+        assert replays.event(session_id) == before
+        fingerprints = replays.ok("shader.get_fingerprint", session_id=session_id, event_id=46)["shaders"]
+    finally:
+        replays.close(session_id)
+    producers = {node["node"]: node["producer"] and node["producer"]["pass_name"] for node in trace["nodes"]}
+    assert trace["pixel_writer_events"] == [128] and producers[trace["root"]] == "Composite"
+    assert "Lighting" in producers.values() and "Shadow" in producers.values()
+    assert {item["reason"] for item in trace["frontier"]} == {"before_frame"}
+    assert set(fingerprints) == {"cs"} and fingerprints["cs"]["language"] == "spirv" and not fingerprints["cs"]["unavailable"]

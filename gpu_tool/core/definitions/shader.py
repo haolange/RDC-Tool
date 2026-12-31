@@ -266,6 +266,31 @@ OPERATIONS = [
   'effects': ['replay_position', 'artifact_write'],
   'evidence_kind': None,
   'path_inputs': [{'name': 'output_path', 'access': 'write'}]},
+  {'name': 'shader.get_fingerprint',
+  'description': '计算某个 draw 或 dispatch 所用 shader 的三级指纹，用于跨捕获、跨版本判断代码是否相同。',
+  'parameter_raw': 'session_id (string)<br>event_id (integer, optional): 默认当前事件<br>stage (string, optional): 只返回该 stage',
+  'returns_raw': 'ok (bool)<br>data (dict): {session_id, event_id, shaders:{stage: {shader_id, entry_point, encoding, language, '
+                 'byte_size, l0, l1, l2, features, unavailable}}}。l0 是原始字节的 hash；l1 只看代码：名字、id 编号、源码与调试信息、'
+                 '反射和签名数据变化都不影响它；l2 只看控制流与指令构成，常量或操作数不同仍相等。低一级相等不代表高一级相等，'
+                 'l2 相等也不代表语义相同。features 给出 l2 所依据的循环、分支、指令分类等计数。'
+                 '不支持的级别为 null，原因在 unavailable。读取后恢复原事件。<br>'
+                 'artifacts (list)<br>error (dict|null): 该 action 不使用这个 stage 时返回 shader_not_bound<br>meta (dict)',
+  'param_names': ['session_id', 'event_id', 'stage'],
+  'prerequisites': [{'requires': 'session_id',
+                     'via_tools': ['capture.open_file', 'capture.open_replay'],
+                     'reason': 'This tool operates on a live replay session.'}],
+  'input_schema': {'type': 'object',
+                   'properties': {'session_id': {'description': 'session_id (str)', 'type': 'string'},
+                                  'event_id': {'description': '默认当前事件', 'type': 'integer', 'minimum': 1},
+                                  'stage': {'description': 'Use canonical shader stage: vs, hs, ds, gs, ps, cs, ms, or as. Pixel shader is ps.',
+                                            'type': 'string',
+                                            'enum': ['vs', 'hs', 'ds', 'gs', 'ps', 'cs', 'ms', 'as']}},
+                   'required': ['session_id'],
+                   'additionalProperties': False},
+  'scope': 'replay',
+  'effects': ['replay_position_temporary'],
+  'evidence_kind': None,
+  'path_inputs': []},
   {'name': 'shader.get_bindpoint_mapping',
   'description': '获取 shader 资源绑定点映射（register/space/binding -> semantic meaning）。',
   'parameter_raw': 'session_id (string): session_id (str)<br>shader_id (string, optional): '

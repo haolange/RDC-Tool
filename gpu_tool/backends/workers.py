@@ -40,7 +40,7 @@ TOOLS = WorkerSpec("tools", "gpu_tool.backends.tools")
 WORKERS = (RENDERDOC, TOOLS)
 
 _RENDERDOC_NAMESPACES = frozenset({
-    "buffer", "capture", "event", "export", "mesh", "metric", "pipeline", "renderdoc", "resource", "session", "shader",
+    "buffer", "capture", "event", "export", "graph", "mesh", "metric", "pipeline", "renderdoc", "resource", "session", "shader",
     "shader_debug", "texture", "vfs",
 })
 # The system operations that report on or change the RenderDoc runtime itself.

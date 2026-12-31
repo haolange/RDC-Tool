@@ -73,6 +73,15 @@ gpu-tool --daemon-context case-1 context update --key notes --value "unknown fra
 
 先找出可疑的 marker/drawcall，再只检查候选 event ID。
 
+需要了解整帧结构时，先取 Pass 与依赖图，不要逐 draw 查询后自己归纳：
+
+```bat
+gpu-tool --daemon-context case-1 call event.list_passes --args-file session.json --format json
+gpu-tool --daemon-context case-1 call graph.get_render_graph --args-file session.json --format json
+```
+
+`unread_outputs` 列出帧内无人读取的输出。`frame_end` 的资源可能供呈现、回读或下一帧使用，不能只凭这一项判为冗余。`certainty` 为 `inferred` 的边是记录允许的最大范围，据此下结论前先用 `pipeline.get_state` 或 shader 代码核对。
+
 ### 3. 管线与资源检查
 
 ```bat
@@ -130,7 +139,18 @@ gpu-tool --daemon-context android-1 context status --json
 
 `capture.open_replay` 的参数带 `capture.open_file` 返回的 `capture_file_id`，以及 `renderdoc.connect` 返回的 `options.remote_id`，这样远端回放不会回退到本地。之后被消耗的远端句柄不能当作空闲连接复用；状态报告 `remote_handle_consumed` 时，经远端生命周期工具重新连接或恢复。完整的 Android 验收流程见 [android-remote-cli-smoke-prompt.md](android-remote-cli-smoke-prompt.md)。
 
-### 8. 缺陷报告证据
+### 8. 定位错误来源与对比两个捕获
+
+从结果往回找时，给 `graph.trace_provenance` 出错的资源和像素，它返回写入该像素的事件，以及这些事件依次读取的资源版本。`frontier` 说明追溯在哪里停止：`before_frame` 是帧开始前的内容，`cpu_write` 是 CPU 上传。
+
+有正常与异常两个捕获时，在同一 context 中打开两者，再调用 `graph.diff_captures`。先看 `passes.only_left/only_right` 与 `resources`，再看 `differences`；列表按左侧捕获的事件顺序排列，第一条通常最接近成因。`coverage.states_compared` 小于 `with_state` 时，没有比较到的 action 不能当作相同，调大 `max_state_events` 再比。
+
+```bat
+gpu-tool --daemon-context case-1 call graph.trace_provenance --args-file bad_pixel.json --format json
+gpu-tool --daemon-context case-1 call graph.diff_captures --args-file good_and_bad.json --format json
+```
+
+### 9. 缺陷报告证据
 
 收集最小的可复现证据集。没有固定的报告打包操作；由专业工作流显式选择每项观察与导出：
 

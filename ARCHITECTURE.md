@@ -71,6 +71,15 @@ import 只能沿下表自上而下，`tests/test_runtime_layering.py` 逐模块�
 - 阻塞的原生工作只经 `gpu_tool/native_calls.py` 进入 replay executor：调用方的 context 变量随调用进入执行线程，名称变化或至多每 0.5 秒发送一个 native_call enter 帧、超过 1 秒的调用发送 exit 帧，取消先等待原生调用返回再生效。`tests/test_native_calls.py` 保证没有其他执行器入口。
 - 每请求的上下文（进度 reporter、`RequestScope` 的 request id、trace id、预算与取消事件）在 `gpu_tool/progress.py` 中，各层都可读取；在单个原生调用内循环的代码（调试器步进、ADB 传输、远端 bootstrap）轮询其取消事件。
 
+### 整帧分析
+
+Pass、资源版本、来源追溯、Capture Diff 与 shader 指纹是确定性计算，不靠模型归纳。算法在 `gpu_tool/computation/`，只接收 `frame.py` 定义的普通数据（action、access、resource），不认识任何厂商类型；其他 backend 提供同样的数据就得到同样的图。RenderDoc 的取数在 `backends/renderdoc/frame_facts.py`，随回放句柄缓存，`event.list_passes` 与 `graph.*` 共用。
+
+- 捕获记录说明一个事件绑定了哪些资源，但不说明读写绑定的实际方向，也不说明深度是否写入。先只用记录计算，它不移动回放；仍有疑问的访问再读取管线状态与 shader 代码，次数受 `max_state_events` 约束，读完恢复原事件。
+- Pass 只由记录决定，因此无论解析到什么程度，同一捕获的 Pass index 不变。marker 只用来命名，不参与划分 API 与输出目标给出的边界。
+- 每条结论带 `certainty`：`exact` 是 API 记录的操作，`derived` 由绑定状态或 shader 代码推出，`inferred` 是记录允许的最大范围，`unresolved` 表示无法判断。计算不把弱证据写成强结论，例如部分覆盖的写入总是保留“旧内容可能仍在”的边。
+- shader 方向与指纹读取 SPIR-V 二进制，或 DXBC/DXIL 的反汇编文本。读取器不认识的代码让对应访问保持 `inferred`。
+
 ### 操作结果
 
 每个操作返回 `envelope.Success` 或 `envelope.Failure`，两者在构造时就把值转成 JSON 安全的数据（`envelope.success(**data, meta=, projections=)`、`envelope.failure(message, code=, category=, details=)`，`capability_failure` 是 `category=capability` 的便捷形式）。`dispatch` 只做一次类型分派，生成 canonical envelope（`schema_version`、`ok`、`data`、`artifacts`、`error`、`meta`、`projections`）：

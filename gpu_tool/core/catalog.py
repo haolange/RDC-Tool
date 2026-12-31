@@ -1,6 +1,6 @@
 """Code-owned operation discovery, independent of GPU/runtime startup.
 
-``operation_definitions.OPERATIONS`` is the only operation source; the
+``core/definitions`` is the only operation source; the
 generated ``spec/tool_catalog.json`` is never read at runtime.
 """
 from __future__ import annotations

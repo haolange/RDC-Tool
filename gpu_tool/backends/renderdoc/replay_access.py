@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from copy import deepcopy
 from functools import wraps
-from typing import Any, Dict, List, NoReturn, Optional, Sequence, Tuple
+from typing import Any, AsyncIterator, Dict, List, NoReturn, Optional, Sequence, Tuple
 
 from gpu_tool import coerce
 from gpu_tool.backends.renderdoc import context_records, live_state, session_recovery, texture_naming
@@ -13,6 +13,7 @@ from gpu_tool.core import context_store, envelope, worker_state
 from gpu_tool.errors import CoreError
 from gpu_tool.native.renderdoc import action_index, renderdoc_api
 from gpu_tool.native.renderdoc.renderdoc_status import status_text as _rd_status_text
+from gpu_tool.native.renderdoc.replay_read import ReplayRestoreError, restore_event
 from gpu_tool.native.renderdoc.session_manager import SessionError
 
 
@@ -325,6 +326,21 @@ def _active_event(session_id: str) -> int:
     if replay is None:
         return 0
     return replay.active_event_id
+
+
+@asynccontextmanager
+async def restored(session_id: str) -> AsyncIterator[None]:
+    """Return the session to the event it was at, also when the reads in between fail or are cancelled."""
+    event_id = _active_event(session_id)
+    try:
+        yield
+    finally:
+        try:
+            await restore_event(await _get_controller(session_id), event_id)
+        except ReplayRestoreError as exc:
+            context_records._update_context_session_record(
+                session_id, recovery_status="requires_restart", last_error=str(exc))
+            raise CoreError(code="replay_restore_failed", message=str(exc), category="runtime") from exc
 
 
 def _api_event_ids(action_obj: Any) -> List[int]:

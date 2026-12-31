@@ -10,7 +10,7 @@
 |---|---|---|---|
 | B0 真实回放环境与基线 | 无 | 通过 | Linux 候选从 `dde8822` 构建（源码摘要与发布回执一致），软件 Vulkan fixture 回放通过；多 pass 样例与 6 个错误变体已录制 |
 | B1 改名与重新分层 | B0 | 通过 | 改名完成；分层由层级测试守护；`renderdoc` 与 `tools` 两个 worker 在候选上真实验证：分别终止一个，另一个的进程与会话不变，丢失的回放可关闭后重开 |
-| B2 确定性计算 | B1 | 待执行 | Pass、Render Graph、资源版本、来源追溯、Capture Diff、Shader 指纹 |
+| B2 确定性计算 | B1 | 待验证 | Pass、Render Graph、资源版本、来源追溯、Capture Diff、Shader 指纹。Vulkan 在候选上真实验证：样例全部资源的版本与源码逐项一致，6 个错误变体各自只报出注入的差异，前后当前事件不变。D3D 的 load/store 名称、UAV 方向与指纹只用文本样本测试，需在 Windows 用真实 D3D11/D3D12 捕获核对 |
 | B3 度量、设备与实验 | B1 | 待执行 | 测量条件、`metric.compare`、`device.*`、GPUPerfAPI/NvPerf 探测 |
 | B4 Python SDK 与 Native Access | B1 | 待执行 | `gpu_tool/sdk`、`gpu-tool run`、`native.*`、回放 workload |
 | B5 厂商 backend 与统一 Trace | B4 | 待执行 | Perfetto（Adreno/Mali）、Streamline、Nsight、Apple |
@@ -21,6 +21,7 @@
 
 | 项 | 影响 | 解除条件 |
 |---|---|---|
+| 仓库内原生库早于 fork 的 `fb7885f` | 同时打开两个 Vulkan 捕获时，先打开的捕获读不到绑定，`graph.diff_captures` 会误报 | 从该提交或更新的同一冻结源码重建全部目标，见 [release-baseline](release-baseline.md) |
 | Linux 正式产物 | 尚无 Linux 发行包 | 在 glibc 较老的构建环境中按 [release-baseline](release-baseline.md#linux-原生构建) 的配置构建，把 `linux-x64` 写入仓库共享回执，`package_runtime --host linux-x64` 与包校验 |
 | Windows 捆绑依赖早于哈希锁 | 已提交的 Windows `python/` 中仍有 MCP 时代的多余包，`bundle == lock` 校验未启用 | 用 `package_runtime --host windows-x64` 按锁重建并启用该校验 |
 | `.qoder/` wiki | 内容仍是改名前的，并使 Markdown health 失败 | 仓库所有者重新生成 |

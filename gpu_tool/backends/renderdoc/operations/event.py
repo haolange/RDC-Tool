@@ -6,7 +6,7 @@ import re
 from typing import Any, Dict, List, Sequence
 
 from gpu_tool import coerce
-from gpu_tool.backends.renderdoc import live_state, preview_sync, replay_access, session_recovery
+from gpu_tool.backends.renderdoc import frame_facts, frame_payloads, live_state, preview_sync, replay_access, session_recovery
 from gpu_tool.core import envelope, worker_state
 from gpu_tool.native.renderdoc import action_index, renderdoc_api
 
@@ -48,6 +48,13 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
         except (TypeError, ValueError, OverflowError, re.error) as exc:
             return envelope.failure(f"Invalid action search query: {exc}", code="validation_error",
                                     category="validation", details=validation_details)
+    if action == "list_passes":
+        facts = await frame_facts.load(session_id)
+        frame, written = facts.recorded, frame_payloads.written_resources(facts.recorded)
+        offset, end, page = frame_payloads.page(args, len(facts.passes), 100)
+        return envelope.success(passes=[frame_payloads.describe_pass(frame, item, written) for item in facts.passes[offset:end]],
+                                pagination=page)
+
     controller = await replay_access._get_controller(session_id)
 
     roots, flat, by_event = await replay_access._load_action_index(session_id, controller=controller)
@@ -186,35 +193,6 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             if len(matches) >= max_results:
                 break
         return envelope.success(matches=matches)
-
-    if action == "list_passes":
-        tree = live_state._event_graph_service.build_event_tree(session_id, live_state._session_manager)
-        tree = live_state._event_graph_service.infer_passes(tree, session_id, live_state._session_manager)
-        pass_map: Dict[str, Dict[str, Any]] = {}
-
-        def walk(nodes: List[Any]) -> None:
-            for node in nodes:
-                if node.inferred_pass:
-                    slot = pass_map.setdefault(
-                        node.inferred_pass,
-                        {
-                            "name": node.inferred_pass,
-                            "begin_event_id": node.event_id,
-                            "end_event_id": node.event_id,
-                            "drawcall_count": 0,
-                        },
-                    )
-                    slot["begin_event_id"] = min(slot["begin_event_id"], node.event_id)
-                    slot["end_event_id"] = max(slot["end_event_id"], node.event_id)
-                    if node.flags.is_draw:
-                        slot["drawcall_count"] += 1
-                walk(node.children)
-
-        walk(tree)
-        passes = list(pass_map.values())
-        passes.sort(key=lambda p: p["begin_event_id"])
-        return envelope.success(passes=passes)
-
 
     if action == "get_callstack":
         coerce._require(args, "event_id")

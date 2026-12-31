@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from gpu_tool import coerce
-from gpu_tool.backends.renderdoc import context_records, live_state, replay_access
+from gpu_tool.backends.renderdoc import live_state, replay_access
 from gpu_tool.core import envelope
-from gpu_tool.errors import CoreError
 from gpu_tool.native.renderdoc import renderdoc_api
+from gpu_tool.native.renderdoc.perf_service import measure_frame_gpu
 
 
 @replay_access._guard_rejection
@@ -16,18 +16,11 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
     coerce._require(args, "session_id")
     session_id = str(args["session_id"])
     if action == "get_frame_timing":
-        from gpu_tool.native.renderdoc.perf_service import measure_frame_gpu
-        from gpu_tool.native.renderdoc.replay_read import ReplayRestoreError, preserving_event
         controller = await replay_access._get_controller(session_id)
         original_event = replay_access._active_event(session_id)
-        async def measure():
-            return await measure_frame_gpu(controller, renderdoc_api._get_rd(), samples=int(args.get("samples", 3)),
-                                           warmup=int(args.get("warmup", 1)))
-        try:
-            timing = await preserving_event(controller, original_event, measure)
-        except ReplayRestoreError as exc:
-            context_records._update_context_session_record(session_id, recovery_status="requires_restart", last_error=str(exc))
-            raise CoreError(code="replay_restore_failed", message=str(exc), category="runtime") from exc
+        async with replay_access.restored(session_id):
+            timing = await measure_frame_gpu(controller, renderdoc_api._get_rd(), samples=int(args.get("samples", 3)),
+                                             warmup=int(args.get("warmup", 1)))
         return envelope.success(session_id=session_id, capture_file_id=live_state._runtime.replays[session_id].capture_file_id,
                    frame_timing=timing, restored_event_id=original_event,
                    replay_state_restored=True,

@@ -4,6 +4,8 @@
 
 - RDC-Tool 更名为 GPU Tool，命令、包、环境变量与全部操作名一次性改名，不保留别名；调用方按 [工具参考](tool-reference.md) 改用新名字。升级时先用旧版 CLI 停止其 daemon，再安装 2.0.0。
 - 每个 daemon 按 backend 使用独立的 worker 进程：回放崩溃不影响产物、context 与外部工具操作，反之亦然。`context status` 的 `worker` 字段改为 `workers`。
+- 新增整帧分析：Pass 与资源依赖图、资源版本、错误像素的来源追溯、两个捕获的差异对比、shader 指纹。结论标明证据强度，不移动当前事件。
+- 同时打开两个 Vulkan 捕获时，先打开的捕获不再丢失绑定信息（需要随 2.0.0 重建的原生库）。
 - 没有 RenderDoc 运行库的主机可以使用不需要回放的操作，其余操作返回 `backend_unavailable`。
 - 回放 worker 意外退出后，可以用 `capture.close_replay` 或 `context clear` 正常收尾并重新打开 capture。
 

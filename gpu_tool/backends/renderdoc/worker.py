@@ -11,6 +11,7 @@ from gpu_tool.backends.renderdoc.operations import (
     capture,
     event,
     export,
+    graph,
     mesh,
     metric,
     pipeline,
@@ -29,7 +30,6 @@ from gpu_tool.core.catalog import OPERATION_INDEX
 from gpu_tool.core.operations import artifact
 from gpu_tool.core.worker_runtime import OperationScope, WorkerRuntime, start_worker_state
 from gpu_tool.native.renderdoc import renderdoc_api, runtime_identity
-from gpu_tool.native.renderdoc.event_graph import EventGraphService
 from gpu_tool.native.renderdoc.library import bootstrap_renderdoc_runtime
 from gpu_tool.native.renderdoc.patch_engine import PatchEngine
 from gpu_tool.native.renderdoc.perf_service import PerfService
@@ -100,7 +100,6 @@ class RenderDocRuntime(WorkerRuntime):
             oplog.record_log("warning", f"renderdoc bootstrap warning: {item}")
 
         live_state._session_manager = SessionManager()
-        live_state._event_graph_service = EventGraphService()
         live_state._render_service = RenderService()
         live_state._pipeline_service = PipelineService()
         live_state._perf_service = PerfService()
@@ -188,7 +187,7 @@ class RenderDocRuntime(WorkerRuntime):
 
 RUNTIME = RenderDocRuntime(MappingProxyType({
     module.__name__.rsplit(".", 1)[1]: module
-    for module in (artifact, buffer, capture, event, export, mesh, metric, pipeline, renderdoc, resource, session,
+    for module in (artifact, buffer, capture, event, export, graph, mesh, metric, pipeline, renderdoc, resource, session,
                    shader, shader_debug, system, texture, vfs)
 }))
 

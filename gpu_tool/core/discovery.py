@@ -28,6 +28,7 @@ def _tool_namespace(tool_name: str) -> str:
 _PRIMARY_DISCOVERY_NAMESPACE_RANKS = {
     "capture": 100,
     "event": 120,
+    "graph": 125,
     "pipeline": 130,
     "resource": 140,
     "texture": 150,

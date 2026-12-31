@@ -8,6 +8,7 @@ from gpu_tool.core.definitions import (
     capture,
     event,
     export,
+    graph,
     mesh,
     metric,
     pipeline,
@@ -27,6 +28,7 @@ NAMESPACE_TITLES = {
     "capture": "捕获与回放 (Capture & Replay)",
     "session": "会话与上下文 (Session & Context)",
     "event": "事件与命令 (Events & Commands)",
+    "graph": "依赖与对比 (Dependencies & Comparison)",
     "pipeline": "管线状态 (Pipeline State)",
     "shader": "Shader 探查与替换 (Shader Inspection & Replacement)",
     "shader_debug": "Shader 单步调试 (Shader Debugging)",
@@ -43,7 +45,7 @@ NAMESPACE_TITLES = {
 }
 
 OPERATIONS = [operation for module in (
-    capture, session, event, pipeline, shader, shader_debug, resource, texture, buffer, mesh, metric, export, artifact,
+    capture, session, event, graph, pipeline, shader, shader_debug, resource, texture, buffer, mesh, metric, export, artifact,
     vfs, system, renderdoc,
 ) for operation in module.OPERATIONS]
 

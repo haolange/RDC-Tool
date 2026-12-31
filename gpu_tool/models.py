@@ -90,30 +90,6 @@ class CaptureInfo(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Event tree（事件树）
-# ---------------------------------------------------------------------------
-
-class EventFlags(BaseModel):
-    is_draw: bool = False
-    is_dispatch: bool = False
-    is_marker: bool = False
-    is_copy: bool = False
-    is_resolve: bool = False
-    is_clear: bool = False
-    is_pass_boundary: bool = False
-
-
-class EventNode(BaseModel):
-    event_id: int
-    name: str = ""
-    flags: EventFlags = Field(default_factory=EventFlags)
-    children: List[EventNode] = Field(default_factory=list)
-    depth: int = 0
-    output_targets: List[str] = Field(default_factory=list)  # ResourceId strings
-    inferred_pass: Optional[str] = None
-
-
-# ---------------------------------------------------------------------------
 # Pipeline（管线）
 # ---------------------------------------------------------------------------
 
