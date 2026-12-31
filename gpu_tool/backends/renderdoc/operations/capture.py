@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 from gpu_tool import coerce, progress
 from gpu_tool.backends.renderdoc import (
     context_records,
+    gpu_identity,
     live_state,
     preview_sync,
     remote_records,
@@ -25,7 +26,7 @@ from gpu_tool.models import _new_id
 from gpu_tool.native.renderdoc import action_index, renderdoc_api
 
 
-_REPLAY_FACTS = ("set_frame", "get_frame_info", "get_api_properties", "get_driver_info")
+_REPLAY_FACTS = ("set_frame", "get_frame_info", "get_api_properties")
 
 
 async def _read_replay(action: str, session_id: str, args: Dict[str, Any]) -> envelope.Outcome:
@@ -76,17 +77,6 @@ async def _read_replay(action: str, session_id: str, args: Dict[str, Any]) -> en
             "shader_debugging": bool(getattr(props, "shaderDebugging", False)),
         }
         return envelope.success(api_properties=api_properties)
-
-    if action == "get_driver_info":
-        props = await renderdoc_api._offload(controller.GetAPIProperties)
-        info = {
-            "vendor": str(getattr(props, "vendor", "")),
-            "device": str(getattr(props, "localRenderer", "")),
-            "driver_version": str(getattr(props, "driverVersion", "")),
-            "driver_name": str(getattr(props, "localRenderer", "")),
-            "replay_api": str(getattr(props, "pipelineType", "")),
-        }
-        return envelope.success(driver_info=coerce._sanitize_dict(info))
 
     return envelope.failure(f"Unsupported capture action: {action}", code="runtime_error")
 
@@ -262,8 +252,18 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             return envelope.failure(f"Unknown capture_file_id: {capture_file_id}", code="capture_file_not_found", category="validation",
                                     details={"failure_stage": "validate_capture_id", "effects_attempted": False, "context_preserved": True})
         state = context_store.context_state(worker_state.current_context_id())
+        options = coerce._as_dict(args.get("options"), default={})
+        device_id = str(options.get("device_id") or "")
         for existing_session_id, replay in list(live_state._runtime.replays.items()):
             if str(getattr(replay, "capture_file_id", "") or "") == capture_file_id:
+                record = dict(state.get("sessions") or {}).get(str(existing_session_id)) or {}
+                if device_id and record.get("replay_device_id") != device_id:
+                    return envelope.failure(
+                        f"The capture already replays in session {existing_session_id}, not on {device_id}; "
+                        "open the capture file again to replay it on a second GPU",
+                        code="replay_device_conflict", category="validation",
+                        details={"session_id": str(existing_session_id), "session_device_id": record.get("replay_device_id") or "",
+                                 "requested_device_id": device_id})
                 return envelope.success(
                     session_id=str(existing_session_id),
                     capture_file_id=capture_file_id,
@@ -271,7 +271,6 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                     recovery_status="ready",
                     reused_session=True,
                     frame_count=1,
-                    api_properties={},
                 )
         stale_session_ids = [
             str(sid)
@@ -337,7 +336,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 },
             )
         oplog.progress("capture_open_started", "Opening replay session", progress_pct=0.55, details={"capture_file_id": capture_file_id})
-        options = coerce._as_dict(args.get("options"), default={})
+        replay_gpu = await gpu_identity.host_gpu(device_id) if device_id else None
         remote_id = str(options.get("remote_id") or "").strip()
         backend_type = "local"
         backend_config: Dict[str, Any] = {"type": "local"}
@@ -380,7 +379,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
             }
         session_info = await live_state._session_manager.create_session(
             backend_config=backend_config,
-            replay_config={},
+            gpu=replay_gpu,
         )
         oplog.progress("session_created", "Replay session allocated", progress_pct=0.72, details={"session_id": session_info.session_id, "backend_type": backend_type})
         try:
@@ -419,6 +418,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 backend_type=backend_type,
                 frame_index=0,
                 active_event_id=active_event_id,
+                replay_device_id=device_id,
                 remote_metadata=(
                     remote_records._remote_session_metadata(
                         remote_handle_for_session,
@@ -440,7 +440,6 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                     "recovery_status": "ready",
                 },
             )
-            api_properties = {}
             oplog.progress(
                 "open_replay_response_ready",
                 "Replay response ready",
@@ -455,7 +454,6 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
                 active_event_id=int(active_event_id or 0),
                 recovery_status="ready",
                 frame_count=max(1, int(getattr(cap_info, "frame_count", 1))),
-                api_properties=api_properties,
             )
         except Exception:
             try:

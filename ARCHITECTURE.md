@@ -21,7 +21,7 @@ gpu-tool（CLI 进程，短命）
 
 - CLI 解析参数、发现 daemon（没有存活的 daemon 时经启动锁拉起一个）并转发请求，不加载 RenderDoc。
 - daemon 拥有一个 context：它的 state 文件、IPC endpoint、owner lock 与各个 worker。worker 在第一次需要时启动，随 daemon 退出而退出。
-- 哪个操作由哪个 worker 执行是静态的，由 `gpu_tool/backends/workers.py` 声明。本机没有 RenderDoc 绑定时，不需要回放的操作仍由 `tools` worker 执行，其余在启动任何进程之前返回 `backend_unavailable`。
+- 哪个操作由哪个 worker 执行是静态的：操作定义的 `backends` 列出能实现它的 backend（为空表示不依赖任何 backend），`gpu_tool/backends/workers.py` 据此选择 worker。本机没有 RenderDoc 绑定时，不需要回放的操作仍由 `tools` worker 执行，其余在启动任何进程之前返回 `backend_unavailable`。
 - 一个 context 同一时刻只执行一个操作，与它落在哪个 worker 无关：两个采集同时进行会互相污染测量。
 - worker 互不影响：一个退出只隔离它持有的会话，另一个的进程与会话不变。两者通过持久化的 context 状态文件共享记录，各自在操作开始时读入被对方替换过的文件。
 - 跨进程的存活与归属一律以进程身份 `(pid, birth)` 判断，见下文平台层。
@@ -64,7 +64,7 @@ import 只能沿下表自上而下，`tests/test_runtime_layering.py` 逐模块�
 
 `core/dispatch.py` 负责一次操作的完整执行：context 就绪、runtime 的拒绝检查、路由、canonical 结果、操作日志与进程身份。`core/routing.py` 按命名空间找到操作模块，并做参数校验与前置条件检查。
 
-- 每个操作 namespace 是一个模块，暴露 `dispatch(action, args)`，处理的动作集合与 catalog 完全一致。通用部分在 `core/operations/`，RenderDoc 部分在 `backends/renderdoc/operations/`；`session` 与 `system` 两者都有，互不重叠。
+- 每个操作 namespace 是一个模块，暴露 `dispatch(action, args)`，处理的动作集合与 catalog 完全一致。不依赖 backend 的部分在 `core/operations/`，与 backend 有关但各 worker 相同的部分在 `backends/operations/`，RenderDoc 部分在 `backends/renderdoc/operations/`；后者处理需要回放的动作，其余转交前两者，互不重叠。
 - `backends/renderdoc/` 中操作模块之外的是服务：回放访问与恢复、可视目标、远端会话、导出、像素历史、着色器值、VFS。服务不导入操作模块；VFS 读取需要重新进入完整执行流程时，在函数内显式导入 worker 的分派入口。
 - 唯一允许的循环是回放服务组（`replay_access`、`session_recovery`、`shader_patches`、`truth_matrix`、`visual_target`）之间的互相恢复与探测。
 - 模块之间以 `module.name` 引用，每个函数只存在于一个命名空间；测试替换一次即对所有调用方生效。可变的 RenderDoc 进程内状态只在 `backends/renderdoc/live_state.py`。
@@ -79,6 +79,12 @@ Pass、资源版本、来源追溯、Capture Diff 与 shader 指纹是确定性�
 - Pass 只由记录决定，因此无论解析到什么程度，同一捕获的 Pass index 不变。marker 只用来命名，不参与划分 API 与输出目标给出的边界。
 - 每条结论带 `certainty`：`exact` 是 API 记录的操作，`derived` 由绑定状态或 shader 代码推出，`inferred` 是记录允许的最大范围，`unresolved` 表示无法判断。计算不把弱证据写成强结论，例如部分覆盖的写入总是保留“旧内容可能仍在”的边。
 - shader 方向与指纹读取 SPIR-V 二进制，或 DXBC/DXIL 的反汇编文本。读取器不认识的代码让对应访问保持 `inferred`。
+
+### 度量与设备
+
+- `core/metrics.py` 与 `core/devices.py` 是所有 backend 共用的模型：指标带来源与跨厂商映射，测量带条件，能力带状态、原因和解锁步骤。读不到的字段一律为 `unknown`，不推测。
+- `native/renderdoc/counters.py` 与 `gpus.py` 只表达 RenderDoc 自己的 counter 与 GPU；`backends/renderdoc/metrics.py` 与 `devices.py` 把它们翻译成共用模型。厂商计数库由 RenderDoc 加载，`source` 标明真实来源。
+- 判断差异是否超过噪声由 `computation/measurement.py` 完成，只接收普通数据，因此任何 backend 的测量都用同一套条件校验与统计。
 
 ### 操作结果
 

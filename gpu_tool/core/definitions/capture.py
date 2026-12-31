@@ -81,12 +81,14 @@ OPERATIONS = [
   'description': '基于 capture_file_id 创建一个可回放的 Replay Session；若提供 options.remote_id，则必须严格走该 live '
                  'remote handle 对应的 remote backend，不允许 silent local fallback。',
   'parameter_raw': 'capture_file_id (string): capture_file_id (str)<br>options (object, optional): '
-                   'options (dict, 可选): 回放选项，例如 {force_api?, gpu_id?, software_replay?, '
-                   'enable_debug?, replay_cache_mb?}',
+                   '{remote_id} 在该远端回放；{device_id} 在本机指定的 GPU 上回放（见 device.list）。两者只能给一个；都不给时由 '
+                   'RenderDoc 选择与捕获最接近的本机 GPU',
   'returns_raw': 'ok (bool)<br>data (dict): {session_id, capture_file_id, frame_count, '
-                 'active_event_id, api_properties, recovery_status, reused_session?}<br>artifacts '
+                 'active_event_id, recovery_status, reused_session?}<br>artifacts '
                  '(list)<br>error (dict|null): remote handle errors remain explicit; same-context '
-                 'live sessions for the same capture are reused with reused_session=true. Stale '
+                 'live sessions for the same capture are reused with reused_session=true, unless '
+                 'device_id asks for another GPU than theirs: that returns replay_device_conflict, and the capture must be '
+                 'opened again with capture.open_file for a second replay. An unknown device_id returns device_not_found. Stale '
                  'same-capture sessions are cleaned before reopen; cleanup failure returns '
                  'stale_session_requires_restart with recovery steps. A local replay whose capture API '
                  "this host's runtime cannot replay returns `local_replay_unsupported` (category "
@@ -105,11 +107,13 @@ OPERATIONS = [
   'input_schema': {'type': 'object',
                    'properties': {'capture_file_id': {'description': 'capture_file_id (str)',
                                                       'type': 'string'},
-                                  'options': {'description': 'options (dict, 可选): 回放选项，例如 '
-                                                             '{force_api?, gpu_id?, '
-                                                             'software_replay?, enable_debug?, '
-                                                             'replay_cache_mb?}',
-                                              'type': 'object'}},
+                                  'options': {'type': 'object',
+                                              'properties': {'remote_id': {'description': 'renderdoc.connect 返回的远端',
+                                                                           'type': 'string'},
+                                                             'device_id': {'description': 'device.list 返回的本机 GPU',
+                                                                           'type': 'string'}},
+                                              'not': {'required': ['remote_id', 'device_id']},
+                                              'additionalProperties': False}},
                    'required': ['capture_file_id'],
                    'additionalProperties': False},
   'scope': 'global',
@@ -147,24 +151,6 @@ OPERATIONS = [
   'description': '获取 Replay Session 的 API 属性（如 shader debug 支持、counter 支持等）。',
   'parameter_raw': 'session_id (string): session_id (str)',
   'returns_raw': 'ok (bool)<br>data (dict): {api_properties}<br>artifacts (list)<br>error '
-                 '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
-  'param_names': ['session_id'],
-  'prerequisites': [{'requires': 'session_id',
-                     'via_tools': ['capture.open_file', 'capture.open_replay'],
-                     'reason': 'This tool operates on a live replay session.'}],
-  'input_schema': {'type': 'object',
-                   'properties': {'session_id': {'description': 'session_id (str)',
-                                                 'type': 'string'}},
-                   'required': ['session_id'],
-                   'additionalProperties': False},
-  'scope': 'replay',
-  'effects': ['replay_position'],
-  'evidence_kind': None,
-  'path_inputs': []},
-  {'name': 'capture.get_driver_info',
-  'description': '获取回放 driver 信息（版本、vendor、device、driver 字符串等）。',
-  'parameter_raw': 'session_id (string): session_id (str)',
-  'returns_raw': 'ok (bool)<br>data (dict): {driver_info}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',
   'param_names': ['session_id'],
   'prerequisites': [{'requires': 'session_id',

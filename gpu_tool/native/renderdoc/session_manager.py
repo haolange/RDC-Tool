@@ -22,6 +22,7 @@ from gpu_tool.models import (
     SessionInfo,
     _new_id,
 )
+from gpu_tool.native.renderdoc.gpus import Gpu, read_gpus, replay_options
 from gpu_tool.native.renderdoc.renderdoc_status import (
     build_renderdoc_error_details,
     status_ok as _rd_status_ok,
@@ -30,6 +31,8 @@ from gpu_tool.native.renderdoc.renderdoc_status import (
 from gpu_tool.platform import host as platform_host, process
 
 logger = logging.getLogger(__name__)
+
+_HEADLESS_OUTPUT_SIZE = (1920, 1080)
 
 
 def _get_rd() -> Any:
@@ -147,7 +150,8 @@ class SessionState:
     capture_id: Optional[str] = None
     is_initialized: bool = False
     rdc_path: Optional[str] = None
-    replay_config: Dict[str, Any] = field(default_factory=dict)
+    gpu: Optional[Gpu] = None  # The GPU the caller chose to replay on; None leaves the choice to RenderDoc.
+    gpus: Optional[List[Gpu]] = None  # Every GPU the replay's machine offers, read once.
     created_at: float = field(default_factory=time.time)
     cleanup_error: str = ""
 
@@ -226,8 +230,8 @@ class SessionManager:
     async def create_session(
         self,
         backend_config: Dict[str, Any],
-        replay_config: Dict[str, Any],
         *,
+        gpu: Optional[Gpu] = None,
         preferred_session_id: Optional[str] = None,
     ) -> SessionInfo:
         backend_type = BackendType.REMOTE if backend_config.get("type") == "remote" else BackendType.LOCAL
@@ -241,7 +245,7 @@ class SessionManager:
             state = SessionState(
                 session_id=session_id,
                 backend_type=backend_type,
-                replay_config=dict(replay_config or {}),
+                gpu=gpu,
             )
             if backend_type == BackendType.LOCAL:
                 await self._ensure_local_replay_initialized()
@@ -347,6 +351,22 @@ class SessionManager:
             raise SessionError(code="session_not_found", message=f"Unknown session_id: {session_id}")
         return state
 
+    async def host_gpus(self) -> List[Gpu]:
+        await self._ensure_local_replay_initialized()
+        rd = _get_rd()
+        access = await native_calls.offload(rd.OpenCaptureFile)
+        try:
+            return await native_calls.offload(read_gpus, rd, access)
+        finally:
+            await native_calls.offload(access.Shutdown)
+
+    async def session_gpus(self, session_id: str) -> List[Gpu]:
+        state = self._require_state(session_id)
+        if state.gpus is None:
+            access = state.capture_file if state.backend_type == BackendType.LOCAL else state.remote_server
+            state.gpus = await native_calls.offload(read_gpus, _get_rd(), access)
+        return state.gpus
+
     async def present_remote(self, session_id: str, event_id: int, texture_id: Any) -> int:
         """Present through this replay's native remote connection, requiring a fresh receipt."""
         state = self._require_state(session_id)
@@ -438,7 +458,7 @@ class SessionManager:
                 },
             )
 
-        status, controller = await native_calls.offload(cap.OpenCapture, rd.ReplayOptions(), None)
+        status, controller = await native_calls.offload(cap.OpenCapture, replay_options(rd, state.gpu), None)
         _check_status(
             status,
             "OpenCapture",
@@ -702,11 +722,9 @@ class SessionManager:
 
     async def _create_headless_output(self, state: SessionState, controller: Any) -> None:
         rd = _get_rd()
-        width = int(state.replay_config.get("width", 1920) or 1920)
-        height = int(state.replay_config.get("height", 1080) or 1080)
-        windowing_data = await native_calls.offload(rd.CreateHeadlessWindowingData, width, height)
+        windowing_data = await native_calls.offload(rd.CreateHeadlessWindowingData, *_HEADLESS_OUTPUT_SIZE)
         state.output = await native_calls.offload(controller.CreateOutput, windowing_data, rd.ReplayOutputType.Texture)
-        logger.debug("Created headless output (%dx%d) for session %s", width, height, state.session_id)
+        logger.debug("Created headless output for session %s", state.session_id)
 
     async def _cleanup(self, state: SessionState) -> None:
         if state.output is not None:

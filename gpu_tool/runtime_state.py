@@ -215,6 +215,7 @@ def _normalize_session_record(session_id: str, value: Any) -> Dict[str, Any]:
         "frame_index": _normalize_int(item.get("frame_index")),
         "active_event_id": _normalize_int(item.get("active_event_id")),
         "backend_type": str(item.get("backend_type") or "none").strip() or "none",
+        "replay_device_id": str(item.get("replay_device_id") or "").strip(),
         "state": str(item.get("state") or "active").strip() or "active",
         "is_live": bool(item.get("is_live", True)),
         "last_error": str(item.get("last_error") or "").strip(),

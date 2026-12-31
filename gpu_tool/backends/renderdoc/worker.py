@@ -9,6 +9,7 @@ from gpu_tool.backends.renderdoc import live_state, preview_sync, remote_target,
 from gpu_tool.backends.renderdoc.operations import (
     buffer,
     capture,
+    device,
     event,
     export,
     graph,
@@ -32,7 +33,6 @@ from gpu_tool.core.worker_runtime import OperationScope, WorkerRuntime, start_wo
 from gpu_tool.native.renderdoc import renderdoc_api, runtime_identity
 from gpu_tool.native.renderdoc.library import bootstrap_renderdoc_runtime
 from gpu_tool.native.renderdoc.patch_engine import PatchEngine
-from gpu_tool.native.renderdoc.perf_service import PerfService
 from gpu_tool.native.renderdoc.pipeline_service import PipelineService
 from gpu_tool.native.renderdoc.render_service import RenderService
 from gpu_tool.native.renderdoc.session_manager import SessionManager
@@ -102,7 +102,6 @@ class RenderDocRuntime(WorkerRuntime):
         live_state._session_manager = SessionManager()
         live_state._render_service = RenderService()
         live_state._pipeline_service = PipelineService()
-        live_state._perf_service = PerfService()
         live_state._patch_engine = PatchEngine()
         live_state._runtime.hydrated_contexts.clear()
         live_state._runtime_bootstrapped = True
@@ -187,7 +186,7 @@ class RenderDocRuntime(WorkerRuntime):
 
 RUNTIME = RenderDocRuntime(MappingProxyType({
     module.__name__.rsplit(".", 1)[1]: module
-    for module in (artifact, buffer, capture, event, export, graph, mesh, metric, pipeline, renderdoc, resource, session,
+    for module in (artifact, buffer, capture, device, event, export, graph, mesh, metric, pipeline, renderdoc, resource, session,
                    shader, shader_debug, system, texture, vfs)
 }))
 

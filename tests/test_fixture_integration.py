@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import uuid
 from pathlib import Path
@@ -105,8 +106,11 @@ class Replays:
         self._captures: dict[str, str] = {}
         self.expected = json.loads((FIXTURES / "multipass" / "expected.json").read_text(encoding="utf-8"))
 
+    def call(self, operation: str, **arguments: object) -> dict:
+        return self._installation.call(self._context, operation, **arguments)
+
     def ok(self, operation: str, **arguments: object) -> dict:
-        payload = self._installation.call(self._context, operation, **arguments)
+        payload = self.call(operation, **arguments)
         assert payload["ok"], json.dumps(payload)[:4000]
         return payload["data"]
 
@@ -222,3 +226,61 @@ def test_provenance_of_a_bad_pixel_reaches_the_pass_that_made_it(replays: Replay
     assert "Lighting" in producers.values() and "Shadow" in producers.values()
     assert {item["reason"] for item in trace["frontier"]} == {"before_frame"}
     assert set(fingerprints) == {"cs"} and fingerprints["cs"]["language"] == "spirv" and not fingerprints["cs"]["unavailable"]
+
+
+def test_the_replay_runs_on_the_requested_gpu_and_reports_what_it_offers(replays: Replays) -> None:
+    listed = replays.ok("device.list")["devices"]
+    software = next(item for item in listed if item["vendor"] == "software")
+    capture = replays.ok("capture.open_file", file_path=str(FIXTURES / "multipass_good.rdc"))["capture_file_id"]
+    session_id = replays.ok("capture.open_replay", capture_file_id=capture, options={"device_id": software["device_id"]})["session_id"]
+    try:
+        reported = replays.ok("device.get_capabilities", session_id=session_id)
+    finally:
+        replays.ok("capture.close_replay", session_id=session_id)
+        replays.ok("capture.close_file", capture_file_id=capture)
+    assert reported["device"]["name"] == software["name"]
+    states = {item["name"]: item["state"] for item in reported["capabilities"]}
+    assert states["event_timing"] == states["frame_timing"] == states["pipeline_statistics"] == "available"
+    assert states["hardware_counters"] == "unsupported"
+
+
+def test_a_shader_experiment_is_measured_and_undone(replays: Replays, good: str) -> None:
+    lighting = {"session_id": good, "event_id": 46, "stage": "cs"}
+    source = replays.call("shader.get_disassembly", **lighting, target="SPIR-V ASM")
+    if not source["ok"] and source["error"]["code"] == "host_tool_unavailable":
+        pytest.skip("this installation has no SPIR-V tools; set GPU_TOOL_SPIRV_TOOLS_PATH")
+    text = source["data"]["disassembly"]
+    size = re.search(r"OpDecorate (%\S+) BuiltIn WorkgroupSize", text)[1]
+    narrow = re.sub(rf"({re.escape(size)} = OpConstantComposite \S+) \S+ (\S+) (\S+)", r"\1 \3 \2 \3", text)  # 8x8x1 -> 1x8x1
+
+    def measure() -> dict:
+        data = replays.ok("metric.sample", session_id=good, metric_ids=["compute_invocations", "gpu_duration"], samples=2,
+                          event_range={"start_event_id": 46, "end_event_id": 46})
+        return {"conditions": data["conditions"], "measurements": data["measurements"]}
+
+    before = replays.event(good)
+    baseline = measure()
+    replacement = replays.ok("shader.edit_and_replace", **lighting, source_text=narrow, source_encoding="spirvasm")["replacement_id"]
+    try:
+        candidate = measure()
+    finally:
+        replays.ok("shader.revert_replacement", session_id=good, replacement_id=replacement)
+    restored = measure()
+
+    result = replays.ok("metric.compare", baseline=baseline, candidate=candidate, restored=restored)
+    invocations = next(item for item in result["comparisons"] if item["metric"]["unified"] == "compute_invocations")["events"][0]
+    assert (invocations["baseline"]["mean"], invocations["candidate"]["mean"], invocations["drift"]) == (65536, 8192, 0)
+    assert invocations["verdict"] == "lower"
+    assert result["workloads"]["candidate"]["replacement_ids"] == [replacement]
+    assert replays.event(good) == before
+
+
+def test_frame_timing_is_a_whole_replay_and_never_a_sum_of_events(replays: Replays, good: str) -> None:
+    before = replays.event(good)
+    frame = replays.ok("metric.get_frame_timing", session_id=good, samples=2)["measurements"]
+    slowest = replays.ok("metric.get_event_durations", session_id=good, max_events=3)["measurements"][0]
+    assert [(item["scope"], item["method"], len(item["samples"])) for item in frame] == [("frame", "whole_replay_timestamps", 2)]
+    assert all(value > 0 for value in frame[0]["samples"])
+    durations = [row["samples"][0] for row in slowest["events"]]
+    assert durations == sorted(durations, reverse=True) and len(durations) == 3 < slowest["summary"]["measured_events"]
+    assert replays.event(good) == before

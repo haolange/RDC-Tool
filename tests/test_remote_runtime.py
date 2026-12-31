@@ -448,7 +448,7 @@ class FakeSessionManager:
         self.controller = FakeController()
         self.controller_calls = 0
 
-    async def create_session(self, *, backend_config: dict[str, object], replay_config: dict[str, object]) -> SimpleNamespace:
+    async def create_session(self, *, backend_config: dict[str, object], gpu: object) -> SimpleNamespace:
         self.backend_config = dict(backend_config)
         return SimpleNamespace(session_id="sess_demo")
 

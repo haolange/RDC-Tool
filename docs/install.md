@@ -59,6 +59,17 @@ Windows 包同时携带 Python、RenderDoc 运行库、Android arm32/arm64 helpe
 
 高级用户可显式设置 GPU_TOOL_ANDROID_ADB_PATH（绝对可执行文件路径）、GPU_TOOL_SPIRV_TOOLS_PATH（绝对目录）；RenderDoc 运行库只从本安装的主机运行目录加载，不接受覆盖。显式路径无效直接报错，不再从 PATH、SDK 或其他 RenderDoc 安装静默补齐。
 
+## 厂商计数库
+
+GPU 时间戳与管线统计不需要额外文件。NVIDIA 与 AMD 的硬件 counter 由 RenderDoc 在打开回放时从固定位置加载厂商库，路径相对本主机的运行目录（`binaries/windows/x64` 或 `binaries/linux/x64`）：
+
+| 厂商 | Windows | Linux | 来源 |
+|---|---|---|---|
+| NVIDIA Nsight Perf SDK | `python/plugins/nv/nvperf_grfx_host.dll` | `python/bin/plugins/nv/libnvperf_grfx_host.so` | 许可限制再分发，须自行从 NVIDIA 下载后放入 |
+| AMD GPUPerfAPI | `plugins/amd/counters/` | `lib/plugins/amd/counters/` | MIT 许可，版本须与 RenderDoc 内置头文件一致 |
+
+放入后重新打开捕获。`device.get_capabilities` 报告是否加载成功以及 RenderDoc 给出的原因。Intel 不需要额外的库：只提供驱动通过 `VK_KHR_performance_query` 实际枚举的 counter。
+
 ## 维护者：同源构建与本地验收候选
 
 `scripts/package_runtime.py` 在本主机上组装本主机的运行目录（`--host` 默认且只能是本主机，因为依赖由本主机的捆绑解释器安装）。运行目录由三个独立部分组成，每个输入只替换自己那部分，全部在暂存区组装、校验后整体发布：

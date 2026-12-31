@@ -41,7 +41,7 @@ class _FakeRecoverySessionManager:
         self.backend_configs: list[dict[str, object]] = []
         self.controller = controller or _FakeRecoveryController([101])
 
-    async def create_session(self, *, backend_config: dict[str, object], replay_config: dict[str, object], preferred_session_id: str | None = None) -> SimpleNamespace:
+    async def create_session(self, *, backend_config: dict[str, object], gpu: object, preferred_session_id: str | None = None) -> SimpleNamespace:
         session_id = str(preferred_session_id or "sess_recovered")
         self.created.append(session_id)
         self.backend_configs.append(dict(backend_config))

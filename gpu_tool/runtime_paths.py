@@ -23,6 +23,7 @@ class HostLayout:
     launcher: str
     host_tools: Mapping[str, str]
     host_tool_files: tuple[str, ...]
+    counter_libraries: Mapping[str, str]  # vendor counter library RenderDoc loads -> its file or directory
 
 
 PYTHON_DIRECTORIES = frozenset({"stdlib", "site_packages", "extension_modules"})
@@ -48,6 +49,9 @@ HOST_LAYOUTS: Mapping[str, HostLayout] = MappingProxyType({
                                      "dxcompiler": "dxc/dxcompiler.dll"}),
         host_tool_files=("adb/AdbWinApi.dll", "adb/AdbWinUsbApi.dll", "adb/NOTICE.txt", "adb/source.properties",
                          "spirv-tools/LICENSE.txt", "spirv-tools/SPIRV-Headers-LICENSE.txt", "dxc/LICENSE-LLVM.txt"),
+        # RenderDoc looks for NvPerf beside the running executable and for GPUPerfAPI beside itself.
+        counter_libraries=MappingProxyType({"nvperf": "python/plugins/nv/nvperf_grfx_host.dll",
+                                            "gpuperfapi": "plugins/amd/counters"}),
     ),
     "linux-x64": HostLayout(
         runtime_dir="binaries/linux/x64",
@@ -67,6 +71,8 @@ HOST_LAYOUTS: Mapping[str, HostLayout] = MappingProxyType({
                                      "spirv_dis": "spirv-tools/spirv-dis"}),
         host_tool_files=("adb/NOTICE.txt", "adb/source.properties", "spirv-tools/LICENSE.txt",
                          "spirv-tools/SPIRV-Headers-LICENSE.txt"),
+        counter_libraries=MappingProxyType({"nvperf": "python/bin/plugins/nv/libnvperf_grfx_host.so",
+                                            "gpuperfapi": "lib/plugins/amd/counters"}),
     ),
 })
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping, Sequence, Set, Tuple
+from typing import Any, Dict, List, Sequence, Set, Tuple
 
 from gpu_tool.computation.frame import Frame, Resource
 from gpu_tool.computation.passes import Pass
@@ -27,12 +27,6 @@ def resource_table(frame: Frame, resource_ids: Set[str]) -> List[Dict[str, Any]]
 def id_order(resource_id: str) -> Tuple[int, str]:
     digits = resource_id.rsplit("::", 1)[-1]
     return (int(digits) if digits.isdigit() else 0, resource_id)
-
-
-def page(args: Mapping[str, Any], total: int, default: int) -> Tuple[int, int, Dict[str, Any]]:
-    offset, limit = int(args.get("offset", 0)), int(args.get("limit", default))
-    end = min(offset + limit, total)
-    return offset, end, {"offset": offset, "limit": limit, "total": total, "next_offset": end if end < total else None}
 
 
 def pass_reference(item: Pass) -> Dict[str, Any]:

@@ -104,7 +104,7 @@ def test_dispatch_capture_open_replay_returns_after_ready_state_without_preview_
         def __init__(self) -> None:
             self.controller = _FakeController()
 
-        async def create_session(self, *, backend_config, replay_config):  # type: ignore[no-untyped-def]
+        async def create_session(self, *, backend_config, gpu):  # type: ignore[no-untyped-def]
             return SimpleNamespace(session_id="sess_demo")
 
         async def open_capture(self, session_id: str, rdc_path: str):  # type: ignore[no-untyped-def]
@@ -158,7 +158,6 @@ def test_dispatch_capture_open_replay_returns_after_ready_state_without_preview_
         assert payload.data['capture_file_id'] == "capf_demo"
         assert payload.data['active_event_id'] == 147
         assert payload.data['recovery_status'] == "ready"
-        assert payload.data['api_properties'] == {}
     finally:
         clear_context_snapshot()
         clear_context_state()

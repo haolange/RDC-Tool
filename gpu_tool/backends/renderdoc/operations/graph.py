@@ -43,7 +43,7 @@ async def _render_graph(session_id: str, args: Mapping[str, Any]) -> envelope.Ou
     passes = facts.passes
     versions = build_versions(frame, passes)
     edges = build_edges(versions)
-    offset, end, paging = frame_payloads.page(args, len(passes), 100)
+    offset, end, paging = envelope.page(args, len(passes), 100)
     shown = [edge for edge in edges if offset <= edge.consumer < end]
     before_frame = [
         {"to": consumer.pass_index, "resource_id": resource_id, "usages": consumer.usages, "certainty": consumer.certainty}
@@ -70,7 +70,7 @@ async def _resource_versions(session_id: str, args: Mapping[str, Any]) -> envelo
         facts, frame, remaining = await _resolved(session_id, args)
         versions = build_versions(frame, facts.passes)
         written = sorted((resource_id for resource_id, items in versions.items() if len(items) > 1), key=frame_payloads.id_order)
-        offset, end, paging = frame_payloads.page(args, len(written), 100)
+        offset, end, paging = envelope.page(args, len(written), 100)
         lifetimes = []
         for resource_id in written[offset:end]:
             items = versions[resource_id]
@@ -95,7 +95,7 @@ async def _resource_versions(session_id: str, args: Mapping[str, Any]) -> envelo
     async with replay_access.restored(session_id):
         ranges, unknown = await frame_facts.subresource_ranges(
             session_id, facts, resource_id, max_state_events=int(args.get("max_state_events", 256)))
-    offset, end, paging = frame_payloads.page(args, resource.subresources, 64)
+    offset, end, paging = envelope.page(args, resource.subresources, 64)
     cells = []
     for index in range(offset, end):
         mip, slice_ = index % resource.mips, index // resource.mips
@@ -226,7 +226,7 @@ async def _diff_captures(args: Mapping[str, Any]) -> envelope.Outcome:
         "only_right": [frame_payloads.pass_reference(item) for item in right_facts.passes if item.index not in aligned_right],
     }
     only_left, only_right = frame_payloads.resource_table(left, used_left - diff.resources.keys()), frame_payloads.resource_table(right, used_right - matched_right)
-    offset, end, paging = frame_payloads.page(args, len(diff.differences), 100)
+    offset, end, paging = envelope.page(args, len(diff.differences), 100)
     identical = not (diff.differences or passes["only_left"] or passes["only_right"] or changed or only_left or only_right
                      or any(diff.unmatched_actions))
     basis_counts: Dict[str, int] = {}

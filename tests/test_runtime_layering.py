@@ -8,9 +8,10 @@ from pathlib import Path
 import pytest
 
 from gpu_tool.backends import tools, workers
+from gpu_tool.backends.operations import metric
 from gpu_tool.backends.renderdoc import worker as renderdoc_worker
 from gpu_tool.core.definitions import OPERATIONS
-from gpu_tool.core.operations import artifact, session, system
+from gpu_tool.core.operations import session, system
 
 ROOT = Path(__file__).resolve().parents[1] / "gpu_tool"
 # From the public surface down. Whatever is not listed is a base module that anything may use.
@@ -148,8 +149,8 @@ def _catalog() -> dict[str, set[str]]:
 
 
 def test_each_namespace_handles_exactly_its_catalog_actions():
-    # RenderDoc's session and system modules handle what needs a replay and delegate the rest to core.
-    shared = {"session": session, "system": system}
+    # Some of RenderDoc's modules handle what needs a replay and delegate the rest to the shared module.
+    shared = {"metric": metric, "session": session, "system": system}
     catalog = _catalog()
     assert set(renderdoc_worker.RUNTIME.modules) == set(catalog)
     for namespace, module in renderdoc_worker.RUNTIME.modules.items():
@@ -161,8 +162,7 @@ def test_each_namespace_handles_exactly_its_catalog_actions():
 @pytest.mark.parametrize("missing", ["", "no library"])
 def test_every_operation_is_routed_to_a_worker_that_handles_it(monkeypatch, missing):
     monkeypatch.setattr(workers, "renderdoc_missing", lambda: missing)
-    core = {"artifact": _handled_actions(artifact), "session": _handled_actions(session), "system": _handled_actions(system)}
-    assert set(tools.RUNTIME.modules) == set(core)
+    handled = {namespace: _handled_actions(module) for namespace, module in tools.RUNTIME.modules.items()}
     refused = set()
     for operation in OPERATIONS:
         namespace, action = operation["name"].split(".")
@@ -171,7 +171,7 @@ def test_every_operation_is_routed_to_a_worker_that_handles_it(monkeypatch, miss
         except workers.BackendUnavailable:
             refused.add(operation["name"])
             continue
-        assert spec is workers.RENDERDOC or action in core[namespace], operation["name"]
+        assert spec is workers.RENDERDOC or action in handled[namespace], operation["name"]
         assert not (missing and spec is workers.RENDERDOC), operation["name"]
     assert bool(refused) is bool(missing)
     assert not {name for name in refused if name.startswith("artifact.")}

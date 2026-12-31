@@ -6,6 +6,7 @@ from gpu_tool.core.definitions import (
     artifact,
     buffer,
     capture,
+    device,
     event,
     export,
     graph,
@@ -37,6 +38,7 @@ NAMESPACE_TITLES = {
     "buffer": "Buffer 数据 (Buffer Data)",
     "mesh": "几何数据 (Mesh Data)",
     "metric": "性能度量 (Metrics)",
+    "device": "设备与能力 (Devices & Capabilities)",
     "export": "导出 (Export)",
     "artifact": "产物 (Artifacts)",
     "vfs": "VFS 导航 (VFS Navigation)",
@@ -45,14 +47,16 @@ NAMESPACE_TITLES = {
 }
 
 OPERATIONS = [operation for module in (
-    capture, session, event, graph, pipeline, shader, shader_debug, resource, texture, buffer, mesh, metric, export, artifact,
-    vfs, system, renderdoc,
+    capture, session, event, graph, pipeline, shader, shader_debug, resource, texture, buffer, mesh, metric, device, export,
+    artifact, vfs, system, renderdoc,
 ) for operation in module.OPERATIONS]
 
 # Namespace and group follow from the name. Every operation is bounded by the same no-progress rule;
-# callers choose the budget per request within this published range.
+# callers choose the budget per request within this published range. `backends` names what can serve the
+# operation: RenderDoc unless it says otherwise, and none for operations on GPU Tool's own records.
 for _operation in OPERATIONS:
     _operation["namespace"] = _operation["name"].split(".", 1)[0]
     _operation["group"] = NAMESPACE_TITLES[_operation["namespace"]]
     _operation["execution_budget"] = execution_budget()
+    _operation.setdefault("backends", ["renderdoc"])
 del _operation

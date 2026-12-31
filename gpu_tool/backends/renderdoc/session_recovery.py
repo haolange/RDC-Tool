@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from gpu_tool import coerce
 from gpu_tool.backends.renderdoc import (
     context_records,
+    gpu_identity,
     live_state,
     remote_records,
     remote_session,
@@ -272,10 +273,11 @@ async def _recover_single_session_from_state(
             details={"session_id": session_id, "capture_file_id": capture_file_id, "backend_type": backend_type},
         )
 
+    replay_device_id = str(session_record.get("replay_device_id") or "")
     try:
         await live_state._session_manager.create_session(
             backend_config=backend_config,
-            replay_config={},
+            gpu=await gpu_identity.host_gpu(replay_device_id) if replay_device_id else None,
             preferred_session_id=str(session_id),
         )
         await live_state._session_manager.open_capture(str(session_id), str(capture_handle.file_path))

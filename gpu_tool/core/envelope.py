@@ -8,7 +8,7 @@ is built, so nothing downstream re-parses operation results.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Dict, List, Sequence, Union
+from typing import Any, ClassVar, Dict, List, Mapping, Sequence, Tuple, Union
 
 from gpu_tool import coerce
 from gpu_tool.core.contracts import TSV_FORMAT_VERSION
@@ -69,6 +69,13 @@ def failure(message: str, *, code: str, category: str = "runtime", details: Dict
         category=str(category),
         details=json_safe(dict(details or {}), _json_default),
     )
+
+
+def page(args: Mapping[str, Any], total: int, default: int) -> Tuple[int, int, Dict[str, Any]]:
+    """Range of the requested page and its `pagination` record."""
+    offset, limit = int(args.get("offset", 0)), int(args.get("limit", default))
+    end = min(offset + limit, total)
+    return offset, end, {"offset": offset, "limit": limit, "total": total, "next_offset": end if end < total else None}
 
 
 def _projection_request(args: Dict[str, Any], tool_name: str) -> Dict[str, Any]:

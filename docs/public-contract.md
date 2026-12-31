@@ -93,6 +93,18 @@ CLI 等待操作结果时不设总截止时间：daemon 记录的 `(pid, birth)`
 
 `metric.get_frame_timing` 需要 RenderDoc 原生 `FrameGPUDuration` counter。运行时枚举缺少它或当前回放未枚举它时返回 `frame_timing_unavailable`；原生 counter 采样失败或不完整返回 `frame_timing_sample_failed`。details 标明 counter 与原因并附恢复提示。该操作从不以事件耗时之和或 CPU 时间代替。
 
+## 度量与设备
+
+`metric.sample`、`metric.get_event_durations` 与 `metric.get_frame_timing` 返回同一种结构：`conditions` 说明在什么条件下测的，`measurements` 是逐事件或整帧的数值。数值保留原生单位；读不到的条件写 `unknown`，例如 RenderDoc 不提供时钟状态。
+
+- 指标用 `metric_id`（`renderdoc:<counter id>`）或 `unified` 名称引用。图形 API 自己定义的指标在各家 GPU 上含义相同，`mapping` 为 `equivalent`；厂商硬件 counter 为 `native_only`，名称相似也不表示可以跨厂商比较。
+- `source` 是真实的数据来源（`gpu_timestamp`、`pipeline_statistics`、`occlusion_query`、`gpuperfapi`、`nvperf`、`vk_khr_performance_query` 等）。API 统计从不冒充硬件 counter。
+- `metric.compare` 只比较测量条件相同的两组结果。backend、设备、驱动、API、预热次数、采集方式或 pass 数已知且不同时返回 `measurement_conditions_differ`；两侧都读不到的条件列入 `unverified_conditions`。捕获与 shader 替换是被比较的对象，不算条件，差异写在 `workloads`。
+- 判定依据是差值的 95% 置信区间，每侧至少 2 次采样，否则为 `undetermined`。提供 `restored`（撤销改动后再测）时，它与 `baseline` 的差作为机器漂移，变化必须超出漂移才算数。逐事件结果各自按 95% 判定，事件很多时会有少量偶然越界，应结合 `total` 或增加采样确认。
+- 两个捕获的事件编号没有对应关系，逐事件比较必须给出 `event_pairs`，否则返回 `event_pairs_required`。
+
+`device.list` 列出本机可用于回放的 GPU；`capture.open_replay` 的 `options.device_id` 指定在哪一个上回放，恢复会话时沿用。`device.get_capabilities` 对一次已打开的回放逐项读取实际能力，对未打开回放的 GPU 只报告能确定的部分，其余为 `unverified`。`locked` 附解锁步骤，厂商计数库的准确存放位置见 [install.md](install.md#厂商计数库)。同一厂商有多个 GPU 且未指定 `device_id` 时，RenderDoc 不说明实际使用哪一个，此时 `device.name` 为 `unknown`。
+
 ## 捕获、资源与管线数据
 
 capture 缩略图读取嵌入的 capture 数据，不需要回放。结构化 API 查询提供捕获的 chunk、类型化字段与有界续读，不是完整的进程 API trace。资源详情提供记录的初始化 chunk 与关系；descriptor store 提供有界范围，包括空槽与未访问的 descriptor。

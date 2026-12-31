@@ -322,6 +322,7 @@ def _set_context_runtime_session(
     frame_index: int,
     active_event_id: int,
     remote_metadata: Optional[Dict[str, Any]] = None,
+    replay_device_id: str = "",
     context_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     ctx = normalize_context_id(context_id or worker_state.current_context_id())
@@ -338,6 +339,7 @@ def _set_context_runtime_session(
         "frame_index": int(frame_index or 0),
         "active_event_id": int(active_event_id or 0),
         "backend_type": str(backend_type or "none"),
+        "replay_device_id": replay_device_id or str(existing.get("replay_device_id") or ""),
         "state": "active",
         "is_live": True,
         "last_error": "",

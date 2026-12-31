@@ -7,6 +7,7 @@ shares the tools worker.
 
 from __future__ import annotations
 
+from gpu_tool.core.catalog import OPERATION_INDEX
 from gpu_tool.host.worker_process import WorkerSpec
 from gpu_tool.native.renderdoc.runtime_identity import native_manifest_status
 from gpu_tool.runtime_paths import binding_module_name, pymodules_dir, tools_root
@@ -39,28 +40,22 @@ RENDERDOC = WorkerSpec("renderdoc", "gpu_tool.backends.renderdoc.worker", holds_
 TOOLS = WorkerSpec("tools", "gpu_tool.backends.tools")
 WORKERS = (RENDERDOC, TOOLS)
 
-_RENDERDOC_NAMESPACES = frozenset({
-    "buffer", "capture", "event", "export", "graph", "mesh", "metric", "pipeline", "renderdoc", "resource", "session", "shader",
-    "shader_debug", "texture", "vfs",
-})
-# The system operations that report on or change the RenderDoc runtime itself.
-_RENDERDOC_SYSTEM = frozenset({
-    "system.init", "system.shutdown", "system.get_version", "system.get_capabilities", "system.get_runtime_metrics",
-    "system.healthcheck",
-})
-# Operations on the context record keep working on a host without RenderDoc.
-_CONTEXT_OPERATIONS = frozenset({
+# Records about live sessions belong to the worker that holds them; without one the tools worker keeps them.
+_SESSION_RECORD_OPERATIONS = frozenset({
     "session.get_context", "session.create_context", "session.list_contexts", "session.update_context",
     "session.list_sessions", "session.clear_context", "system.get_runtime_metrics", "system.healthcheck",
 })
 
 
 def route(operation: str) -> WorkerSpec:
-    if operation.partition(".")[0] not in _RENDERDOC_NAMESPACES and operation not in _RENDERDOC_SYSTEM:
+    """The worker for an operation; an unknown one goes to the tools worker, which reports it."""
+    definition = OPERATION_INDEX.get(operation)
+    backends = definition["backends"] if definition else []
+    if RENDERDOC.name not in backends and operation not in _SESSION_RECORD_OPERATIONS:
         return TOOLS
     missing = renderdoc_missing()
     if not missing:
         return RENDERDOC
-    if operation in _CONTEXT_OPERATIONS:
+    if backends != [RENDERDOC.name]:
         return TOOLS
     raise BackendUnavailable(RENDERDOC.name, f"{operation} needs RenderDoc. {missing}")

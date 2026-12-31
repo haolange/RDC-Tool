@@ -232,29 +232,3 @@ class PatchResult(BaseModel):
     encoding: str = ""
     entry_point: str = ""
     compile_flags: List[Dict[str, str]] = Field(default_factory=list)
-
-
-# ---------------------------------------------------------------------------
-# Performance（性能）
-# ---------------------------------------------------------------------------
-
-class CounterSample(BaseModel):
-    event_id: int
-    counter_id: int
-    counter_name: str = ""
-    value: float = 0.0
-
-
-class CounterSummary(BaseModel):
-    counter_name: str
-    min_val: float = 0.0
-    max_val: float = 0.0
-    mean_val: float = 0.0
-    p95_val: float = 0.0
-    hotspot_event_id: Optional[int] = None
-
-
-class PerfResult(BaseModel):
-    samples: List[CounterSample] = Field(default_factory=list)
-    summaries: List[CounterSummary] = Field(default_factory=list)
-    anomaly_events: List[int] = Field(default_factory=list)

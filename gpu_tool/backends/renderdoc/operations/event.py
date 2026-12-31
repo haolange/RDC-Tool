@@ -51,7 +51,7 @@ async def dispatch(action: str, args: Dict[str, Any]) -> envelope.Outcome:
     if action == "list_passes":
         facts = await frame_facts.load(session_id)
         frame, written = facts.recorded, frame_payloads.written_resources(facts.recorded)
-        offset, end, page = frame_payloads.page(args, len(facts.passes), 100)
+        offset, end, page = envelope.page(args, len(facts.passes), 100)
         return envelope.success(passes=[frame_payloads.describe_pass(frame, item, written) for item in facts.passes[offset:end]],
                                 pagination=page)
 

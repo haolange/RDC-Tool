@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from gpu_tool.context_snapshot import default_preview_display_state
 from gpu_tool.native.renderdoc.patch_engine import PatchEngine
-from gpu_tool.native.renderdoc.perf_service import PerfService
 from gpu_tool.native.renderdoc.pipeline_service import PipelineService
 from gpu_tool.native.renderdoc.render_service import RenderService
 from gpu_tool.native.renderdoc.session_manager import SessionManager
@@ -28,6 +27,7 @@ class CaptureFileHandle:
     file_path: str
     read_only: bool
     driver: str = ""
+    sha256: str = ""  # Computed when a measurement first needs to name the capture.
     opened_at_ms: int = field(default_factory=lambda: int(datetime.now(timezone.utc).timestamp() * 1000))
 
 
@@ -132,7 +132,6 @@ class PreviewBinding:
 _session_manager: Optional[SessionManager] = None
 _render_service: Optional[RenderService] = None
 _pipeline_service: Optional[PipelineService] = None
-_perf_service: Optional[PerfService] = None
 _patch_engine: Optional[PatchEngine] = None
 _runtime: RuntimeState = RuntimeState()
 _runtime_bootstrapped: bool = False
