@@ -1,10 +1,11 @@
 ﻿#!/usr/bin/env python3
 """Assemble one host's runtime under binaries/ and write its manifest.
 
-A runtime directory holds three independently owned parts: the paired native
+A runtime directory holds four independently owned parts: the paired native
 set (build receipt), the bundled interpreter (pinned archive + hash-locked
-dependencies) and the host tools (provenance file). Each input replaces only
-its own part; everything is staged, verified and then published as a whole.
+dependencies), the host tools (provenance file) and AMD's counter library
+(pinned archive). Each input replaces only its own part; everything is staged,
+verified and then published as a whole.
 """
 
 from __future__ import annotations
@@ -40,6 +41,17 @@ HOST_TOOL_PROVENANCE = "bundled_tools.json"
 DXC_VERSION = "v1.9.2609"
 DXC_URL = "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/dxc_2026_09_29.zip"
 DXC_SHA256 = "ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1"
+# AMD's GPUPerfAPI, from the plugin archive RenderDoc publishes for its own releases. The archive's address
+# carries no version, so a new upstream upload fails the digest: keep a copy and pass it to --counter-libraries.
+GPUPERFAPI_VERSION = "4.4.0.5"
+GPUPERFAPI_ARCHIVES = {
+    "windows-x64": ("https://renderdoc.org/plugins.zip", "8307588ced6287892b232a0d29422685335e4e1e0bf7bb7811c64c84e346c4ec",
+                    "plugins-win64/amd/counters", tuple(f"GPUPerfAPI{api}-x64.dll" for api in ("DX11", "DX12", "GL", "VK"))),
+    "linux-x64": ("https://renderdoc.org/plugins.tgz", "9141af2e9c5a6e51068d0685d1c8ba504fc1d389229f7791bb172780b5c25b93",
+                  "plugins-linux64/amd/counters", ("libGPUPerfAPIGL.so", "libGPUPerfAPIVK.so")),
+}
+GPUPERFAPI_LICENSES = SCRIPT_ROOT / "scripts" / "third-party" / "gpuperfapi"
+DOWNLOAD = "download"
 DENY_SUFFIXES = {".pdb", ".lib", ".exp", ".ilk", ".h"}
 SKIP_SUFFIXES = {".pyc", ".md", ".rst", ".chm"}
 SKIP_STDLIB_TOP_LEVEL = {"site-packages", "test", "tests", "idlelib", "turtledemo", "ensurepip", "venv", "tkinter", "__pycache__"}
@@ -172,7 +184,7 @@ def _extract(archive: Path, destination: Path) -> None:
         with zipfile.ZipFile(archive) as bundle:
             for member in bundle.namelist():
                 if PurePosixPath(member).is_absolute() or ".." in PurePosixPath(member).parts:
-                    raise ValueError(f"Interpreter archive member escapes extraction: {member}")
+                    raise ValueError(f"Archive member escapes extraction: {member}")
             bundle.extractall(destination)
     else:
         with tarfile.open(archive) as bundle:
@@ -288,24 +300,53 @@ def _install_host_tools(root: Path, out_root: Path, layout: HostLayout, raw: str
     return tools
 
 
+# --- counter libraries ------------------------------------------------------
+
+def _install_counter_libraries(root: Path, out_root: Path, args: argparse.Namespace, work: Path) -> dict[str, Any]:
+    """AMD's counter library, in the plugin directory RenderDoc itself searches."""
+    layout = HOST_LAYOUTS[args.host]
+    url, digest, member_dir, names = GPUPERFAPI_ARCHIVES[args.host]
+    work.mkdir(parents=True, exist_ok=True)
+    if args.counter_libraries == DOWNLOAD:
+        archive = work / "counter-libraries"
+        urllib.request.urlretrieve(url, archive)
+    else:
+        archive = _resolve_input_path(root, args.counter_libraries, label="counter library archive", allow_outside_root=True)
+    if sha256_file(archive) != digest:
+        raise ValueError(f"Counter library archive does not match the pinned SHA-256 of {url}")
+    extracted = work / "counter-libraries-extracted"
+    _extract(archive, extracted)
+    relative = layout.counter_libraries["gpuperfapi"]
+    destination = out_root / relative
+    shutil.rmtree(destination, ignore_errors=True)
+    destination.mkdir(parents=True)
+    for source in (*(extracted / member_dir / name for name in names), *sorted(GPUPERFAPI_LICENSES.iterdir())):
+        shutil.copyfile(source, destination / source.name)
+    return {"version": GPUPERFAPI_VERSION, "source_url": url, "source_sha256": digest, "license": "MIT",
+            "license_path": f"{layout.runtime_dir}/{relative}/LICENSE.txt", "path": relative}
+
+
 # --- manifest ---------------------------------------------------------------
 
 def _owned_files(out_root: Path, layout: HostLayout) -> Iterable[Path]:
     """Every file a part owns; anything else is rejected, never skipped or certified."""
     native = set(runtime_identity.native_runtime_files(out_root).values())
     host_files = set(bundled_host_files(layout))
+    counter_libraries = f"{layout.counter_libraries['gpuperfapi']}/"
     for path in sorted(out_root.rglob("*")):
         if not path.is_file():
             continue
         relative = path.relative_to(out_root).as_posix()
         if relative == MANIFEST or "__pycache__" in path.parts or path.suffix.lower() == ".pyc":
             continue
+        if relative == layout.counter_libraries["nvperf"]:
+            raise ValueError(f"NVIDIA's licence does not allow distributing {relative}; remove it before packaging")
         if relative.startswith("python/"):
             yield path  # installed wheels stay byte-for-byte as their RECORD describes them
             continue
         if path.suffix.lower() in DENY_SUFFIXES:
             raise ValueError(f"Build-only file in runtime: {relative}")
-        if path in native or relative in host_files:
+        if path in native or relative in host_files or relative.startswith(counter_libraries):
             yield path
             continue
         raise ValueError(f"Runtime directory holds a file no part owns: {relative}")
@@ -319,8 +360,12 @@ def _assemble_runtime(root: Path, staged_root: Path, args: argparse.Namespace, w
     previous = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
     receipt = _install_native_set(root, staged_root, args) if args.renderdoc_source else None
     bundled_python = _bundle_python(root, out_root, layout, args, work) if args.python_archive else previous.get("bundled_python")
-    bundled_tools = (_install_host_tools(root, out_root, layout, args.host_tools, args.dxc_archive, work)
-                     if args.host_tools else previous.get("bundled_tools"))
+    bundled_tools = dict(previous.get("bundled_tools") or {})
+    if args.host_tools:
+        counters = {name: record for name, record in bundled_tools.items() if name == "gpuperfapi"}
+        bundled_tools = {**_install_host_tools(root, out_root, layout, args.host_tools, args.dxc_archive, work), **counters}
+    if args.counter_libraries:
+        bundled_tools["gpuperfapi"] = _install_counter_libraries(root, out_root, args, work)
 
     if bundled_python:
         write_distribution_metadata(root, out_root / layout.python["site_packages"])
@@ -359,6 +404,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--host-tools", default="",
                         help=f"Directory with the layout's host-tool files and {HOST_TOOL_PROVENANCE}")
     parser.add_argument("--dxc-archive", default="", help="Use this pinned DXC archive instead of downloading it")
+    parser.add_argument("--counter-libraries", nargs="?", const=DOWNLOAD, default="", metavar="ARCHIVE",
+                        help="Install AMD's GPUPerfAPI: download the pinned plugin archive, or use this copy of it")
     parser.add_argument("--output-root", default="",
                         help="Assemble a new runtime root under intermediate/ or dist/ without replacing the current runtime")
     return parser.parse_args(argv)
@@ -379,8 +426,8 @@ def main(argv: list[str] | None = None) -> int:
     output = task_directory(root, args.output_root, label="runtime output root", new=True) if args.output_root else None
     destination = output if output is not None else ensure_within_root(root, root / "binaries", label="runtime output")
     if output is not None:
-        for raw in (args.renderdoc_source, args.python_archive, args.host_tools, args.dxc_archive):
-            if raw:
+        for raw in (args.renderdoc_source, args.python_archive, args.host_tools, args.dxc_archive, args.counter_libraries):
+            if raw and raw != DOWNLOAD:
                 source = resolve_repo_path(root, raw)
                 if source.is_relative_to(output) or output.is_relative_to(source):
                     raise ValueError(f"Runtime output root overlaps a build input: {source}")

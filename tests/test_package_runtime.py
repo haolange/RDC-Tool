@@ -505,6 +505,44 @@ def test_host_tools_reject_unpinned_dxc_archive(tmp_path, monkeypatch):
     assert not (tmp_path / "binaries").exists()
 
 
+def _pinned_counter_libraries(root: Path, monkeypatch, host: str) -> Path:
+    url, _digest, member_dir, names = package_runtime.GPUPERFAPI_ARCHIVES[host]
+    archive = root / "plugins.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        for name in names:
+            out.writestr(f"{member_dir}/{name}", f"official {name}")
+        out.writestr("plugins-win64/spirv/spirv-as.exe", b"not ours to ship")
+    monkeypatch.setitem(package_runtime.GPUPERFAPI_ARCHIVES, host,
+                        (url, hashlib.sha256(archive.read_bytes()).hexdigest(), member_dir, names))
+    return archive
+
+
+@pytest.mark.parametrize("host,relative", [("windows-x64", "plugins/amd/counters"), ("linux-x64", "share/renderdoc/plugins/amd/counters")])
+def test_counter_libraries_are_installed_with_their_licence_and_survive_other_parts(tmp_path, monkeypatch, pin_host, host, relative):
+    pin_host(host)
+    archive = _pinned_counter_libraries(tmp_path, monkeypatch, host)
+    monkeypatch.setattr(package_runtime, "tools_root", lambda: tmp_path)
+    assert package_runtime.main(["--host", host, "--counter-libraries", str(archive)]) == 0
+    assert package_runtime.main(["--host", host]) == 0
+    out_root = tmp_path / HOST_LAYOUTS[host].runtime_dir
+    names = package_runtime.GPUPERFAPI_ARCHIVES[host][3]
+    manifest = json.loads((out_root / "manifest.runtime.json").read_text(encoding="utf-8"))
+    assert {item["path"] for item in manifest["files"]} == {f"{relative}/{name}" for name in (*names, "LICENSE.txt", "NOTICES.txt")}
+    record = manifest["bundled_tools"]["gpuperfapi"]
+    assert record["version"] == package_runtime.GPUPERFAPI_VERSION and record["path"] == relative
+    assert (tmp_path / record["license_path"]).is_file()
+    archive.write_bytes(archive.read_bytes() + b"changed")
+    assert package_runtime.main(["--host", host, "--counter-libraries", str(archive)]) == 1
+
+
+def test_a_users_nvidia_library_is_never_packaged(tmp_path, monkeypatch):
+    library = HOST_LAYOUTS["windows-x64"].counter_libraries["nvperf"]
+    _write(tmp_path / "binaries/windows/x64" / library, b"licensed to the user only")
+    monkeypatch.setattr(package_runtime, "tools_root", lambda: tmp_path)
+    assert package_runtime.main([]) == 1
+    assert (tmp_path / "binaries/windows/x64" / library).is_file()
+
+
 @pytest.mark.parametrize("damage", ["provenance", "license", "file"])
 def test_incomplete_host_tool_input_is_rejected(tmp_path, monkeypatch, damage):
     source = _host_tool_inputs(tmp_path)

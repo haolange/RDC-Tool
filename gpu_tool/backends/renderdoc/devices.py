@@ -54,7 +54,8 @@ _VENDOR_COUNTERS = {
         "Copy its nvperf_grfx_host library to {library}",
         "Reopen the capture")),
     "amd": ("gpuperfapi", (
-        "Copy the GPUPerfAPI libraries of a full GPU Tool package to {library}",
+        "Download RenderDoc's plugin archive (https://renderdoc.org/plugins.zip for Windows, plugins.tgz for Linux)",
+        "Copy the files in its amd/counters directory for this host to {library}",
         "Reopen the capture")),
 }
 
