@@ -1,0 +1,41 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1, std430) readonly buffer LightList { uvec4 count; Light visible[kLightCount]; };
+layout(set = 0, binding = 2) uniform sampler2D gbuffer_albedo;
+layout(set = 0, binding = 3) uniform sampler2D gbuffer_normal;
+layout(set = 0, binding = 4) uniform sampler2D scene_depth;
+layout(set = 0, binding = 5) uniform sampler2D shadow_map;
+layout(set = 0, binding = 6, rgba16f) uniform writeonly image2D hdr_color;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    float depth = texelFetch(scene_depth, pixel, 0).r;
+    if (depth >= 1.0) {
+        imageStore(hdr_color, pixel, vec4(0.05, 0.07, 0.12, 1.0));
+        return;
+    }
+    vec2 ndc = (vec2(pixel) + 0.5) / vec2(imageSize(hdr_color)) * 2.0 - 1.0;
+    vec4 position = inverse(frame.view_proj) * vec4(ndc, depth, 1.0);
+    vec3 world = position.xyz / position.w;
+    vec3 albedo = texelFetch(gbuffer_albedo, pixel, 0).rgb;
+    vec4 surface = texelFetch(gbuffer_normal, pixel, 0);
+
+    vec4 light_clip = frame.light_view_proj * vec4(world, 1.0);
+    float occluder = texture(shadow_map, light_clip.xy * 0.5 + 0.5).r;
+    float lit = light_clip.z - 0.008 <= occluder ? 1.0 : 0.0;
+    vec3 color = albedo * (0.2 + 1.6 * lit * max(dot(surface.xyz, frame.light_dir.xyz), 0.0));
+    for (uint i = 0; i < count.x; ++i) {
+        vec3 to_light = visible[i].position_radius.xyz - world;
+        float falloff = max(1.0 - length(to_light) / visible[i].position_radius.w, 0.0);
+        color += albedo * visible[i].color.rgb * falloff * falloff * max(dot(surface.xyz, normalize(to_light)), 0.0);
+    }
+#ifdef NAN_FAULT
+    // Injected defect: square root of a negative number on the upper part of cube_b.
+    if (surface.a > 2.5 && world.y > 1.0)
+        color = vec3(sqrt(-world.y));
+#endif
+    imageStore(hdr_color, pixel, vec4(color, 1.0));
+}

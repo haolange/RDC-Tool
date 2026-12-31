@@ -215,7 +215,7 @@ OPERATIONS = [{'name': 'buffer.get_data',
   'evidence_kind': None,
   'path_inputs': []},
  {'name': 'capture.get_info',
-  'description': '获取捕获文件元数据（时间、可执行文件、驱动、机器信息、RDC 版本等）。',
+  'description': '获取捕获文件元数据（时间、可执行文件、驱动、机器信息、RenderDoc 版本等）。',
   'parameter_raw': 'capture_file_id (string): capture_file_id (str)',
   'returns_raw': 'ok (bool)<br>data (dict): {metadata}<br>artifacts (list)<br>error '
                  '(dict|null)<br>meta (dict)<br>projections (dict, 可选)',

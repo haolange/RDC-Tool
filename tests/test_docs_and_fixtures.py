@@ -87,7 +87,7 @@ def test_fixture_policy_and_third_party_notices_cover_copied_assets() -> None:
 
     for entry in _fixture_manifest():
         assert entry["name"] in fixture_readme
-        assert entry["name"] in notices
+        assert entry["name"] in notices or entry["source"].startswith("own sample ")
     assert "MIT" in notices
     assert "BANANASJIM" in notices
     assert "Apache-2.0" in notices

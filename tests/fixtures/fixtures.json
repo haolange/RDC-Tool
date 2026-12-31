@@ -20,6 +20,55 @@
       "sha256": "c62edae0ac451484ca651c88741e37dc011abaddbcb18f7aded0fd284a909cb6",
       "device": "software-vulkan",
       "source": "Khronos Vulkan-Tools vkcube (Apache-2.0) on Mesa lavapipe, recorded with the pinned RenderDoc fork"
+    },
+    {
+      "name": "multipass_good.rdc",
+      "size": 397957,
+      "sha256": "9c05e520ffba9ed897524f64d03d7ebfff59ed1270ed004607b2ded076f98d76",
+      "device": "software-vulkan",
+      "source": "own sample tests/fixtures/multipass, recorded with the pinned RenderDoc fork on Mesa lavapipe"
+    },
+    {
+      "name": "multipass_wrong_texture.rdc",
+      "size": 393309,
+      "sha256": "850c89bb752f4660e003bdd15a564818a94528184f290ac2fdd2fa4edd287d03",
+      "device": "software-vulkan",
+      "source": "own sample tests/fixtures/multipass, recorded with the pinned RenderDoc fork on Mesa lavapipe"
+    },
+    {
+      "name": "multipass_nan.rdc",
+      "size": 295445,
+      "sha256": "15888fc683dd2c67219e398873b339f201d746a1100b82c0da408af579b3755e",
+      "device": "software-vulkan",
+      "source": "own sample tests/fixtures/multipass, recorded with the pinned RenderDoc fork on Mesa lavapipe"
+    },
+    {
+      "name": "multipass_wrong_blend.rdc",
+      "size": 402596,
+      "sha256": "37a0a6dd3c448fc2e6fdb12329bcb31d6e541a81db259591eba694cd827398c0",
+      "device": "software-vulkan",
+      "source": "own sample tests/fixtures/multipass, recorded with the pinned RenderDoc fork on Mesa lavapipe"
+    },
+    {
+      "name": "multipass_redundant_pass.rdc",
+      "size": 531272,
+      "sha256": "2f562c124302190c78aca48bb26de5254910a81fa0461cd91092c069e0c9c761",
+      "device": "software-vulkan",
+      "source": "own sample tests/fixtures/multipass, recorded with the pinned RenderDoc fork on Mesa lavapipe"
+    },
+    {
+      "name": "multipass_overdraw.rdc",
+      "size": 404914,
+      "sha256": "f10bdaa62cefa6b1d5b3840921ecfdf68c29adcbe7755781c41f501b1bfa2907",
+      "device": "software-vulkan",
+      "source": "own sample tests/fixtures/multipass, recorded with the pinned RenderDoc fork on Mesa lavapipe"
+    },
+    {
+      "name": "multipass_no_labels.rdc",
+      "size": 396269,
+      "sha256": "6bcca2d6cb7aa673130a6346a47bc4ac4319375f4fcf42edf6103572502575c6",
+      "device": "software-vulkan",
+      "source": "own sample tests/fixtures/multipass, recorded with the pinned RenderDoc fork on Mesa lavapipe"
     }
   ]
 }

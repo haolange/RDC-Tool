@@ -4,7 +4,7 @@
 
 - 工具数：129
 - 分组数：16
-- Catalog fingerprint：`5296ebec6f8dea8b4f14a5b45b930593c3ebaacbfe9f91793c7f62c708ab399f`
+- Catalog fingerprint：`767c59d82c52105fdfc6ff78b7d8e7774c7d7f4d51c7499824924043977e8214`
 - 标准调用：`gpu-tool call <operation> --format json`
 - Discovery：`gpu-tool tools list`、`gpu-tool tools search <query>`、`gpu-tool tools describe <operation>`
 
@@ -45,7 +45,7 @@ Catalog 声明操作接受什么、可能影响什么；授权仍由嵌入宿主
 | --- | --- | --- | --- | --- | --- |
 | `capture.close_file` | 关闭捕获文件句柄。 | `capture_file_id`: string (必填) | ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error (dict\|null)<br>meta (dict)<br>projections (dict, 可选) | scope=global; effects=lifecycle; evidence=none | capture_file_id; 经由 capture.open_file |
 | `capture.close_replay` | 关闭一个 Replay Session，释放回放 driver 与缓存资源。 | `session_id`: string (可选) | ok (bool)<br>data (dict): tool-specific payload<br>artifacts (list)<br>error (dict\|null)<br>meta (dict)<br>projections (dict, 可选) | scope=global; effects=lifecycle; evidence=none | session_id; 经由 capture.open_file, capture.open_replay |
-| `capture.get_info` | 获取捕获文件元数据（时间、可执行文件、驱动、机器信息、RDC 版本等）。 | `capture_file_id`: string (必填) | ok (bool)<br>data (dict): {metadata}<br>artifacts (list)<br>error (dict\|null)<br>meta (dict)<br>projections (dict, 可选) | scope=global; effects=lifecycle; evidence=none | capture_file_id; 经由 capture.open_file |
+| `capture.get_info` | 获取捕获文件元数据（时间、可执行文件、驱动、机器信息、RenderDoc 版本等）。 | `capture_file_id`: string (必填) | ok (bool)<br>data (dict): {metadata}<br>artifacts (list)<br>error (dict\|null)<br>meta (dict)<br>projections (dict, 可选) | scope=global; effects=lifecycle; evidence=none | capture_file_id; 经由 capture.open_file |
 | `capture.open_file` | 打开一个 .rdc 捕获文件并返回文件句柄（不自动创建 Replay）。 | `file_path`: string (必填)<br>`read_only`: boolean (可选) | ok (bool)<br>data (dict): {capture_file_id, driver}<br>artifacts (list)<br>error (dict\|null)<br>meta (dict)<br>projections (dict, 可选) | scope=global; effects=lifecycle; evidence=none | - |
 | `capture.open_replay` | 基于 capture_file_id 创建一个可回放的 Replay Session；若提供 options.remote_id，则必须严格走该 live remote handle 对应的 remote backend，不允许 silent local fallback。 | `capture_file_id`: string (必填)<br>`options`: object (可选) | ok (bool)<br>data (dict): {session_id, capture_file_id, frame_count, active_event_id, api_properties, recovery_status, reused_session?}<br>artifacts (list)<br>error (dict\|null): remote handle errors remain explicit; same-context live sessions for the same capture are reused with reused_session=true. Stale same-capture sessions are cleaned before reopen; cleanup failure returns stale_session_requires_restart with recovery steps. A local replay whose capture API this host's runtime cannot replay returns `local_replay_unsupported` (category runtime when no preservation proof is available; details capture_api, host_target, recovery_hint) before any replay is created.<br>meta (dict)<br>projections (dict, 可选) | scope=global; effects=lifecycle; evidence=none | capture_file_id; 经由 capture.open_file<br>remote_id; 经由 renderdoc.connect; 条件 options.remote_id_present |
 | `capture.scan_common_issues` | 对当前 active event 执行一组常见问题扫描（空绑定、viewport/scissor、depth/blend、格式不匹配等），输出结构化 issue 列表。 | `session_id`: string (必填)<br>`severity_min`: string (可选)<br>`include_suggestions`: boolean (可选) | ok (bool)<br>data (dict): {issues}<br>artifacts (list)<br>error (dict\|null)<br>meta (dict)<br>projections (dict, 可选) | scope=replay; effects=replay_position; evidence=none | session_id; 经由 capture.open_file, capture.open_replay |

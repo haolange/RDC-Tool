@@ -1,0 +1,31 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 1, std430) readonly buffer Lights { Light lights[kLightCount]; };
+layout(set = 0, binding = 2, std430) writeonly buffer LightList { uvec4 count; Light visible[kLightCount]; };
+layout(set = 0, binding = 3, std430) writeonly buffer TransparentArgs {
+    uint vertex_count;
+    uint instance_count;
+    uint first_vertex;
+    uint first_instance;
+};
+
+void main() {
+    uint kept = 0;
+    for (int i = 0; i < kLightCount; ++i) {
+        vec4 clip = frame.view_proj * vec4(lights[i].position_radius.xyz, 1.0);
+        if (clip.w > 0.0 && all(lessThan(abs(clip.xy), vec2(clip.w * 1.5))))
+            visible[kept++] = lights[i];
+    }
+    count = uvec4(kept, 0, 0, 0);
+    vertex_count = 6;
+#ifdef OVERDRAW
+    instance_count = 32;
+#else
+    instance_count = 1;
+#endif
+    first_vertex = 0;
+    first_instance = 0;
+}

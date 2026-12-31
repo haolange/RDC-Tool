@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "source_path": "gpu_tool/operation_definitions.py",
-  "fingerprint": "5296ebec6f8dea8b4f14a5b45b930593c3ebaacbfe9f91793c7f62c708ab399f",
+  "fingerprint": "767c59d82c52105fdfc6ff78b7d8e7774c7d7f4d51c7499824924043977e8214",
   "tool_count": 129,
   "groups": {
     "Buffer 数据 (Buffer Data)": 3,
@@ -423,7 +423,7 @@
     },
     {
       "name": "capture.get_info",
-      "description": "获取捕获文件元数据（时间、可执行文件、驱动、机器信息、RDC 版本等）。",
+      "description": "获取捕获文件元数据（时间、可执行文件、驱动、机器信息、RenderDoc 版本等）。",
       "parameter_raw": "capture_file_id (string): capture_file_id (str)",
       "returns_raw": "ok (bool)<br>data (dict): {metadata}<br>artifacts (list)<br>error (dict|null)<br>meta (dict)<br>projections (dict, 可选)",
       "param_names": [
